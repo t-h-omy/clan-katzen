@@ -41,6 +41,7 @@ export const INJURIES = ['none', 'bruised', 'wounded'] as const;
 export const SKILLS = ['hunt', 'combat', 'woods'] as const;
 export const ADDRESSES = ['female', 'male', 'neutral'] as const;
 export const DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
+export const GAITS = ['idle', 'walk', 'sprint', 'crouch'] as const;
 export const TUTORIAL_IDS = ['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08'] as const;
 
 export type ZoneId = (typeof ZONE_IDS)[number];
@@ -55,6 +56,7 @@ export type Injury = (typeof INJURIES)[number];
 export type Skill = (typeof SKILLS)[number];
 export type Address = (typeof ADDRESSES)[number];
 export type Difficulty = (typeof DIFFICULTIES)[number];
+export type Gait = (typeof GAITS)[number];
 export type TutorialId = (typeof TUTORIAL_IDS)[number];
 
 export interface Vec2 {
@@ -122,8 +124,13 @@ export interface PlayerState {
   mentorId: Id;
   pos: Position;
   facing: Vec2;
+  gait: Gait;
   hp: number;
   stamina: number;
+  /** Active step from which stamina returns. */
+  regenAtStep: number;
+  /** The sprint ran out and has not been released yet. */
+  winded: boolean;
   hunger: number;
   energy: number;
   injury: Injury;
@@ -133,11 +140,25 @@ export interface PlayerState {
   herbs: HerbItem[];
 }
 
+/** How a companion keeps up. Saved, so a loaded game continues exactly. */
+export interface FollowState {
+  moving: boolean;
+  /** Corners still ahead. */
+  path: Vec2[];
+  /** Tile the path leads to, or -1. */
+  goal: number;
+  repathAtStep: number;
+  farSteps: number;
+  stuckSteps: number;
+}
 export interface NpcState {
   id: Id;
   role: string;
   clan: ClanId;
   pos: Position;
+  facing: Vec2;
+  gait: Gait;
+  follow?: FollowState;
   relationship?: number;
   nourishment?: number;
   fedToday?: boolean;

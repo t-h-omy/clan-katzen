@@ -61,6 +61,15 @@ export interface Balance {
     deadzone: number;
     interactionRange: number;
   };
+  companions: {
+    near: number;
+    far: number;
+    hurry: number;
+    warpFrom: number;
+    warpAfterMs: number;
+    warpDistance: number;
+    repathMs: number;
+  };
   needs: {
     maxHp: number;
     maxStamina: number;

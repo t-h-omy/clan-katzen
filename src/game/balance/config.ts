@@ -91,6 +91,15 @@ export const balance: Balance = {
     deadzone: 0.12,
     interactionRange: 1.25,
   },
+  companions: {
+    near: 1.4,
+    far: 2.6,
+    hurry: 5,
+    warpFrom: 9,
+    warpAfterMs: 2000,
+    warpDistance: 3,
+    repathMs: 500,
+  },
   needs: {
     maxHp: 100,
     maxStamina: 100,

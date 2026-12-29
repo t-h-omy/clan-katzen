@@ -1,0 +1,150 @@
+import type { Balance } from '../core/balance.ts';
+import { quantize, STEP_MS } from '../core/clock.ts';
+import type { FactDraft } from '../core/commands.ts';
+import type { PortalDef } from '../core/content.ts';
+import type { GameState, NpcState, PlayerState, Vec2, ZoneId } from '../core/state.ts';
+import { fits, tileAt } from '../world/grid.ts';
+import { isInTrigger, isLeaving, NORMALS, seatsOf } from '../world/portals.ts';
+import { slide } from '../world/slide.ts';
+import type { World } from '../world/world.ts';
+import type { HeldInput, Phase } from './session.ts';
+
+export const MAX_COMPANIONS = 2;
+const SECONDS = STEP_MS / 1000;
+
+/** False while a zone is locked or its data is missing. */
+export type IsOpen = (state: Readonly<GameState>, zone: ZoneId) => boolean;
+
+/** The first day stays in the camp and the training hollow. */
+export const isOpenZone: IsOpen = ({ tutorial }, zone) =>
+  !['T01', 'T02', 'T03'].includes(tutorial.stage) || zone === 'camp' || zone === 'sand';
+
+export function maxStamina({ skills }: PlayerState, { needs, progress }: Balance): number {
+  const reached = progress.xpLevels.filter((xp) => skills.combat.xp >= xp).length;
+  return needs.maxStamina + needs.staminaPerCombatLevel * (reached - 1);
+}
+
+export function companionsOf({ npcs }: Readonly<GameState>): NpcState[] {
+  return Object.values(npcs)
+    .filter(({ binding }) => binding?.kind === 'companion')
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+/** Passage whose trigger holds the player. After a step this means it did not let them through. */
+export function blockedPortal({ player }: Readonly<GameState>, world: World) {
+  const grid = world.grids[player.pos.zone];
+  return world.portals.find(
+    (portal) => portal.zone === player.pos.zone && isInTrigger(portal, grid, player.pos),
+  );
+}
+
+/** The whole party on the other side, or undefined. Changes nothing itself. */
+function cross(
+  state: Readonly<GameState>,
+  portal: PortalDef,
+  world: World,
+  isOpen: IsOpen,
+  radius: number,
+): Pick<GameState, 'player' | 'npcs' | 'world'> | undefined {
+  const landing = world.portals.find(({ id }) => id === portal.to);
+  if (landing?.to !== portal.id || !isOpen(state, landing.zone)) return undefined;
+  const { zone } = landing;
+  const party = companionsOf(state);
+  if (party.length > MAX_COMPANIONS) return undefined;
+  if (party.some(({ hp, pos }) => hp <= 0 || pos.zone !== portal.zone)) return undefined;
+  const grid = world.grids[zone];
+  const [seat, ...others] = seatsOf(landing, grid);
+  if ([seat, ...others].some((point) => !fits(grid, point, radius))) return undefined;
+
+  const outward = NORMALS[landing.side];
+  // Zero minus zero avoids a negative zero, which a saved game would not keep.
+  const facing = { x: 0 - outward.x, y: 0 - outward.y };
+  const npcs = { ...state.npcs };
+  party.forEach((npc, index) => {
+    const pos = { zone, ...(others[index] ?? seat) };
+    const arrived: NpcState = { ...npc, facing, gait: 'idle', pos };
+    delete arrived.follow;
+    npcs[npc.id] = arrived;
+  });
+  const zones = { ...state.world.zones, [zone]: { ...state.world.zones[zone], visited: true } };
+  return {
+    player: { ...state.player, facing, pos: { zone, ...seat } },
+    npcs,
+    world: { ...state.world, zones },
+  };
+}
+
+/** Speed, stamina, collision and passages of the player. */
+export function createMotion(world: World, balance: Balance, isOpen: IsOpen): Phase {
+  const { movement, needs } = balance;
+
+  const gaitOf = (player: PlayerState, { move, sprint, crouch }: HeldInput) => {
+    const length = Math.sqrt(move.x * move.x + move.y * move.y);
+    const winded = sprint && player.winded;
+    const isExhausted = player.energy <= 0;
+    if (length < movement.deadzone) {
+      return { gait: crouch && !isExhausted ? ('crouch' as const) : ('idle' as const), winded };
+    }
+    const direction: Vec2 = { x: quantize(move.x / length), y: quantize(move.y / length) };
+    if (isExhausted) return { gait: 'walk' as const, winded, direction, speed: movement.exhausted };
+    if (crouch) return { gait: 'crouch' as const, winded, direction, speed: movement.crouch };
+    if (sprint && !winded && player.stamina > 0) {
+      return { gait: 'sprint' as const, winded, direction, speed: movement.sprint };
+    }
+    return { gait: 'walk' as const, winded, direction, speed: movement.walk };
+  };
+
+  return (state, { held }) => {
+    const { player } = state;
+    const grid = world.grids[player.pos.zone];
+    const { gait, direction, speed = 0, ...mode } = gaitOf(player, held);
+    let { winded } = mode;
+
+    let to: Vec2 = player.pos;
+    if (direction) {
+      const carried = Math.min(movement.maxCarryPenalty, movement.perPiece * player.prey.length);
+      const water = grid.shallow[tileAt(grid, player.pos)] === 1 ? movement.shallowWater : 1;
+      const length = speed * (1 - carried) * movement.injury[player.injury] * water * SECONDS;
+      const move = { x: direction.x * length, y: direction.y * length };
+      to = slide(grid, player.pos, move, movement.radius);
+    }
+    const [dx, dy] = [to.x - player.pos.x, to.y - player.pos.y];
+    const distance = quantize(Math.sqrt(dx * dx + dy * dy));
+
+    let { stamina, regenAtStep } = player;
+    if (gait === 'sprint' && distance > 0) {
+      stamina = Math.max(0, quantize(stamina - needs.sprintPerSecond * SECONDS));
+      regenAtStep = state.world.activeStep + needs.regenDelayMs / STEP_MS;
+      // An empty sprint needs a new press, otherwise it would stutter.
+      winded = stamina === 0;
+    } else if (state.world.activeStep >= regenAtStep) {
+      const tired = player.energy < needs.tiredEnergy ? needs.tiredRegen : 1;
+      const gained = stamina + needs.staminaRegen * tired * SECONDS;
+      stamina = Math.max(stamina, Math.min(maxStamina(player, balance), quantize(gained)));
+    }
+
+    const moved: PlayerState = {
+      ...player,
+      pos: { ...player.pos, x: to.x, y: to.y },
+      facing: direction ?? player.facing,
+      gait,
+      stamina,
+      regenAtStep,
+      winded,
+    };
+    if (distance === 0) return { patch: { player: moved } };
+    const facts: FactDraft[] = [{ type: 'moved', actor: 'player', payload: { distance } }];
+    const portal = world.portals.find(
+      (def) => def.zone === player.pos.zone && isLeaving(def, grid, player.pos, to),
+    );
+    const crossed =
+      portal && cross({ ...state, player: moved }, portal, world, isOpen, movement.radius);
+    if (!portal || !crossed) return { patch: { player: moved }, facts };
+    facts.push({
+      type: 'zoneEntered',
+      actor: 'player',
+      payload: { zone: crossed.player.pos.zone, portalId: portal.id },
+    });
+    return { patch: crossed, facts };
+  };
+}
