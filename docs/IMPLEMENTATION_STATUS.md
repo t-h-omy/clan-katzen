@@ -1,8 +1,17 @@
 # Implementation checklist
 
-Planning baseline, **no implementation started**. [Package and test trace](design/GDD_REVIEW.md) · [Catalog](design/CONTENT_SPECIFICATION.md) · [Delivery plan](planning/IMPLEMENTATION_PLAN.md) · [Gate status](planning/STATUS.md).
+K01–K12 are under way. [Package and test trace](design/GDD_REVIEW.md) · [Catalog](design/CONTENT_SPECIFICATION.md) · [Delivery plan](planning/IMPLEMENTATION_PLAN.md) · [Gate status](planning/STATUS.md).
 
 Use pending, implemented, tested or blocked per §20.1. Split a grouped row when statuses diverge. Link commits and evidence for any change of state. Each chapter inherits every subsection in its trace rows. The [catalog](design/CONTENT_SPECIFICATION.md) defines additional per-record validation for cast, maps, objects, prey and assets. Documentation review earns no implementation credit.
+
+## Packages
+
+| Package | Status | Evidence |
+|---|---|---|
+| K01 | tested | BUILD-01 locally on 2026-12-29: lint, boundaries, format, types, unit, both base paths in Chromium, Firefox and WebKit, strict remount. GitHub CI not yet observed. |
+| K02–K12 | pending | |
+
+## Requirements
 
 | Chapter | System IDs | Status |
 |---|---|---|
@@ -24,7 +33,8 @@ Use pending, implemented, tested or blocked per §20.1. Split a grouped row when
 | 16 | STYLE, ASSETS, JUICE, SOUND | pending |
 | 17 | PROFILE, RESCUE, TUNING | pending |
 | 18 | SLOT, ROLLBACK, SNAPSHOT | pending |
-| 19 | STACK, STEP, SCHEMA, PACKS, PERF | pending |
+| 19 | STACK | tested |
+| 19 | STEP, SCHEMA, PACKS, PERF | pending |
 | 20 | PROCESS, GATES, MATRIX | pending |
 | 21 | RELEASE, SOURCES, BASELINE | pending |
 

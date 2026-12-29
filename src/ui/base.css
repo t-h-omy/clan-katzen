@@ -1,0 +1,33 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #14211d;
+  color: #f5ecd7;
+}
+
+body {
+  margin: 0;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+}
+
+.title {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 100dvh;
+  padding: 1rem;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.title h1 {
+  margin: 0;
+  font:
+    600 clamp(2.25rem, 9vw, 4.5rem) / 1.1 Georgia,
+    serif;
+}

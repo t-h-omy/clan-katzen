@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2023"] },
+  "include": [
+    "src/game/core",
+    "src/game/world",
+    "src/game/ai",
+    "src/game/systems",
+    "src/game/content"
+  ]
+}

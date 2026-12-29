@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- K01: toolchain with exact versions, app host with one frame driver, CI for both base paths and three browsers, CodeQL and npm Dependabot. CI no longer uploads the build, because artifacts of a public repository need rights clearance.
 - Imported the planning archive and recorded owner approval of ADR 0001–0003 and tutorial amendment O2.
 
 - Added [Masterprompt 02](docs/planning/MASTERPROMPT_02.md) for the first playable day and [reviewed six GitHub pull requests](docs/planning/GITHUB_REVIEW.md). Implementation remains pending.

@@ -6,10 +6,10 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 |---|---|
 | Zweig | `claude/t-h-omyclan-katzen-planning-docs` |
 | Basis | `main` bei `0ac6dba` |
-| Letzter eigener Commit | Import der Planungsdokumente |
-| Abgeschlossen | Planungsimport, Freigaben für ADR 0001–0003 und O2 |
-| Offen | K01–K12 |
+| Letzter eigener Commit | K01, siehe `git log -1`. Davor `7024344` Planungsimport |
+| Abgeschlossen | Planungsimport, Freigaben, K01 |
+| Offen | K02–K12 |
 | Unfertige Arbeit | keine |
-| Prüfungen | Bundle geprüft, Archiv mit dem Repository verglichen. Noch keine Anwendungstests möglich. |
-| Fehler und Blocker | keine |
-| Nächster Schritt | K01 Toolchain, App-Host und CI |
+| Prüfungen | K01 lokal grün: `lint`, `format:check`, `typecheck`, `validate`, `test`, `build` und `test:e2e` unter `/` und `/clan-katzen/` |
+| Fehler und Blocker | Keine Blocker. CI auf GitHub läuft erst mit einem PR. |
+| Nächster Schritt | K02 Simulationskern: Befehle, Fakten, IDs, RNG, Konfiguration, Inhaltstypen |

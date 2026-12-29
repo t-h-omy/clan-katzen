@@ -1,0 +1,50 @@
+import type { OpenStage, Stage } from '../game/core/stage.ts';
+
+export interface Mount {
+  /** Resolves with false when the mount was released before the stage opened. */
+  readonly opened: Promise<boolean>;
+  release(): Promise<void>;
+}
+
+export interface CanvasHost {
+  mount(parent: HTMLElement, onFrame: (nowMs: number) => void): Mount;
+}
+
+/**
+ * Serializes stages. A new one opens only after the previous one has closed, so a
+ * strict remount or fast route change never leaves two canvases or frame loops.
+ */
+export function createCanvasHost(load: () => Promise<OpenStage>): CanvasHost {
+  let tail: Promise<unknown> = Promise.resolve();
+
+  return {
+    mount(parent, onFrame) {
+      let released = false;
+      let stage: Stage | undefined;
+      let closing: Promise<void> | undefined;
+
+      const opened = tail.then(async () => {
+        if (released) return false;
+        const open = await load();
+        // Released is set by the cleanup while the module loads.
+        if (isReleased()) return false;
+        stage = await open(parent, (now) => {
+          if (!released) onFrame(now);
+        });
+        return !isReleased();
+      });
+      const isReleased = () => released;
+      tail = opened.catch(() => undefined);
+
+      return {
+        opened,
+        release() {
+          released = true;
+          closing ??= tail.then(() => stage?.close());
+          tail = closing.catch(() => undefined);
+          return closing;
+        },
+      };
+    },
+  };
+}
