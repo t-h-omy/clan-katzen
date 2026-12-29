@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- K04: original cats drawn by code from one rig, with all appearance options, nine poses, four directions and portraits, a reviewed table of visible coat pairs, a frame cache and [provenance](LICENSES.md).
 - K03: three save slots with two generations each, checksum, strict parser, migration, import and export, guest storage and a write barrier in the session.
 - K02: deterministic 20 Hz core with commands, facts, IDs and four random streams, balance configuration, content types with validator, state decoder and new-game factory.
 - K01: toolchain with exact versions, app host with one frame driver, CI for both base paths and three browsers, CodeQL and npm Dependabot. CI no longer uploads the build, because artifacts of a public repository need rights clearance.

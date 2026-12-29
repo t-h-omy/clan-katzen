@@ -11,7 +11,8 @@ Use pending, implemented, tested or blocked per §20.1. Split a grouped row when
 | K01 | tested | BUILD-01 locally on 2026-12-29: lint, boundaries, format, types, unit, both base paths in Chromium, Firefox and WebKit, strict remount. GitHub CI not yet observed. |
 | K02 | tested | SIM-01 and CONTENT-01 locally on 2026-12-29: replay, snapshot continuation, phase and fact order, leases, bad references, balance against GDD and catalog tables. |
 | K03 | tested | SAVE-01, SAVE-02 and the storage part of SAVE-04 locally on 2026-12-29: codec, damage, two generations, migration, import, export, two tabs, write barrier. Reload, tab race and tab close during a write in Chromium only. World triggers follow in K08, position recovery after map changes in K06. |
-| K04–K12 | pending | |
+| K04 | tested | Rig part of CC-01 and ART-01 locally on 2026-12-29: every option, option pairs, all slice poses in four directions, cell edges, eye sides, coat pairs, provenance. Contact sheets reviewed by the creating agent only. The canvas preview is first shown in a browser in K05, HUD comparison follows in K07. |
+| K05–K12 | pending | |
 
 ## Requirements
 

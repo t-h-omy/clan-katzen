@@ -1,0 +1,101 @@
+/** Writes review sheets to a folder: node scripts/assets/contact-sheets.ts [folder] */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DEFAULT_APPEARANCE } from '../../src/game/core/creator.ts';
+import type { Appearance } from '../../src/game/core/state.ts';
+import { APPEARANCE_OPTIONS } from '../../src/game/core/state.ts';
+import type { Pose } from '../../src/game/presentation/cat/pose.ts';
+import { DIRECTIONS, POSE_FRAMES } from '../../src/game/presentation/cat/pose.ts';
+import type { Raster } from '../../src/game/presentation/cat/render.ts';
+import { renderCat, renderPortrait } from '../../src/game/presentation/cat/render.ts';
+import { encodePng } from './png.ts';
+
+const folder = process.argv[2] ?? 'test-results/contact-sheets';
+const GROUND = [0x6f, 0x86, 0x55, 255];
+
+/** Rows of rasters on grass green, enlarged without smoothing. */
+function sheet(rows: Raster[][], zoom: number): Raster {
+  const cell = Math.max(...rows.flat().map(({ width }) => width));
+  const width = Math.max(...rows.map((row) => row.length)) * cell * zoom;
+  const height = rows.length * cell * zoom;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const [px, py] = [Math.floor(x / zoom), Math.floor(y / zoom)];
+      const raster = rows[Math.floor(py / cell)]?.[Math.floor(px / cell)];
+      const from = raster && ((py % cell) * raster.width + (px % cell)) * 4;
+      const isSolid =
+        raster && from !== undefined && px % cell < raster.width && raster.data[from + 3];
+      const pixel = isSolid ? raster.data.subarray(from, from + 4) : GROUND;
+      data.set(pixel, (y * width + x) * 4);
+    }
+  }
+  return { width, height, data };
+}
+
+const look = (changes: Partial<Appearance>): Appearance => ({ ...DEFAULT_APPEARANCE, ...changes });
+mkdirSync(folder, { recursive: true });
+const save = (name: string, rows: Raster[][], zoom = 3) => {
+  writeFileSync(join(folder, `${name}.png`), encodePng(sheet(rows, zoom)));
+  console.log(join(folder, `${name}.png`));
+};
+
+const poses = Object.keys(POSE_FRAMES) as Pose[];
+const sample = look({
+  baseColor: 'ginger',
+  pattern: 'tabby',
+  patternColor: 'brown',
+  rightEye: 'blue',
+});
+save(
+  'poses',
+  poses.flatMap((pose) =>
+    [DIRECTIONS.slice(0, 2), DIRECTIONS.slice(2)].map((pair) =>
+      pair.flatMap((direction) =>
+        Array.from({ length: POSE_FRAMES[pose] }, (_, frame) =>
+          renderCat(sample, { pose, frame, direction }),
+        ),
+      ),
+    ),
+  ),
+  2,
+);
+
+const views = (appearance: Appearance) => [
+  renderPortrait(appearance),
+  ...DIRECTIONS.map((direction) => renderCat(appearance, { pose: 'idle', frame: 0, direction })),
+];
+for (const [option, values] of Object.entries(APPEARANCE_OPTIONS)) {
+  const extra =
+    option === 'patternColor' || option === 'pattern'
+      ? { baseColor: 'gray' as const, pattern: 'tabby' as const }
+      : {};
+  save(
+    `option-${option}`,
+    values.map((value) => views(look({ ...extra, [option]: value }))),
+  );
+}
+save(
+  'coats',
+  APPEARANCE_OPTIONS.pattern.map((pattern) =>
+    APPEARANCE_OPTIONS.baseColor.map((baseColor) =>
+      renderCat(
+        look({ baseColor, pattern, patternColor: baseColor === 'white' ? 'gray' : 'white' }),
+        { pose: 'walk', frame: 1, direction: 'east' },
+      ),
+    ),
+  ),
+);
+save(
+  'pairs',
+  APPEARANCE_OPTIONS.baseColor.map((baseColor) =>
+    APPEARANCE_OPTIONS.patternColor.map((patternColor) =>
+      renderCat(look({ baseColor, pattern: 'tabby', patternColor }), {
+        pose: 'idle',
+        frame: 0,
+        direction: 'east',
+      }),
+    ),
+  ),
+  2,
+);

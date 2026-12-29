@@ -77,3 +77,29 @@ export function isAppearance(value: unknown): value is Appearance {
     options.every(([key, allowed]) => (allowed as readonly unknown[]).includes(record[key]))
   );
 }
+
+/** Raise when a pair below changes. */
+export const COAT_PAIRS_VERSION = 1;
+/**
+ * Pattern colors that stay visible on each base at native size. Missing pairs are the same
+ * color or too close to it. On tortoiseshell a color must stand out from black and from ginger.
+ */
+export const COAT_PAIRS: Readonly<
+  Record<Appearance['baseColor'], readonly Appearance['patternColor'][]>
+> = {
+  black: ['white', 'gray', 'silver', 'ginger', 'cream'],
+  white: ['black', 'gray', 'brown', 'ginger'],
+  gray: ['black', 'white', 'silver', 'brown', 'ginger', 'cream'],
+  silver: ['black', 'gray', 'brown', 'ginger'],
+  brown: ['white', 'gray', 'silver', 'ginger', 'cream'],
+  ginger: ['black', 'white', 'gray', 'silver', 'brown', 'cream'],
+  cream: ['black', 'gray', 'brown', 'ginger'],
+  tortoiseshell: ['white', 'gray', 'silver', 'cream'],
+};
+
+/** A solid coat ignores its pattern color. */
+export function isCoatVisible(
+  look: Pick<Appearance, 'baseColor' | 'pattern' | 'patternColor'>,
+): boolean {
+  return look.pattern === 'solid' || COAT_PAIRS[look.baseColor].includes(look.patternColor);
+}
