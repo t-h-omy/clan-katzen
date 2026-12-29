@@ -25,7 +25,7 @@ export function stateRules(balance: Balance, content: ContentPack): StateRules {
     pileCapacity: balance.food.pileCapacity,
     spoilDays: balance.food.spoilDays,
     npcIds: content.npcs.map(({ id }) => id),
-    markerIds: content.markers,
+    markerIds: content.markers.map(({ id }) => id),
     questIds: content.quests.map(({ id }) => id),
     catalogVersion: content.version,
     balanceVersion: balance.version,

@@ -130,7 +130,7 @@ describe('SAVE-01 envelope', () => {
   it('returns every field with an independently checked digest', async () => {
     const state = largestGame();
     const bytes = await encode(state);
-    const decoded = await codec.decode(bytes);
+    const decoded = await codec.decode(bytes, 'file');
     expect(decoded).toMatchObject({ ok: true, envelope: { payload: state, reason: 'creation' } });
     const { payload, sha256 } = toObject(bytes);
     expect(payload).toEqual(state);
@@ -141,7 +141,7 @@ describe('SAVE-01 envelope', () => {
   it('accepts reordered and indented files', async () => {
     const { payload, ...rest } = toObject(await encode());
     const text = JSON.stringify({ payload, ...rest }, null, 2);
-    expect(await codec.decode(encodeText(text))).toMatchObject({ ok: true });
+    expect(await codec.decode(encodeText(text), 'file')).toMatchObject({ ok: true });
   });
 
   it('refuses to write an invalid game', async () => {
@@ -157,9 +157,9 @@ describe('SAVE-02 damaged files', () => {
     const bytes = await encode();
     const padded = new Uint8Array(MAX_SAVE_BYTES).fill(0x20);
     padded.set(bytes);
-    expect(await codec.decode(padded)).toMatchObject({ ok: true });
+    expect(await codec.decode(padded, 'file')).toMatchObject({ ok: true });
     const tooLarge = new Uint8Array(MAX_SAVE_BYTES + 1);
-    expect(await codec.decode(tooLarge)).toMatchObject({ problem: 'tooLarge' });
+    expect(await codec.decode(tooLarge, 'file')).toMatchObject({ problem: 'tooLarge' });
   });
 
   it.each<[string, Record<string, unknown>]>([
@@ -177,13 +177,15 @@ describe('SAVE-02 damaged files', () => {
     ['invalidState', { reason: 'manual' }],
   ])('reports %s for %j', async (problem, change) => {
     const envelope = { ...toObject(await encode()), ...change };
-    expect(await codec.decode(encodeText(JSON.stringify(envelope)))).toMatchObject({ problem });
+    expect(await codec.decode(encodeText(JSON.stringify(envelope)), 'file')).toMatchObject({
+      problem,
+    });
   });
 
   it('reports invalid text encoding and truncated files', async () => {
     const bytes = await encode();
-    expect(await codec.decode(bytes.slice(0, -5))).toMatchObject({ problem: 'malformed' });
-    expect(await codec.decode(Uint8Array.of(0x22, 0xff, 0x22))).toMatchObject({
+    expect(await codec.decode(bytes.slice(0, -5), 'file')).toMatchObject({ problem: 'malformed' });
+    expect(await codec.decode(Uint8Array.of(0x22, 0xff, 0x22), 'file')).toMatchObject({
       problem: 'malformed',
     });
   });
@@ -199,15 +201,15 @@ describe('SAVE-02 damaged files', () => {
     ['newer catalog', (state) => (state.checkpoint.catalogVersion += 1)],
   ])('rejects a correctly signed game with a bad %s', async (_, change) => {
     const bytes = await resign(await encode(), change);
-    expect(await codec.decode(bytes)).toMatchObject({ problem: 'invalidState' });
+    expect(await codec.decode(bytes, 'file')).toMatchObject({ problem: 'invalidState' });
   });
 });
 
 describe('SAVE-04 migration', () => {
   it('needs consent, then fills the missing address with neutral', async () => {
     const old = await legacySave();
-    expect(await legacyCodec().decode(old)).toMatchObject({ problem: 'olderSchema' });
-    const migrated = await legacyCodec().migrate(old);
+    expect(await legacyCodec().decode(old, 'file')).toMatchObject({ problem: 'olderSchema' });
+    const migrated = await legacyCodec().migrate(old, 'file');
     expect(migrated).toMatchObject({
       ok: true,
       envelope: {
@@ -217,12 +219,12 @@ describe('SAVE-04 migration', () => {
     });
     if (!migrated.ok) return;
     const again = encodeText(JSON.stringify(migrated.envelope));
-    expect(await legacyCodec().decode(again)).toMatchObject({ ok: true });
-    expect(await legacyCodec().migrate(again)).toMatchObject({ ok: false });
+    expect(await legacyCodec().decode(again, 'file')).toMatchObject({ ok: true });
+    expect(await legacyCodec().migrate(again, 'file')).toMatchObject({ ok: false });
   });
 
   it.each(['invalid', 'throws'] as const)('fails as a whole when step two %s', async (kind) => {
-    const result = await legacyCodec(kind).migrate(await legacySave());
+    const result = await legacyCodec(kind).migrate(await legacySave(), 'file');
     expect(result).toMatchObject({ ok: false, problem: 'invalidState' });
   });
 });

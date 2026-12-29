@@ -16,9 +16,15 @@ export type WriteResult = { ok: true; revision: number; envelope: SaveEnvelope }
 /** What the player can do with a slot. Never leads to an automatic new game. */
 export type SlotRead = { slotId: SlotId; revision: number } & (
   | { status: 'empty' }
-  | { status: 'ready'; envelope: SaveEnvelope }
+  /** `corrections` names what a changed map moved. */
+  | { status: 'ready'; envelope: SaveEnvelope; corrections: string[] }
   /** The latest save is damaged. Offer the dated earlier one. */
-  | { status: 'previous'; envelope: SaveEnvelope; problem: SaveProblem }
+  | {
+      status: 'previous';
+      envelope: SaveEnvelope;
+      corrections: string[];
+      problem: SaveProblem;
+    }
   /** Needs `migrate` after the player agreed. */
   | { status: 'older' }
   /** Written by a newer game. Leave it alone. */
@@ -98,7 +104,7 @@ export function createSlotStore(backend: Backend, codec: Codec): SlotStore {
   const write = <T>(slotId: SlotId, work: () => Promise<T | Failure>): Promise<T | Failure> =>
     inOrder(slotId, () => work().catch(failed));
 
-  const decode = (bytes: SaveBytes | null) => (bytes ? codec.decode(bytes) : null);
+  const decode = (bytes: SaveBytes | null) => (bytes ? codec.decode(bytes, 'slot') : null);
   const generations = async (record: SlotRecord) => ({
     current: await decode(record.current),
     previous: await decode(record.previous),
@@ -109,11 +115,17 @@ export function createSlotStore(backend: Backend, codec: Codec): SlotStore {
     const base = { slotId, revision: record.revision };
     const { current, previous } = await generations(record);
     if (!current && !previous) return { ...base, status: 'empty' };
-    if (current?.ok) return { ...base, status: 'ready', envelope: current.envelope };
+    if (current?.ok) {
+      const { envelope, corrections } = current;
+      return { ...base, status: 'ready', envelope, corrections };
+    }
     if (current?.problem === 'newerSchema') return { ...base, status: 'newer' };
     if (current?.problem === 'olderSchema') return { ...base, status: 'older' };
     const problem = current?.problem ?? 'malformed';
-    if (previous?.ok) return { ...base, status: 'previous', envelope: previous.envelope, problem };
+    if (previous?.ok) {
+      const { envelope, corrections } = previous;
+      return { ...base, status: 'previous', envelope, corrections, problem };
+    }
     if (previous?.problem === 'olderSchema') return { ...base, status: 'older' };
     return { ...base, status: 'lost', problem };
   };
@@ -205,7 +217,7 @@ export function createSlotStore(backend: Backend, codec: Codec): SlotStore {
         const { current } = await generations(record);
         const original = usable(current) ? record.current : record.previous;
         if (!original) return fail('empty');
-        const migrated = await codec.migrate(original);
+        const migrated = await codec.migrate(original, 'slot');
         if (!migrated.ok) return migrated;
         const { payload, saveId } = migrated.envelope;
         return install(record, payload, saveId, {
@@ -217,9 +229,9 @@ export function createSlotStore(backend: Backend, codec: Codec): SlotStore {
 
     importFile: (slotId, expected, bytes, options) =>
       write(slotId, async () => {
-        let decoded = await codec.decode(bytes);
+        let decoded = await codec.decode(bytes, 'file');
         const isOlder = !decoded.ok && decoded.problem === 'olderSchema';
-        if (isOlder && options.migrate) decoded = await codec.migrate(bytes);
+        if (isOlder && options.migrate) decoded = await codec.migrate(bytes, 'file');
         if (!decoded.ok) return decoded;
         const { payload, saveId } = decoded.envelope;
         const original = isOlder ? bytes : undefined;
@@ -232,9 +244,13 @@ export function createSlotStore(backend: Backend, codec: Codec): SlotStore {
         if (source === 'latest') {
           for (const bytes of [record.current, record.previous]) {
             const save = await decode(bytes);
-            if (bytes && save?.ok) {
-              return { ok: true, file: { name: fileName(save.envelope.payload), bytes } };
-            }
+            if (!bytes || !save?.ok) continue;
+            const { payload, parentSaveId } = save.envelope;
+            const name = fileName(payload);
+            if (save.corrections.length === 0) return { ok: true, file: { name, bytes } };
+            // The stored bytes would be refused when imported again.
+            const encoded = await codec.encode({ slotId, parentSaveId, payload });
+            return encoded.ok ? { ok: true, file: { name, bytes: encoded.bytes } } : encoded;
           }
           return fail('empty');
         }

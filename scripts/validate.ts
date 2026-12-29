@@ -1,11 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { balance } from '../src/game/balance/config.ts';
 import { content } from '../src/game/content/index.ts';
 import { validateContent } from '../src/game/core/validate-content.ts';
+import { validateMaps } from '../src/game/world/validate-maps.ts';
+import { createWorld } from '../src/game/world/world.ts';
 
 /** Repository checks that need no build. Exits non-zero and lists every problem. */
-const problems = validateContent(content);
+const problems = [
+  ...validateContent(content),
+  ...validateMaps(content, createWorld(content), {
+    radius: balance.movement.radius,
+    reach: balance.movement.interactionRange,
+  }),
+];
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
   encoding: 'utf8',
 })

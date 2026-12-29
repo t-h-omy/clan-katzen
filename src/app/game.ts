@@ -8,7 +8,7 @@ import { newGame } from '../game/systems/new-game.ts';
 import { createSession } from '../game/systems/session.ts';
 import { randomSeed } from './random.ts';
 
-/** Camp gate. The map of K06 confirms the spot. */
+/** Open sand between the gate and the high rock. */
 const START = { zone: 'camp', x: 24, y: 20 } as const;
 
 export const firstState = (draft: CreatorDraft): GameState =>

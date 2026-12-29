@@ -30,6 +30,7 @@ npm run validate       # Links, entfernte Adressen, Inhalte
 npm test
 npx playwright install --with-deps chromium firefox webkit
 npm run test:e2e
+node scripts/maps/review.ts   # Karten als Bilder nach test-results/maps
 ```
 
 `BASE_PATH` bestimmt den Unterpfad, zum Beispiel `BASE_PATH=/clan-katzen/`. Setze ihn für `build` und `test:e2e` gleich. Playwright startet `dist/` immer mit einem eigenen Server und verwendet keinen laufenden, damit kein alter Build geprüft wird. Vor `test:e2e` deshalb neu bauen. Nur der Strict-Mode-Test nutzt den Entwicklungsserver.

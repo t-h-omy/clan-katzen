@@ -6,13 +6,13 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 |---|---|
 | Zweig | `claude/t-h-omyclan-katzen-planning-docs` |
 | Basis | `main` bei `0ac6dba` |
-| Letzter eigener Commit | K05, siehe `git log -1`. Davor `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport |
-| Abgeschlossen | Planungsimport, Freigaben, K01–K05 |
-| Offen | K06–K12 |
+| Letzter eigener Commit | K06, siehe `git log -1`. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport |
+| Abgeschlossen | Planungsimport, Freigaben, K01–K06 |
+| Offen | K07–K12 |
 | Unfertige Arbeit | keine |
-| Prüfungen | K05 lokal grün: `lint`, `format:check`, `typecheck`, `validate`, `test`, `build`, `test:e2e` (mit `/clan-katzen/` 50 bestanden, einer übersprungen) |
+| Prüfungen | K06 lokal grün: `lint`, `format:check`, `typecheck`, `validate`, `test` (280), `build` und `test:e2e` unter beiden Basispfaden (je 50 bestanden, einer übersprungen) |
 | Fehler und Blocker | Keine Blocker. CI auf GitHub läuft erst mit einem PR. |
-| Nächster Schritt | K06 Testkarten, Portale, Kollision und Navigation |
+| Nächster Schritt | K07 Bewegung, Kamera, Übergänge, HUD und Karte |
 
 ## Bewusste Abweichungen seit K02
 
@@ -23,7 +23,6 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 
 ## Offen aus K03
 
-- Die Rückkehr zum nächsten erlaubten Punkt nach Kartenänderungen braucht die Navigation aus K06.
 - Auslöser im Spiel (Intervall, Gefahr, Schlaf, Tod) folgen in K08. `Saver.flush` darf nur an einer sicheren Grenze laufen.
 - Der Browsertest für IndexedDB läuft nur in Chromium über den Entwicklungsserver.
 
@@ -40,7 +39,14 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 - Routen liegen im Hash, damit Pages keine Umleitung braucht. Ein Neuladen verwirft Entwurf und laufendes Spiel, die Route fällt dann auf einen gültigen Bildschirm zurück.
 - Zufall in der Oberfläche kommt aus einem eigenen Startwert und berührt die Zufallsströme des Spiels nicht.
 - Der Bildschirm „… ist bereit“ (`Ready.tsx`) ist ein Zwischenstand. K07 ersetzt ihn durch das Spiel.
-- Der Startpunkt in `src/app/game.ts` ist vorläufig. K06 bestätigt ihn an der Lagerkarte.
 - Die Einstellungen enthalten nur Größe, Bewegung, Kontrast und Umriss. Klang und Steuerung folgen mit ihren Systemen.
 - `.screen` deckt die Zeichenfläche und blendet sie per CSS aus. Der Spielbildschirm in K07 darf diese Klasse nicht verwenden.
-- Der Waldhintergrund im Hauptmenü zeichnet weiter jedes Bild neu und erreicht mit Softwaredarstellung nur etwa 18 Bilder pro Sekunde. Auf echter Hardware noch nicht gemessen.
+- Der Waldhintergrund im Hauptmenü erreichte mit Softwaredarstellung nur etwa 18 Bilder pro Sekunde. Seit K05 wird die verdeckte Zeichenfläche ausgeblendet, damit sind es 61. Auf echter Hardware noch nicht gemessen.
+
+## Hinweise aus K06
+
+- Nach einer Kartenänderung meldet `npm run validate` die neue Prüfsumme `navHash`. Sie gehört in `src/game/content/zones.ts`.
+- `node scripts/maps/review.ts` zeichnet alle Karten mit ihren Punkten nach `test-results/maps`.
+- Lokale Speicherstände mit einer Katze in einer Wand werden auf den nächsten freien Punkt korrigiert. Importierte Dateien mit derselben Lage werden abgelehnt.
+- `SlotRead.corrections` nennt die Korrekturen. Bisher zeigt oder protokolliert sie nichts, obwohl der Datenvertrag ein Protokoll verlangt.
+- Nicht automatisch geprüft: Lesbarkeit der Wegweiser, wenn mehrere Ausgänge an derselben Seite liegen.

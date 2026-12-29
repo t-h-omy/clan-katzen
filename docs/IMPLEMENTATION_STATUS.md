@@ -10,10 +10,11 @@ Use pending, implemented, tested or blocked per §20.1. Split a grouped row when
 |---|---|---|
 | K01 | tested | BUILD-01 locally on 2026-12-29: lint, boundaries, format, types, unit, both base paths in Chromium, Firefox and WebKit, strict remount. GitHub CI not yet observed. |
 | K02 | tested | SIM-01 and CONTENT-01 locally on 2026-12-29: replay, snapshot continuation, phase and fact order, leases, bad references, balance against GDD and catalog tables. |
-| K03 | tested | SAVE-01, SAVE-02 and the storage part of SAVE-04 locally on 2026-12-29: codec, damage, two generations, migration, import, export, two tabs, write barrier. Reload, tab race and tab close during a write in Chromium only. World triggers follow in K08, position recovery after map changes in K06. |
+| K03 | tested | SAVE-01, SAVE-02 and the storage part of SAVE-04 locally on 2026-12-29: codec, damage, two generations, migration, import, export, two tabs, write barrier. Reload, tab race and tab close during a write in Chromium only. World triggers follow in K08, position recovery after map changes came with K06. |
 | K04 | tested | Rig part of CC-01 and ART-01 locally on 2026-12-29: every option, option pairs, all slice poses in four directions, cell edges, eye sides, coat pairs, provenance. Contact sheets reviewed by the creating agent only. The canvas preview is first shown in a browser in K05, HUD comparison follows in K07. |
 | K05 | tested | CC-02, CC-03 and the creator part of UI-01 and UI-02 locally on 2026-12-29 in Chromium, Firefox and WebKit, both base paths: names, separate rolls, reset, draft, cancel, full disk with retry, reload, export and import, guest mode, emulated touch, five sizes × four scales. Keyboard-only run skipped in WebKit. Screenshots reviewed by the creating agent only. No real devices, no screen reader. |
-| K06–K12 | pending | |
+| K06 | tested | MAP-02 and CONTENT-01 locally on 2026-12-29: nine maps, 28 portal ends, walking routes from the camp to every point with room for the whole cat, 20/65 s limits, thorn bypasses, den escape, lure spacing, unseen prey spawns, recovery after a map change in local saves, strict import. Maps reviewed as images by the creating agent only. Not shown in the game before K07. |
+| K07–K12 | pending | |
 
 ## Requirements
 

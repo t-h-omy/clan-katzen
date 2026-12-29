@@ -1,5 +1,5 @@
 import type { Id } from './ids.ts';
-import type { PreyKind, Skill, ZoneId } from './state.ts';
+import type { ClanId, ForeignClan, Herb, PreyKind, Skill, Vec2, ZoneId } from './state.ts';
 
 export type ActivityWindow = 'always' | 'day' | 'twilight' | 'rainOrEvening';
 
@@ -10,6 +10,97 @@ export interface ZoneDef {
   height: number;
   preyCap: number;
   edges: ZoneId[];
+  /** Offline bundle that carries this zone. */
+  packId: Id;
+  map: ZoneMap;
+  /** Strip of another clan along one edge of the map. */
+  foreign?: Area & { clan: ForeignClan };
+  /** Fingerprint of everything that affects movement. Changes only on purpose. */
+  navHash: string;
+}
+export interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+/** Authored layers, row by row. Collision, cover, water and nav are compiled from them. */
+export interface ZoneMap {
+  /** Index into `GROUNDS`. */
+  ground: Uint8Array;
+  /** Index into `DETAILS`. */
+  detail: Uint8Array;
+}
+
+export const SIDES = ['north', 'east', 'south', 'west'] as const;
+export type Side = (typeof SIDES)[number];
+/** One end of a passage. The other end is the portal named `to`. */
+export interface PortalDef {
+  id: Id;
+  zone: ZoneId;
+  to: Id;
+  side: Side;
+  /** First tile of the opening, counted along its side. */
+  offset: number;
+  width: number;
+}
+
+export interface Place extends Vec2 {
+  id: Id;
+  zone: ZoneId;
+}
+export const POI_ICONS = [
+  'rock',
+  'den',
+  'pile',
+  'water',
+  'training',
+  'stump',
+  'tree',
+  'fern',
+  'log',
+  'feather',
+  'herb',
+  'reeds',
+  'gravel',
+  'gorse',
+  'hill',
+  'fox',
+  'root',
+  'marsh',
+] as const;
+export interface PoiDef extends Place {
+  labelKey: string;
+  textKey: string;
+  icon: (typeof POI_ICONS)[number];
+}
+export type SocketTag =
+  | 'sleep'
+  | 'waypoint'
+  | 'lesson'
+  | 'retreat'
+  | 'trace'
+  | 'quest'
+  | 'gate'
+  | 'lure'
+  | 'seat'
+  | 'moss'
+  | 'feather';
+/** A spot that quests and routines refer to. Shares its IDs with the POIs. */
+export interface SocketDef extends Place {
+  tag: SocketTag;
+}
+export interface MarkerDef extends Place {
+  clan: ForeignClan;
+}
+export interface HerbSpotDef extends Place {
+  herb: Herb;
+}
+export type SpawnTag = PreyKind | 'patrol' | 'fox' | 'badger';
+export interface SpawnDef extends Place {
+  /** Owner of the ground it stands on. */
+  clan: ClanId;
+  tags: SpawnTag[];
 }
 export interface PreyDef {
   id: PreyKind;
@@ -74,7 +165,7 @@ export interface QuestDef {
   steps: Step[];
 }
 
-/** Sockets, markers and encounters are listed by ID until their packages own them. */
+/** Encounters are listed by ID until their package owns them. */
 export interface ContentPack {
   /** Rises whenever released definitions change. */
   version: number;
@@ -82,8 +173,12 @@ export interface ContentPack {
   prey: PreyDef[];
   npcs: NpcDef[];
   quests: QuestDef[];
-  sockets: Id[];
-  markers: Id[];
+  portals: PortalDef[];
+  pois: PoiDef[];
+  sockets: SocketDef[];
+  markers: MarkerDef[];
+  herbSpots: HerbSpotDef[];
+  spawns: SpawnDef[];
   encounters: Id[];
   dialogNodes: Record<Id, Id[]>;
   texts: Readonly<Record<string, string>>;

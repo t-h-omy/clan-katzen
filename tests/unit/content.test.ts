@@ -47,7 +47,6 @@ const quest = (): QuestDef => ({
 const pack = (): ContentPack => ({
   ...structuredClone(content),
   npcs: [{ id: 'birch', nameKey: 'app.title', role: 'warrior', mentorOf: ['player'] }],
-  sockets: ['pile'],
   dialogNodes: { hello: ['yes', 'no'] },
   quests: [quest()],
 });
@@ -64,7 +63,7 @@ describe('CONTENT-01 validator', () => {
     ['inherited text key', (_, q) => void (q.titleKey = 'toString'), 'missing text toString'],
     ['unknown requirement', (_, q) => void q.requires.push('Q9'), 'unknown quest Q9'],
     ['self requirement', (_, q) => void q.requires.push('Q1'), 'requires itself'],
-    ['unknown socket', (p) => void (p.sockets = []), 'unknown socket pile'],
+    ['unknown socket', (p) => void (p.pois = []), 'unknown socket pile'],
     ['unknown option', (p) => void (p.dialogNodes = { hello: ['no'] }), 'unknown option yes'],
     ['duplicate quest', (p) => void p.quests.push(quest()), 'duplicate ID'],
     ['one-way edge', (p) => void p.zones[0]?.edges.push('river'), 'is not mutual'],

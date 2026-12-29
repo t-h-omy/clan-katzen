@@ -1,4 +1,5 @@
 import { calendarAt, STEP_MS } from '../core/clock.ts';
+import { clone } from '../core/clone.ts';
 import type {
   Command,
   DomainFact,
@@ -47,12 +48,6 @@ export interface Rules {
 
 const MAX_FACTS_PER_DRAIN = 1000;
 const stillInput = (): HeldInput => ({ move: { x: 0, y: 0 }, sprint: false, crouch: false });
-
-function clone<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(clone) as T;
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, clone(entry)])) as T;
-}
 
 /** At most unit length. Undefined for values that are not finite. */
 function limitVector({ x, y }: Vec2): Vec2 | undefined {

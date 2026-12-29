@@ -317,6 +317,32 @@ describe('opening storage', () => {
     expect(GAME_VERSION).toBe(packageJson.version);
     expect(await openGuestStore().inspect('1')).toMatchObject({ status: 'empty' });
   });
+
+  it('moves a cat out of a wall in its own slot and refuses the same file as an import', async () => {
+    const store = openGuestStore();
+    const state = sliceGame();
+    // Middle of the high rock.
+    Object.assign(state.player.pos, { x: 24.5, y: 8.5 });
+    expect(await store.create('1', 0, state, false)).toMatchObject({ ok: true });
+    const read = await store.inspect('1');
+    if (read.status !== 'ready') throw new Error(read.status);
+    expect(read.corrections).toHaveLength(1);
+    expect(read.envelope.payload.player.pos).not.toEqual(state.player.pos);
+    expect({ ...read.envelope.payload, player: null }).toEqual({ ...state, player: null });
+
+    const options = { overwrite: false, migrate: false };
+    const raw = await codecFixture().encode({ slotId: '1', parentSaveId: null, payload: state });
+    if (!raw.ok) throw new Error(raw.problem);
+    expect(await store.importFile('2', 0, raw.bytes, options)).toMatchObject({
+      ok: false,
+      problem: 'invalidState',
+    });
+    const exported = await store.exportSlot('1');
+    if (!exported.ok) throw new Error(exported.problem);
+    expect(await store.importFile('2', 0, exported.file.bytes, options)).toMatchObject({
+      ok: true,
+    });
+  });
 });
 
 describe('saver', () => {

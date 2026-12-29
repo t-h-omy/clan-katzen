@@ -18,6 +18,7 @@ export function codecFixture(changes: Partial<CodecOptions> = {}) {
     gameVersion: '0.0.0-test',
     migrations: [],
     check: (payload) => checkState(payload, rulesForState),
+    settle: (state) => ({ state, corrections: [], problems: [] }),
     newId: () => `save-${(count += 1)}`,
     now: () => new Date(Date.UTC(2026, 0, 1, 0, 0, count)),
     ...changes,

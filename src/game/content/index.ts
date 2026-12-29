@@ -1,7 +1,8 @@
 import type { ContentPack } from '../core/content.ts';
 import { de } from './de.ts';
+import { portals } from './portals.ts';
 import { prey } from './prey.ts';
-import { zones } from './zones.ts';
+import { authored, zones } from './zones.ts';
 
 export const content: ContentPack = {
   version: 1,
@@ -9,8 +10,12 @@ export const content: ContentPack = {
   prey,
   npcs: [],
   quests: [],
-  sockets: [],
-  markers: [],
+  portals,
+  pois: authored.flatMap(({ pois }) => pois),
+  sockets: authored.flatMap(({ sockets }) => sockets),
+  markers: authored.flatMap(({ markers }) => markers),
+  herbSpots: authored.flatMap(({ herbSpots }) => herbSpots),
+  spawns: authored.flatMap(({ spawns }) => spawns),
   encounters: [],
   dialogNodes: {},
   texts: de,

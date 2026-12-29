@@ -1,4 +1,4 @@
-import type { ContentPack, Effect, Proof, QuestDef } from './content.ts';
+import type { ContentPack, Effect, Place, Proof, QuestDef } from './content.ts';
 import { PREY_KINDS, ZONE_IDS } from './state.ts';
 
 /** Lists every broken reference or value. An empty list means the pack is usable. */
@@ -30,8 +30,15 @@ export function validateContent(pack: ContentPack): string[] {
     'quest',
     pack.quests.map(({ id }) => id),
   );
-  const sockets = unique('socket', pack.sockets);
-  const markers = unique('marker', pack.markers);
+  const idsOf = (places: readonly Place[]) => places.map(({ id }) => id);
+  const sockets = unique('socket', idsOf([...pack.pois, ...pack.sockets]));
+  const markers = unique('marker', idsOf(pack.markers));
+  unique('herbSpot', idsOf(pack.herbSpots));
+  unique('spawn', idsOf(pack.spawns));
+  unique(
+    'portal',
+    pack.portals.map(({ id }) => id),
+  );
   const encounters = unique('encounter', pack.encounters);
 
   const reference = (path: string, family: string, known: Set<string>, id: string) => {
@@ -65,6 +72,20 @@ export function validateContent(pack: ContentPack): string[] {
         report(path, `edge to ${edge} is not mutual`);
       }
     }
+  }
+
+  for (const { id, zone, to } of pack.portals) {
+    const path = `portal:${id}`;
+    reference(path, 'zone', zones, zone);
+    const target = pack.portals.find((portal) => portal.id === to);
+    if (target?.to !== id) report(path, `${to} does not lead back`);
+  }
+  for (const family of ['pois', 'sockets', 'markers', 'herbSpots', 'spawns'] as const) {
+    for (const { id, zone } of pack[family]) reference(`${family}:${id}`, 'zone', zones, zone);
+  }
+  for (const { id, labelKey, textKey } of pack.pois) {
+    text(`poi:${id}`, labelKey);
+    text(`poi:${id}`, textKey);
   }
 
   for (const id of PREY_KINDS) reference('prey', 'prey', prey, id);

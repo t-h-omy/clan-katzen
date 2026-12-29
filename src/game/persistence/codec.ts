@@ -15,11 +15,20 @@ export interface Migration {
   /** Problems of the migrated payload. Empty when it is valid. */
   check(payload: JsonObject): string[];
 }
+export interface Settled {
+  state: GameState;
+  /** One line per moved thing. */
+  corrections: string[];
+  /** Things without any legal point. */
+  problems: string[];
+}
 export interface CodecOptions {
   schemaVersion: number;
   gameVersion: string;
   migrations: readonly Migration[];
   check(payload: unknown): StateResult;
+  /** Moves whatever no longer fits the current maps. */
+  settle(state: GameState): Settled;
   /** Kept apart from the game's own random numbers. */
   newId(): string;
   now(): Date;
@@ -35,7 +44,9 @@ export interface Rejected {
   problem: SaveProblem;
   details: string[];
 }
-export type Decoded = { ok: true; envelope: SaveEnvelope } | Rejected;
+export type Decoded = { ok: true; envelope: SaveEnvelope; corrections: string[] } | Rejected;
+/** A changed map may move things in the player's own slots, never in a foreign file. */
+export type SaveSource = 'slot' | 'file';
 export interface Encoded {
   ok: true;
   envelope: SaveEnvelope;
@@ -44,9 +55,9 @@ export interface Encoded {
 export interface Codec {
   /** Canonical UTF-8 of a complete envelope. Refuses an invalid game. */
   encode(draft: Draft): Promise<Encoded | Rejected>;
-  decode(bytes: Uint8Array): Promise<Decoded>;
+  decode(bytes: Uint8Array, source: SaveSource): Promise<Decoded>;
   /** Decodes a save of an older schema. Call only with the player's consent. */
-  migrate(bytes: Uint8Array): Promise<Decoded>;
+  migrate(bytes: Uint8Array, source: SaveSource): Promise<Decoded>;
 }
 
 const ENVELOPE_KEYS = [
@@ -137,11 +148,17 @@ export function createCodec(options: CodecOptions): Codec {
     return { ok: true, raw };
   };
 
-  const finish = (raw: RawEnvelope): Decoded => {
+  const finish = async (raw: RawEnvelope, source: SaveSource): Promise<Decoded> => {
     const checked = options.check(raw.payload);
     if (!checked.ok) return reject('invalidState', ...checked.problems);
     if (checked.state.checkpoint.reasons[0] !== raw.reason) return reject('invalidState', 'reason');
-    return { ok: true, envelope: { ...raw, payload: checked.state } };
+    const { state: payload, corrections, problems } = options.settle(checked.state);
+    if (problems.length > 0) return reject('invalidState', ...problems);
+    if (corrections.length === 0) {
+      return { ok: true, envelope: { ...raw, payload: checked.state }, corrections };
+    }
+    if (source === 'file') return reject('invalidState', ...corrections);
+    return { ok: true, envelope: { ...raw, payload, sha256: await digest(payload) }, corrections };
   };
 
   return {
@@ -167,16 +184,16 @@ export function createCodec(options: CodecOptions): Codec {
       return { ok: true, envelope, bytes };
     },
 
-    async decode(bytes) {
+    async decode(bytes, source) {
       const opened = await open(bytes);
       if (!opened.ok) return opened;
       if (opened.raw.schemaVersion < schemaVersion) {
         return reject('olderSchema', `Schema ${opened.raw.schemaVersion}`);
       }
-      return finish(opened.raw);
+      return finish(opened.raw, source);
     },
 
-    async migrate(bytes) {
+    async migrate(bytes, source) {
       const opened = await open(bytes);
       if (!opened.ok) return opened;
       const { raw } = opened;
@@ -193,7 +210,7 @@ export function createCodec(options: CodecOptions): Codec {
         const problems = step.check(payload);
         if (problems.length > 0) return reject('invalidState', ...problems);
       }
-      return finish({ ...raw, schemaVersion, payload, sha256: await digest(payload) });
+      return finish({ ...raw, schemaVersion, payload, sha256: await digest(payload) }, source);
     },
   };
 }
