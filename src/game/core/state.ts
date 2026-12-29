@@ -199,6 +199,8 @@ export interface ZoneState {
 /** `activeStep` counts physical steps, `tick` is calendar time. */
 export interface WorldState {
   zones: Record<ZoneId, ZoneState>;
+  /** Places found so far, in order. */
+  discoveries: Id[];
   activeStep: number;
   nextId: number;
   playedTime: number;

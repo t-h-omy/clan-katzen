@@ -90,6 +90,7 @@ export const balance: Balance = {
     radius: 0.32,
     deadzone: 0.12,
     interactionRange: 1.25,
+    discoveryRange: 6,
   },
   companions: {
     near: 1.4,

@@ -27,6 +27,7 @@ export function stateRules(balance: Balance, content: ContentPack): StateRules {
     npcIds: content.npcs.map(({ id }) => id),
     markerIds: content.markers.map(({ id }) => id),
     questIds: content.quests.map(({ id }) => id),
+    poiIds: content.pois.map(({ id }) => id),
     catalogVersion: content.version,
     balanceVersion: balance.version,
   };
@@ -103,6 +104,7 @@ export function newGame(
     quests: {},
     world: {
       zones: Object.fromEntries(zones) as Record<ZoneId, ZoneState>,
+      discoveries: [],
       activeStep: 0,
       nextId: ids.nextId,
       playedTime: 0,

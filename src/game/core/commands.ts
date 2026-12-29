@@ -55,6 +55,7 @@ export interface Payloads {
   markerRefreshed: { markerId: Id; before: number; after: number };
   choiceMade: { nodeId: Id; choiceId: Id; instanceId: Id };
   npcTalked: { npcId: Id; nodeId: Id };
+  placeFound: { place: Id };
   zoneEntered: { zone: ZoneId; portalId: Id };
   questChanged: { instanceId: Id; status: QuestStatus };
   dayOpened: { day: number };

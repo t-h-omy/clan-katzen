@@ -60,6 +60,7 @@ export interface Balance {
     radius: number;
     deadzone: number;
     interactionRange: number;
+    discoveryRange: number;
   };
   companions: {
     near: number;

@@ -59,6 +59,7 @@ export interface StateRules {
   npcIds: readonly Id[];
   markerIds: readonly Id[];
   questIds: readonly Id[];
+  poiIds: readonly Id[];
   catalogVersion: number;
   balanceVersion: number;
 }
@@ -317,6 +318,7 @@ const shape = object<GameState>({
   quests: record(quest),
   world: object<WorldState>({
     zones: keyed(ZONE_IDS, zoneState),
+    discoveries: list(text, 256),
     activeStep: integer(0),
     nextId: integer(1),
     playedTime: integer(0),
@@ -426,6 +428,12 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
     own(`quests.${key}`, key, id);
     if (!rules.questIds.includes(defId)) report(`quests.${key}`, 'unknown quest');
     if (id !== defId) instance(`quests.${key}`, id);
+  }
+  if (new Set(world.discoveries).size !== world.discoveries.length) {
+    report('world.discoveries', 'listed twice');
+  }
+  if (world.discoveries.some((id) => !rules.poiIds.includes(id))) {
+    report('world.discoveries', 'unknown place');
   }
   if (world.processedThrough >= world.nextId) report('world.processedThrough', 'not allocated');
   if (state.schedule.lastBoundary > state.tick) report('schedule.lastBoundary', 'in the future');

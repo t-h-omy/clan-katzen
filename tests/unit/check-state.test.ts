@@ -34,6 +34,12 @@ describe('checkState', () => {
     ['name and rank', (s) => void (s.player.rank = 'warrior'), 'player.currentName'],
     ['out of zone', (s) => void (s.player.pos.x = 60), 'player.pos'],
     ['reused ID', (s) => void s.player.prey.push(...s.freshKill.slice(0, 1)), 'freshKill.0'],
+    [
+      'place found twice',
+      (s) => void s.world.discoveries.push('highRock', 'highRock'),
+      'world.discoveries',
+    ],
+    ['unknown place', (s) => void s.world.discoveries.push('moon'), 'world.discoveries'],
     ['future ID', (s) => void (s.world.nextId = 3), 'freshKill.2'],
     [
       'too many portions',
