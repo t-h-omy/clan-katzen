@@ -1,0 +1,450 @@
+.game-shell {
+  width: min(1200px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 34px 0 22px;
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 4px 24px;
+}
+
+.brand-mark,
+.clan-emblem {
+  display: grid;
+  place-items: center;
+  color: #b2783f;
+  background: #f0e5cf;
+}
+
+.brand-mark {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  font-size: 30px;
+}
+
+.eyebrow,
+.panel-kicker {
+  margin: 0;
+  color: #93774f;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.masthead h1 {
+  margin: 2px 0 0;
+  color: #28382b;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(24px, 3vw, 35px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.season-badge {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+  padding: 10px 15px;
+  border: 1px solid #e6dece;
+  border-radius: 999px;
+  color: #52614a;
+  background: #fffdf8;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.season-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #91a76e;
+  box-shadow: 0 0 0 4px #eff2e8;
+}
+
+.game-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 315px;
+  align-items: start;
+  gap: 22px;
+}
+
+.forest-column,
+.side-panel {
+  min-width: 0;
+  border: 1px solid #e7e0d1;
+  border-radius: 18px;
+  background: #fffdf8;
+  box-shadow: 0 12px 35px rgb(57 63 42 / 7%);
+}
+
+.forest-column {
+  overflow: hidden;
+  padding: 10px;
+}
+
+.game-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #78956a;
+}
+
+.game-host {
+  width: 100%;
+  min-height: 260px;
+  aspect-ratio: 12 / 7;
+}
+
+.game-host canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none;
+}
+
+.loading-screen {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #fff8e8;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 22px;
+  pointer-events: none;
+}
+
+.game-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 8px 8px;
+  color: #65705b;
+  font-size: 12px;
+}
+
+.location-pin {
+  color: #b07e48;
+  font-size: 18px;
+}
+
+.caption-divider {
+  color: #c1bba9;
+}
+
+.control-hint {
+  margin: 10px 6px 5px;
+  color: #7a7c70;
+  font-size: 11px;
+  text-align: center;
+}
+
+kbd,
+.keycap {
+  display: inline-grid;
+  min-width: 22px;
+  min-height: 21px;
+  margin: 0 2px;
+  place-items: center;
+  border: 1px solid #ded7c9;
+  border-radius: 5px;
+  color: #505844;
+  background: #f7f3e9;
+  font: 700 11px/1 system-ui, sans-serif;
+}
+
+.touch-controls {
+  display: none;
+  grid-template: repeat(3, 38px) / repeat(3, 42px) 1fr;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0 0;
+}
+
+.touch-controls button {
+  min-height: 36px;
+  border: 1px solid #dcd5c7;
+  border-radius: 9px;
+  color: #46513e;
+  background: #f8f5ec;
+  font: 600 18px/1 system-ui, sans-serif;
+  touch-action: manipulation;
+}
+
+.touch-controls .control-up { grid-area: 1 / 2; }
+.touch-controls .control-left { grid-area: 2 / 1; }
+.touch-controls .control-down { grid-area: 2 / 2; }
+.touch-controls .control-right { grid-area: 2 / 3; }
+.touch-controls .interact-button {
+  grid-area: 1 / 4 / 3 / 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-left: 8px;
+  padding: 0 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.side-panel {
+  padding: 24px 21px 19px;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.progress-count {
+  color: #8c7657;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.side-panel h2 {
+  margin: 14px 0 5px;
+  color: #303e30;
+  font: 600 24px/1.2 Georgia, 'Times New Roman', serif;
+}
+
+.panel-intro {
+  margin: 0;
+  color: #77786e;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.task-list {
+  display: grid;
+  gap: 14px;
+  margin: 21px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #555b50;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.task-check {
+  display: grid;
+  flex: 0 0 19px;
+  width: 19px;
+  height: 19px;
+  place-items: center;
+  border: 1px solid #d3cebf;
+  border-radius: 50%;
+  color: white;
+  font-size: 12px;
+}
+
+.task.complete .task-check {
+  border-color: #708761;
+  background: #708761;
+}
+
+.task.complete > span:last-child {
+  color: #92958a;
+  text-decoration: line-through;
+  text-decoration-color: #b9bcae;
+}
+
+.clan-card {
+  padding: 14px;
+  border: 1px solid #ece4d3;
+  border-radius: 12px;
+  background: #f8f5ec;
+}
+
+.clan-card-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+  color: #596448;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.clan-emblem {
+  width: 25px;
+  height: 25px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 9px;
+  border-top: 1px solid #e8e0d0;
+  color: #79796d;
+  font-size: 11px;
+}
+
+.stat-row + .stat-row {
+  margin-top: 9px;
+}
+
+.stat-row strong {
+  color: #46513e;
+  font-size: 12px;
+}
+
+.mentor-note {
+  display: flex;
+  gap: 10px;
+  margin-top: 17px;
+  padding: 13px 11px;
+  border-left: 3px solid #c69a62;
+  border-radius: 0 9px 9px 0;
+  background: #f5f0e5;
+}
+
+.mentor-avatar {
+  display: grid;
+  flex: 0 0 25px;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff8e8;
+  background: #677b59;
+  font: 600 13px Georgia, 'Times New Roman', serif;
+}
+
+.mentor-name {
+  color: #876e4b;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mentor-note p {
+  margin: 4px 0 0;
+  color: #5f6257;
+  font: italic 12px/1.45 Georgia, 'Times New Roman', serif;
+}
+
+.memory-note {
+  display: flex;
+  gap: 7px;
+  margin-top: 14px;
+  color: #817966;
+  font: italic 11px/1.45 Georgia, 'Times New Roman', serif;
+}
+
+.memory-note > span {
+  color: #b58b54;
+}
+
+.save-status {
+  margin: 12px 0 0;
+  color: #99978c;
+  font-size: 10px;
+}
+
+.save-error {
+  color: #a64e3e;
+}
+
+.page-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 5px 0;
+  color: #8a897e;
+  font-size: 11px;
+}
+
+@media (max-width: 850px) {
+  .game-shell {
+    width: min(100% - 28px, 680px);
+    padding-top: 20px;
+  }
+
+  .game-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .side-panel {
+    padding: 20px;
+  }
+
+  .touch-controls {
+    display: grid;
+  }
+}
+
+@media (max-width: 520px) {
+  .game-shell {
+    width: calc(100% - 20px);
+    padding-top: 14px;
+  }
+
+  .masthead {
+    gap: 10px;
+    padding-bottom: 15px;
+  }
+
+  .brand-mark {
+    width: 42px;
+    height: 42px;
+    font-size: 24px;
+  }
+
+  .season-badge {
+    gap: 6px;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .forest-column {
+    padding: 7px;
+    border-radius: 13px;
+  }
+
+  .game-host {
+    min-height: 210px;
+  }
+
+  .game-caption {
+    gap: 5px;
+    font-size: 10px;
+  }
+
+  .control-hint {
+    display: none;
+  }
+
+  .page-footer {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
