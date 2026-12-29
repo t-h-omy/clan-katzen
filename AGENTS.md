@@ -1,0 +1,10 @@
+# Agent contract
+Read this file and docs/README.md before work. GDD is product authority; approved ADRs and architecture govern technical choices. Do not silently change requirements. Record conflicts, resolve non-product technical gaps with rationale, escalate material design changes.
+## Workflow
+Inspect repository and git status first; preserve unrelated changes. Plan dependencies, implement small coherent increments, update tests and docs, run checks, inspect browser screenshots for UI changes, fix regressions, report actual results and commit. Never claim checks ran if unavailable. Use separate review agents if available; otherwise disclose self-review. No placeholder gameplay presented as complete.
+## Architecture
+Before game code, review GDD, author architecture, ADRs, implementation plan, content schemas, UX and art guidelines, test plan. Prefer TypeScript strict, deterministic testable simulation separated from Phaser rendering and React UI, data-driven content, versioned saves with migrations, fixed simulation step, seeded RNG, explicit time/pause contracts. Proposed folder layout is adjustable via documented ADR. Avoid circular dependencies, globals, duplicated state and unnecessary dependencies.
+## Quality
+Maintain CI, lockfile, lint, formatting, typecheck, unit/integration/E2E tests, build and Pages subpath compatibility. Keep offline PWA and mobile touch/keyboard support, accessibility, responsive layouts, performance budgets and reduced motion. Establish visual quality and game feel in vertical slice. Test save/load/death recovery and migration. No secrets, copyrighted assets without permission, or personal telemetry. Document asset provenance.
+## Maintenance
+Keep README, docs index, GDD changes, ADRs, progress and changelog synchronized. Update structure and agent guidance when justified; no silent weakening of checks. Never bypass CI or overwrite user changes. Use meaningful commits and PR descriptions; report blockers, tests, deviations, residual risks. Do not publish protected content without rights approval.
