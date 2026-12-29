@@ -103,3 +103,46 @@ export function isCoatVisible(
 ): boolean {
   return look.pattern === 'solid' || COAT_PAIRS[look.baseColor].includes(look.patternColor);
 }
+
+/** Draws whole numbers from 0 up to, not including, `limit`. Never a stream of the game. */
+export type Roll = (limit: number) => number;
+
+function pick<T>(items: readonly T[], roll: Roll): T {
+  const item = items[roll(items.length)];
+  if (item === undefined) throw new RangeError('Nothing to pick from');
+  return item;
+}
+
+/** Any look whose pattern stays visible. */
+export function rollAppearance(roll: Roll): Appearance {
+  const rolled = Object.fromEntries(
+    Object.entries(APPEARANCE_OPTIONS).map(([key, options]) => [key, pick<string>(options, roll)]),
+  ) as unknown as Appearance;
+  return { ...rolled, patternColor: pick(COAT_PAIRS[rolled.baseColor], roll) };
+}
+
+/** Another usable prefix than the current one. */
+export function rollPrefix(
+  prefixes: readonly string[],
+  current: string,
+  takenNames: readonly string[],
+  roll: Roll,
+): string {
+  const now = parseName(current, []);
+  const usable = prefixes.filter(
+    (prefix) => parseName(prefix, takenNames).ok && !(now.ok && now.prefix === prefix),
+  );
+  return pick(usable, roll);
+}
+
+export function isDraftChanged(draft: CreatorDraft): boolean {
+  const { name, address, appearance, settings } = emptyDraft();
+  const differs = <T extends object>(a: T, b: T) =>
+    (Object.keys(a) as (keyof T)[]).some((key) => a[key] !== b[key]);
+  return (
+    draft.name !== name ||
+    draft.address !== address ||
+    differs(appearance, draft.appearance) ||
+    differs(settings, draft.settings)
+  );
+}

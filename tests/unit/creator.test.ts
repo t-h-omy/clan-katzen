@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { createRoll } from '../../src/app/random.ts';
+import { CAST_NAMES, PREFIXES } from '../../src/game/content/names.ts';
 import {
   DEFAULT_APPEARANCE,
   emptyDraft,
   isAppearance,
+  isCoatVisible,
+  isDraftChanged,
   parseName,
+  rollAppearance,
+  rollPrefix,
 } from '../../src/game/core/creator.ts';
 
 describe('parseName', () => {
@@ -52,5 +58,47 @@ describe('creator draft', () => {
     expect(isAppearance({ ...DEFAULT_APPEARANCE, hat: 'red' })).toBe(false);
     expect(isAppearance({ baseColor: 'gray' })).toBe(false);
     expect(isAppearance(null)).toBe(false);
+  });
+});
+
+describe('rolls', () => {
+  it('only gives valid, visible looks and reaches many of them', () => {
+    const roll = createRoll(7);
+    const looks = Array.from({ length: 500 }, () => rollAppearance(roll));
+    expect(looks.every((look) => isAppearance(look) && isCoatVisible(look))).toBe(true);
+    expect(new Set(looks.map((look) => JSON.stringify(look))).size).toBeGreaterThan(400);
+  });
+
+  it('gives usable names and never the current one', () => {
+    const roll = createRoll(7);
+    let name = '';
+    for (let index = 0; index < 200; index += 1) {
+      const next = rollPrefix(PREFIXES, name, CAST_NAMES, roll);
+      expect(next).not.toBe(name);
+      expect(parseName(next, CAST_NAMES).ok).toBe(true);
+      name = next;
+    }
+  });
+
+  it('repeats with the same seed', () => {
+    expect(rollAppearance(createRoll(3))).toEqual(rollAppearance(createRoll(3)));
+  });
+});
+
+describe('isDraftChanged', () => {
+  it('sees every kind of change', () => {
+    const draft = emptyDraft();
+    expect(isDraftChanged(draft)).toBe(false);
+    expect(isDraftChanged({ ...draft, name: 'Mond' })).toBe(true);
+    expect(isDraftChanged({ ...draft, address: 'female' })).toBe(true);
+    expect(
+      isDraftChanged({ ...draft, appearance: { ...draft.appearance, rightEye: 'blue' } }),
+    ).toBe(true);
+    expect(
+      isDraftChanged({
+        ...draft,
+        settings: { ...draft.settings, aimAssist: !draft.settings.aimAssist },
+      }),
+    ).toBe(true);
   });
 });

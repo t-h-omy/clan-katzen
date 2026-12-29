@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- K05: main menu, character creation with live preview, name check, separate rolls, difficulty and review, first save, slot management with import and export, guest mode and display settings. The covered title canvas is hidden, which raised software-rendered menus from 18 to 61 frames per second.
 - K04: original cats drawn by code from one rig, with all appearance options, nine poses, four directions and portraits, a reviewed table of visible coat pairs, a frame cache and [provenance](LICENSES.md).
 - K03: three save slots with two generations each, checksum, strict parser, migration, import and export, guest storage and a write barrier in the session.
 - K02: deterministic 20 Hz core with commands, facts, IDs and four random streams, balance configuration, content types with validator, state decoder and new-game factory.

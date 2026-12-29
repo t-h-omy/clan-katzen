@@ -1,0 +1,63 @@
+import { createContext } from 'react';
+import type { SaveEnvelope, SaveProblem, SlotId, StorageProblem } from '../game/core/save.ts';
+import type { Appearance } from '../game/core/state.ts';
+
+/** What the screens need from the app. The app connects storage and painting. */
+
+export type Problem = SaveProblem | StorageProblem | 'occupied' | 'empty';
+export type SlotCard = { slotId: SlotId; revision: number } & (
+  { status: 'ready' | 'previous'; envelope: SaveEnvelope } | { status: 'empty' | SlotTrouble }
+);
+type SlotTrouble = 'older' | 'newer' | 'lost';
+
+export type SlotList =
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; cards: readonly SlotCard[]; last: SlotCard | undefined };
+
+/** Resolves with the problem or, on success, with undefined. */
+export type Attempt = Promise<Problem | undefined>;
+export interface SlotActions {
+  importFile(
+    card: SlotCard,
+    file: File,
+    consent: { overwrite: boolean; migrate: boolean },
+  ): Attempt;
+  exportSlot(card: SlotCard): Attempt;
+  remove(card: SlotCard): Attempt;
+  migrate(card: SlotCard): Attempt;
+}
+
+export const SCALES = [85, 100, 125, 150] as const;
+export const MOTIONS = ['system', 'full', 'reduced'] as const;
+export interface Preferences {
+  scale: (typeof SCALES)[number];
+  motion: (typeof MOTIONS)[number];
+  contrast: boolean;
+  outline: boolean;
+  introSeen: boolean;
+}
+
+export const POSES = ['idle', 'walk', 'crouch'] as const;
+export const VIEWS = ['south', 'east', 'north', 'west'] as const;
+export interface CatView {
+  pose: (typeof POSES)[number];
+  direction: (typeof VIEWS)[number];
+}
+export interface CatArt {
+  cat(
+    canvas: HTMLCanvasElement,
+    look: Appearance,
+    view: CatView & { timeMs: number; rim: boolean },
+  ): void;
+  portrait(canvas: HTMLCanvasElement, look: Appearance): void;
+  /** CSS background of a color choice. */
+  fur(color: Appearance['baseColor']): string;
+  eye(color: Appearance['leftEye']): string;
+  /** Follows the only frame loop. Returns the way to stop. */
+  onFrame(listener: (nowMs: number) => void): () => void;
+  /** False when motion is reduced. */
+  animated: boolean;
+  outline: boolean;
+}
+export const CatArtContext = createContext<CatArt | undefined>(undefined);

@@ -9,6 +9,8 @@ test('the build starts with one canvas, one frame driver and local files only', 
   const outside: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
+    // WebKit ignores this viewport key, Android needs it for the open keyboard.
+    if (message.text().startsWith('Viewport argument key "interactive-widget"')) return;
     if (message.type() === 'error') errors.push(message.text());
   });
   page.on('request', (request) => {

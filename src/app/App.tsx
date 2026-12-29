@@ -1,33 +1,265 @@
-import { useEffect, useRef, useState } from 'react';
-import { de } from '../game/content/de.ts';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { text } from '../game/content/de.ts';
+import type { CreatorDraft } from '../game/core/creator.ts';
+import { emptyDraft, isDraftChanged } from '../game/core/creator.ts';
+import type { SlotId } from '../game/core/save.ts';
+import type { Session } from '../game/core/session.ts';
+import type { Appearance, GameState } from '../game/core/state.ts';
+import type { Step, Tab } from '../ui/creator/Creator.tsx';
+import { brokenStep, Creator, STEPS } from '../ui/creator/Creator.tsx';
+import { Confirm } from '../ui/parts.tsx';
+import type { Problem, SlotCard } from '../ui/ports.ts';
+import { CatArtContext } from '../ui/ports.ts';
+import { Credits } from '../ui/start/Credits.tsx';
+import { Ready } from '../ui/start/Ready.tsx';
+import { Settings } from '../ui/start/Settings.tsx';
+import { SlotChoice, Slots } from '../ui/start/Slots.tsx';
+import type { MenuTarget } from '../ui/start/TitleMenu.tsx';
+import { TitleMenu } from '../ui/start/TitleMenu.tsx';
 import type { CanvasHost } from './canvas-host.ts';
+import { createCatArt, createFrames } from './cat-art.ts';
+import { firstState, startSession } from './game.ts';
+import { usePreferences } from './preferences.ts';
+import { createRoll, randomSeed } from './random.ts';
+import type { Route } from './routes.ts';
+import { go, swap, useRoute } from './routes.ts';
+import { useSlots } from './slots/use-slots.ts';
+
+interface RunningGame {
+  slotId: SlotId;
+  session: Session;
+  name: string;
+  look: Appearance;
+}
+
+const stepOf = (route: Route): Step | undefined => STEPS.find((step) => route === `new/${step}`);
+
+/** Where a route leads right now. A reload keeps neither draft nor running game. */
+function resolveRoute(
+  route: Route,
+  now: { usable: boolean; draft: CreatorDraft; target: boolean; game: boolean },
+): Route {
+  if (route === 'game') return now.game ? route : 'menu';
+  if (route !== 'slots' && !route.startsWith('new/')) return route;
+  if (!now.usable) return 'menu';
+  const step = stepOf(route);
+  if (!step) return route;
+  if (!now.target) return 'new/slot';
+  if (step !== 'difficulty' && step !== 'review') return route;
+  const broken = brokenStep(now.draft);
+  return broken ? `new/${broken}` : route;
+}
 
 export function App({ host }: { host: CanvasHost }) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [stageFailed, setStageFailed] = useState(false);
+  const [frames] = useState(createFrames);
+  const [roll] = useState(() => createRoll(randomSeed()));
+  const { preferences, reduced, change } = usePreferences();
+  const { mode, store, slots, actions, refresh, playAsGuest, retry } = useSlots();
+  const [draft, setDraft] = useState(emptyDraft);
+  const [target, setTarget] = useState<SlotCard>();
+  const [game, setGame] = useState<RunningGame>();
+  const [cameFrom, setCameFrom] = useState<MenuTarget>();
+  const [cancelling, setCancelling] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<Problem>();
+  const wanted = useRoute();
 
   useEffect(() => {
     const parent = stageRef.current;
     if (!parent) return;
     let active = true;
-    const mount = host.mount(parent, () => undefined);
+    const mount = host.mount(parent, frames.emit);
     mount.opened.catch(() => {
-      if (active) setFailed(true);
+      if (active) setStageFailed(true);
     });
     return () => {
       active = false;
       void mount.release();
     };
-  }, [host]);
+  }, [host, frames]);
+
+  const { outline } = preferences;
+  const art = useMemo(
+    () => createCatArt(frames, { animated: !reduced, outline }),
+    [frames, reduced, outline],
+  );
+
+  const route = resolveRoute(wanted, {
+    usable: mode !== 'denied',
+    draft,
+    target: target !== undefined,
+    game: game !== undefined,
+  });
+  useEffect(() => {
+    if (route !== wanted) swap(route);
+  }, [route, wanted]);
+
+  // Another tab may have changed the places since the last look.
+  const listsSlots = route === 'menu' || route === 'slots' || route === 'new/slot';
+  useEffect(() => {
+    if (listsSlots) void refresh();
+  }, [listsSlots, route, refresh]);
+
+  const play = (slotId: SlotId, state: GameState) => {
+    game?.session.dispose();
+    const { appearance, currentName } = state.player;
+    setGame({ slotId, session: startSession(state), name: currentName, look: appearance });
+    go('game');
+  };
+  const leaveGame = () => {
+    game?.session.dispose();
+    setGame(undefined);
+    swap('menu');
+  };
+  const loadSlot = (card: SlotCard) => {
+    if ('envelope' in card) play(card.slotId, card.envelope.payload);
+    else go('slots');
+  };
+
+  const dropDraft = () => {
+    setDraft(emptyDraft());
+    setTarget(undefined);
+    setProblem(undefined);
+    setCancelling(false);
+  };
+  const leaveCreator = () => {
+    dropDraft();
+    swap('menu');
+  };
+  const cancelCreator = () => {
+    if (isDraftChanged(draft)) setCancelling(true);
+    else leaveCreator();
+  };
+  const changeDraft = (part: Partial<CreatorDraft>) => {
+    setDraft((now) => ({ ...now, ...part }));
+  };
+
+  const begin = async () => {
+    if (!store || !target || saving) return;
+    setSaving(true);
+    const replaces = target.status !== 'empty';
+    const state = firstState(draft);
+    const result = await store.create(target.slotId, target.revision, state, replaces);
+    setSaving(false);
+    if (!result.ok) {
+      setProblem(result.problem);
+      return;
+    }
+    dropDraft();
+    play(target.slotId, result.envelope.payload);
+  };
+
+  const select = (entry: MenuTarget) => {
+    setCameFrom(entry);
+    if (entry === 'continue') {
+      if (slots.kind === 'ready' && slots.last) loadSlot(slots.last);
+    } else go(entry === 'new' ? 'new/slot' : entry);
+  };
+  const toMenu = () => {
+    swap('menu');
+  };
+
+  const step = stepOf(route);
+  const back = () => {
+    if (step === 'review') swap('new/difficulty');
+    else if (step === 'difficulty') swap('new/name');
+    else if (step === 'name') swap('new/fur');
+    else swap('new/slot');
+  };
+
+  let screen;
+  if (step && target) {
+    screen = (
+      <Creator
+        step={step}
+        draft={draft}
+        target={target}
+        roll={roll}
+        saving={saving}
+        problem={problem}
+        onChange={changeDraft}
+        onTab={(tab: Tab) => {
+          swap(`new/${tab}`);
+        }}
+        onStep={(next) => {
+          go(`new/${next}`);
+        }}
+        onBack={back}
+        onCancel={cancelCreator}
+        onChooseSlot={() => {
+          swap('new/slot');
+        }}
+        onBegin={() => void begin()}
+      />
+    );
+  } else if (route === 'new/slot') {
+    screen = (
+      <SlotChoice
+        slots={slots}
+        guest={mode === 'guest'}
+        onRetry={retry}
+        onChoose={(card) => {
+          setTarget(card);
+          setProblem(undefined);
+          go('new/fur');
+        }}
+        onCancel={cancelCreator}
+      />
+    );
+  } else if (route === 'slots' && actions) {
+    screen = (
+      <Slots
+        slots={slots}
+        actions={actions}
+        guest={mode === 'guest'}
+        onRetry={retry}
+        onLoad={loadSlot}
+        onBack={toMenu}
+      />
+    );
+  } else if (route === 'settings') {
+    screen = <Settings preferences={preferences} onChange={change} onBack={toMenu} />;
+  } else if (route === 'credits') {
+    screen = <Credits onBack={toMenu} />;
+  } else if (route === 'game' && game) {
+    screen = <Ready name={game.name} look={game.look} slotId={game.slotId} onMenu={leaveGame} />;
+  } else {
+    screen = (
+      <TitleMenu
+        slots={slots}
+        storage={mode}
+        stageFailed={stageFailed}
+        introSeen={preferences.introSeen}
+        cameFrom={cameFrom}
+        onSelect={select}
+        onIntroSeen={() => {
+          change({ introSeen: true });
+        }}
+        onGuest={playAsGuest}
+        onRetry={retry}
+      />
+    );
+  }
 
   return (
-    <>
+    <CatArtContext value={art}>
       <div ref={stageRef} className="stage" />
-      <main className="title">
-        <h1>{de['app.title']}</h1>
-        <p>{de['app.tagline']}</p>
-        {failed && <p role="alert">{de['app.stageFailed']}</p>}
-      </main>
-    </>
+      {screen}
+      {cancelling && (
+        <Confirm
+          title={text('creator.cancelTitle')}
+          confirm={text('creator.discard')}
+          cancel={text('creator.keep')}
+          onConfirm={leaveCreator}
+          onCancel={() => {
+            setCancelling(false);
+          }}
+        >
+          <p>{text('creator.cancelText')}</p>
+        </Confirm>
+      )}
+    </CatArtContext>
   );
 }
