@@ -3,6 +3,7 @@ import { APPRENTICE_SUFFIX } from './creator.ts';
 import { idSequence } from './ids.ts';
 import type { Id } from './ids.ts';
 import { STREAMS } from './rng.ts';
+import { orderReasons } from './save.ts';
 import {
   ADDRESSES,
   APPEARANCE_OPTIONS,
@@ -15,6 +16,7 @@ import {
   PREY_SOURCES,
   QUEST_STATUSES,
   RANKS,
+  SAVE_REASONS,
   SCHEDULE_KINDS,
   SKILLS,
   TUTORIAL_IDS,
@@ -23,6 +25,7 @@ import {
 } from './state.ts';
 import type {
   Appearance,
+  CheckpointState,
   GameplaySettings,
   GameState,
   GroundItem,
@@ -54,6 +57,8 @@ export interface StateRules {
   npcIds: readonly Id[];
   markerIds: readonly Id[];
   questIds: readonly Id[];
+  catalogVersion: number;
+  balanceVersion: number;
 }
 
 type Report = (path: string, message: string) => void;
@@ -325,6 +330,11 @@ const shape = object<GameState>({
     combatAssist: flag,
     aimAssist: flag,
   }),
+  checkpoint: object<CheckpointState>({
+    reasons: list(oneOf(SAVE_REASONS), SAVE_REASONS.length),
+    catalogVersion: integer(1),
+    balanceVersion: integer(1),
+  }),
 });
 
 function checkRelations(state: GameState, rules: StateRules, report: Report): void {
@@ -403,6 +413,14 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
   }
   if (world.processedThrough >= world.nextId) report('world.processedThrough', 'not allocated');
   if (state.schedule.lastBoundary > state.tick) report('schedule.lastBoundary', 'in the future');
+
+  const { reasons, catalogVersion, balanceVersion } = state.checkpoint;
+  if (reasons.length === 0 || reasons.join() !== orderReasons(reasons).join()) {
+    report('checkpoint.reasons', 'missing, repeated or out of order');
+  }
+  if (catalogVersion > rules.catalogVersion || balanceVersion > rules.balanceVersion) {
+    report('checkpoint', 'saved with newer game data');
+  }
 }
 
 export type StateResult = { ok: true; state: GameState } | { ok: false; problems: string[] };

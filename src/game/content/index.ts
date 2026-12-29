@@ -4,6 +4,7 @@ import { prey } from './prey.ts';
 import { zones } from './zones.ts';
 
 export const content: ContentPack = {
+  version: 1,
   zones,
   prey,
   npcs: [],

@@ -10,7 +10,8 @@ import type {
 import { allocateId, idSequence } from '../core/ids.ts';
 import { Leases } from '../core/leases.ts';
 import type { HudView, ReadonlyFrame, Session } from '../core/session.ts';
-import type { GameState, Vec2 } from '../core/state.ts';
+import { orderReasons } from '../core/save.ts';
+import type { CheckpointState, GameState, Vec2 } from '../core/state.ts';
 
 export interface HeldInput {
   move: Vec2;
@@ -29,6 +30,8 @@ export interface Change {
 }
 export type Phase = (state: Readonly<GameState>, input: StepInput) => Change | undefined;
 export interface Rules {
+  /** Data in use, recorded with every save. */
+  versions?: Omit<CheckpointState, 'reasons'>;
   movement?: Phase;
   ai?: Phase;
   attacks?: Phase;
@@ -67,6 +70,9 @@ export function createSession(initial: GameState, rules: Rules, generation: numb
   let held = stillInput();
   let undelivered: DomainFact[] = [];
   let stepFacts: DomainFact[] = [];
+  let operations = 0;
+  /** Present while a save is being written. */
+  let writing: { operation: number; before: CheckpointState } | undefined;
   const leases = new Leases();
   const listeners = new Set<() => void>();
 
@@ -211,7 +217,9 @@ export function createSession(initial: GameState, rules: Rules, generation: numb
       return answer('queued');
     },
     step(): ReadonlyFrame {
-      if (disposed || leases.paused || isDead()) return { state, facts: [], advanced: false };
+      if (disposed || writing || leases.paused || isDead()) {
+        return { state, facts: [], advanced: false };
+      }
       stepFacts = [];
       runPhases(takeInput());
       if (isDead()) {
@@ -234,6 +242,7 @@ export function createSession(initial: GameState, rules: Rules, generation: numb
     transact({ generation: from, lease, expectedRevision, seq, command }) {
       const refused = refuse(from, seq);
       if (refused) return { status: 'rejected', reason: refused };
+      if (writing) return { status: 'rejected', reason: 'saving' };
       if (leases.top !== lease) return { status: 'rejected', reason: 'notTopLease' };
       if (expectedRevision !== revision) return { status: 'rejected', reason: 'staleRevision' };
       const change = rules.modal?.(state, command);
@@ -252,6 +261,23 @@ export function createSession(initial: GameState, rules: Rules, generation: numb
       return () => listeners.delete(onChange);
     },
     snapshot: () => clone(state),
+    capture(reasons) {
+      if (disposed) return { ok: false, reason: 'disposed' };
+      if (writing) return { ok: false, reason: 'saving' };
+      if (isDead() || reasons.length === 0) return { ok: false, reason: 'illegal' };
+      operations += 1;
+      const checkpoint = { ...state.checkpoint, ...rules.versions, reasons: orderReasons(reasons) };
+      writing = { operation: operations, before: state.checkpoint };
+      state = { ...state, checkpoint };
+      return { ok: true, operation: operations, state: clone(state) };
+    },
+    settleWrite(receipt) {
+      if (disposed || receipt.generation !== generation) return false;
+      if (writing?.operation !== receipt.operation) return false;
+      if (!receipt.committed) state = { ...state, checkpoint: writing.before };
+      writing = undefined;
+      return true;
+    },
     dispose() {
       disposed = true;
       clearInput();

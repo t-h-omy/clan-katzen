@@ -4,7 +4,8 @@ import { normalizeBase } from './scripts/base-path.ts';
 const base = normalizeBase(process.env['BASE_PATH']);
 const built = `http://127.0.0.1:4173${base}`;
 const dev = `http://127.0.0.1:5173${base}`;
-const strictSpec = /strict-mode\.spec\.ts/;
+/** Need the dev server. */
+const devSpecs = /(strict-mode|storage-dev)\.spec\.ts/;
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -28,22 +29,22 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: strictSpec,
+      testIgnore: devSpecs,
       use: { ...devices['Desktop Chrome'], baseURL: built },
     },
     {
       name: 'firefox',
-      testIgnore: strictSpec,
+      testIgnore: devSpecs,
       use: { ...devices['Desktop Firefox'], baseURL: built },
     },
     {
       name: 'webkit',
-      testIgnore: strictSpec,
+      testIgnore: devSpecs,
       use: { ...devices['Desktop Safari'], baseURL: built },
     },
     {
-      name: 'strict-dev',
-      testMatch: strictSpec,
+      name: 'dev',
+      testMatch: devSpecs,
       use: { ...devices['Desktop Chrome'], baseURL: dev },
     },
   ],

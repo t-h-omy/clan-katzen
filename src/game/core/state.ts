@@ -222,6 +222,24 @@ export interface GameplaySettings {
   aimAssist: boolean;
 }
 
+/** In the order in which combined reasons are listed. */
+export const SAVE_REASONS = [
+  'creation',
+  'tutorial',
+  'day',
+  'story',
+  'beforeScene',
+  'return',
+  'manual',
+] as const;
+export type SaveReason = (typeof SAVE_REASONS)[number];
+/** Why and with which data this game was last saved. */
+export interface CheckpointState {
+  reasons: SaveReason[];
+  catalogVersion: number;
+  balanceVersion: number;
+}
+
 /**
  * Saved game. Packages that introduce a rule also introduce its fields and
  * decoder. The schema stays at version 1 until a save leaves development.
@@ -246,4 +264,5 @@ export interface GameState {
   tutorial: TutorialState;
   schedule: ScheduleState;
   settings: GameplaySettings;
+  checkpoint: CheckpointState;
 }

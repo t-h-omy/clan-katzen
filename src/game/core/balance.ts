@@ -37,6 +37,8 @@ export interface EnemyBalance {
 
 /** Tiles, seconds, points per hour or milliseconds as the name says. */
 export interface Balance {
+  /** Rises whenever released values change. */
+  version: number;
   seasons: Record<Season, SeasonBalance>;
   weather: Record<Weather, WeatherBalance> & { clearDays: number; rerollChance: number };
   profiles: Record<Difficulty, ProfileBalance>;

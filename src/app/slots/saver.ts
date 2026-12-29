@@ -1,0 +1,104 @@
+import type { SlotId } from '../../game/core/save.ts';
+import { orderReasons } from '../../game/core/save.ts';
+import type { Session } from '../../game/core/session.ts';
+import type { SaveReason } from '../../game/core/state.ts';
+import type { ExportResult, SlotStore, StoreProblem } from '../../game/persistence/slot-store.ts';
+
+export type SaverStatus =
+  | { kind: 'idle' }
+  /** Requested, but the game is not at a safe point yet. */
+  | { kind: 'pending' }
+  | { kind: 'saving' }
+  | { kind: 'saved' }
+  /** Stays until a save succeeds. `held` means the game waits for it. */
+  | { kind: 'unsaved'; problem: StoreProblem; held: boolean };
+
+export interface SaverOptions {
+  store: SlotStore;
+  session: Session;
+  slotId: SlotId;
+  /** Revision of the loaded or created save. */
+  revision: number;
+  onChange?: () => void;
+}
+export interface Saver {
+  readonly status: SaverStatus;
+  /** Collects reasons until the next flush. */
+  request(...reasons: SaveReason[]): void;
+  /**
+   * Writes the collected reasons. Call at a stable, safe boundary. After a failed
+   * `mandatory` save the game stays held until `flush` succeeds or the session ends.
+   */
+  flush(mandatory?: boolean): Promise<boolean>;
+  emergencyExport(): Promise<ExportResult>;
+  /** Ends the saver with its session. Late results are ignored. */
+  retire(): void;
+}
+
+export function createSaver({ store, session, slotId, ...options }: SaverOptions): Saver {
+  let { revision } = options;
+  let status: SaverStatus = { kind: 'idle' };
+  let pending: SaveReason[] = [];
+  let retired = false;
+  let last: Promise<boolean> = Promise.resolve(true);
+  /** Capture of a failed mandatory save. The session still waits for it. */
+  let held: { operation: number; reasons: SaveReason[] } | undefined;
+
+  const show = (next: SaverStatus) => {
+    status = next;
+    options.onChange?.();
+  };
+  const settle = (operation: number, committed: boolean) =>
+    session.settleWrite({ generation: session.generation, operation, committed });
+
+  const save = async (mandatory: boolean): Promise<boolean> => {
+    if (held) {
+      // Nothing has moved since, so the same boundary is captured again.
+      settle(held.operation, false);
+      pending = orderReasons([...held.reasons, ...pending]);
+      mandatory = true;
+      held = undefined;
+    }
+    if (pending.length === 0) return true;
+    const reasons = pending;
+    const capture = session.capture(reasons);
+    if (!capture.ok) return false;
+    pending = [];
+    show({ kind: 'saving' });
+    const result = await store.commit(slotId, revision, capture.state);
+    if (retired) return false;
+    if (result.ok) {
+      revision = result.revision;
+      settle(capture.operation, true);
+      show(pending.length > 0 ? { kind: 'pending' } : { kind: 'saved' });
+      return true;
+    }
+    if (mandatory) held = { operation: capture.operation, reasons };
+    else {
+      settle(capture.operation, false);
+      pending = orderReasons([...reasons, ...pending]);
+    }
+    show({ kind: 'unsaved', problem: result.problem, held: mandatory });
+    return false;
+  };
+
+  return {
+    get status() {
+      return status;
+    },
+    request(...reasons) {
+      if (retired) return;
+      pending = orderReasons([...pending, ...reasons]);
+      if (status.kind === 'idle' || status.kind === 'saved') show({ kind: 'pending' });
+    },
+    flush(mandatory = false) {
+      // One write at a time. A later flush takes what was requested meanwhile.
+      last = last.then(() => !retired && save(mandatory));
+      return last;
+    },
+    emergencyExport: () => store.emergencyExport(slotId, session.snapshot()),
+    retire() {
+      retired = true;
+    },
+  };
+}

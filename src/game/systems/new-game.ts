@@ -27,6 +27,8 @@ export function stateRules(balance: Balance, content: ContentPack): StateRules {
     npcIds: content.npcs.map(({ id }) => id),
     markerIds: content.markers,
     questIds: content.quests.map(({ id }) => id),
+    catalogVersion: content.version,
+    balanceVersion: balance.version,
   };
 }
 
@@ -106,5 +108,10 @@ export function newGame(
     tutorial: { stage: 'T01', clockHeld: false, misses: 0 },
     schedule: { due: [], lastBoundary: 0 },
     settings: { ...draft.settings },
+    checkpoint: {
+      reasons: ['creation'],
+      catalogVersion: content.version,
+      balanceVersion: balance.version,
+    },
   };
 }

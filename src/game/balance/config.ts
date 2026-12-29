@@ -11,6 +11,7 @@ const calm: WeatherBalance = {
 
 /** GDD values, sections 3 to 10. Every change needs a decision record. */
 export const balance: Balance = {
+  version: 1,
   seasons: {
     newleaf: {
       spawn: 1,

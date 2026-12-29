@@ -76,6 +76,8 @@ export interface QuestDef {
 
 /** Sockets, markers and encounters are listed by ID until their packages own them. */
 export interface ContentPack {
+  /** Rises whenever released definitions change. */
+  version: number;
   zones: ZoneDef[];
   prey: PreyDef[];
   npcs: NpcDef[];

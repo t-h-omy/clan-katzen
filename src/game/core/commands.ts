@@ -82,6 +82,7 @@ export type Rejection =
   | 'notTopLease'
   | 'paused'
   | 'disposed'
+  | 'saving'
   | 'illegal';
 export type Outcome = { status: 'applied' } | { status: 'rejected'; reason: Rejection };
 export interface Receipt {
