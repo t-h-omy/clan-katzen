@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { SaveEnvelope, SaveProblem, SlotId, StorageProblem } from '../game/core/save.ts';
 import type { Appearance } from '../game/core/state.ts';
+import type { Bindings } from './bindings.ts';
 
 /** What the screens need from the app. The app connects storage and painting. */
 
@@ -29,6 +30,8 @@ export interface SlotActions {
 }
 
 export const SCALES = [85, 100, 125, 150] as const;
+export const ZOOMS = [0.85, 1, 1.2] as const;
+export const HOLDS = ['hold', 'toggle'] as const;
 export const MOTIONS = ['system', 'full', 'reduced'] as const;
 export interface Preferences {
   scale: (typeof SCALES)[number];
@@ -36,6 +39,11 @@ export interface Preferences {
   contrast: boolean;
   outline: boolean;
   introSeen: boolean;
+  zoom: (typeof ZOOMS)[number];
+  minimap: boolean;
+  sprint: (typeof HOLDS)[number];
+  sneak: (typeof HOLDS)[number];
+  bindings: Bindings;
 }
 
 export const POSES = ['idle', 'walk', 'crouch'] as const;

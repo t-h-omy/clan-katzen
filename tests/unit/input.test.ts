@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import type { HoldModes } from '../../src/app/input/router.ts';
+import { InputRouter } from '../../src/app/input/router.ts';
+import {
+  actionOf,
+  bind,
+  DEFAULT_BINDINGS,
+  isBindable,
+  keyFrom,
+  readBindings,
+} from '../../src/ui/bindings.ts';
+
+const router = (modes: Partial<HoldModes> = {}) =>
+  new InputRouter(() => ({ sprint: 'hold', sneak: 'toggle', ...modes }));
+
+describe('InputRouter', () => {
+  it('sends only changes and everything again after a pause', () => {
+    const input = router();
+    expect(input.commands()).toHaveLength(3);
+    expect(input.commands()).toEqual([]);
+    input.press('KeyW', 'up');
+    expect(input.commands()).toEqual([{ type: 'MoveInput', vector: { x: 0, y: -1 } }]);
+    input.clear();
+    expect(input.commands()).toEqual([
+      { type: 'MoveInput', vector: { x: 0, y: 0 } },
+      { type: 'SetSprint', on: false },
+      { type: 'SetCrouch', on: false },
+    ]);
+  });
+
+  it('ignores repeats and keeps two keys of one action apart', () => {
+    const input = router();
+    expect(input.press('KeyW', 'up')).toBe(true);
+    expect(input.press('KeyW', 'up')).toBe(false);
+    input.press('ArrowUp', 'up');
+    expect(input.move).toEqual({ x: 0, y: -1 });
+    input.release('KeyW');
+    expect(input.move).toEqual({ x: 0, y: -1 });
+    input.press('KeyS', 'down');
+    expect(input.move).toEqual({ x: 0, y: 0 });
+  });
+
+  it('lets the last moved device steer and falls back to the other', () => {
+    const input = router();
+    input.press('KeyW', 'up');
+    input.steer('finger1', { x: 1, y: 0 });
+    expect(input.move).toEqual({ x: 1, y: 0 });
+    input.press('KeyA', 'left');
+    expect(input.move).toEqual({ x: -1, y: -1 });
+    input.steer('finger1', { x: 0.5, y: 0 });
+    input.steer('finger1', { x: 0, y: 0 });
+    expect(input.move).toEqual({ x: -1, y: -1 });
+  });
+
+  it('releases only the source that was lost', () => {
+    const input = router();
+    input.steer('finger1', { x: 1, y: 0 });
+    input.press('finger2', 'sprint');
+    input.press('ShiftLeft', 'sprint');
+    input.release('finger2');
+    expect(input.isOn('sprint')).toBe(true);
+    input.release('ShiftLeft');
+    expect(input.isOn('sprint')).toBe(false);
+    expect(input.move).toEqual({ x: 1, y: 0 });
+    input.steer('finger3', { x: 0, y: 1 });
+    expect(input.move).toEqual({ x: 1, y: 0 });
+  });
+
+  it('holds or toggles as chosen', () => {
+    const input = router({ sprint: 'toggle', sneak: 'hold' });
+    for (const on of [true, false]) {
+      input.press('a', 'sprint');
+      input.release('a');
+      expect(input.isOn('sprint')).toBe(on);
+    }
+    input.press('b', 'sneak');
+    expect(input.isOn('sneak')).toBe(true);
+    input.release('b');
+    expect(input.isOn('sneak')).toBe(false);
+  });
+});
+
+describe('bindings', () => {
+  it('swap keys instead of sharing one', () => {
+    const next = bind(DEFAULT_BINDINGS, 'map', { code: 'KeyE', label: 'E' });
+    expect(next.map.code).toBe('KeyE');
+    expect(next.interact.code).toBe('KeyM');
+    expect(readBindings(JSON.parse(JSON.stringify(next)))).toEqual(next);
+  });
+
+  it('keep arrows and Escape', () => {
+    expect(actionOf(DEFAULT_BINDINGS, 'ArrowLeft')).toBe('left');
+    expect(actionOf(DEFAULT_BINDINGS, 'Escape')).toBe('pause');
+    expect(actionOf(DEFAULT_BINDINGS, 'constructor')).toBeUndefined();
+    for (const code of ['Escape', 'ArrowUp', 'Enter', 'Space', 'F5', 'AltLeft', '']) {
+      expect(isBindable(code)).toBe(false);
+    }
+  });
+
+  it('fall back when damaged or double', () => {
+    const double = { ...DEFAULT_BINDINGS, map: DEFAULT_BINDINGS.interact };
+    const taken = { ...DEFAULT_BINDINGS, map: { code: 'Escape', label: 'Esc' } };
+    for (const bad of [null, 7, [], {}, { ...DEFAULT_BINDINGS, map: 'KeyM' }, double, taken]) {
+      expect(readBindings(bad)).toEqual(DEFAULT_BINDINGS);
+    }
+  });
+
+  it('show what the layout prints', () => {
+    expect(keyFrom({ code: 'KeyY', key: 'z' })).toEqual({ code: 'KeyY', label: 'Z' });
+    expect(keyFrom({ code: 'ShiftRight', key: 'Shift' }).label).toBe('Shift');
+  });
+});

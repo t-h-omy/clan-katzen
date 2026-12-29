@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
 import type { OpenStage } from '../core/stage.ts';
 import { TitleScene } from './title-scene.ts';
+import { WorldScene } from './world/world-scene.ts';
 
 /** Phaser's loop is the single frame driver. Its physics and audio stay off. */
 export const openStage: OpenStage = (parent, onFrame) =>
   new Promise((resolve) => {
+    const world = new WorldScene();
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: parent as HTMLElement,
@@ -13,14 +15,22 @@ export const openStage: OpenStage = (parent, onFrame) =>
       audio: { noAudio: true },
       input: { keyboard: false, gamepad: false },
       scale: { mode: Phaser.Scale.RESIZE },
-      scene: TitleScene,
+      scene: [TitleScene, world],
     });
     game.events.on(Phaser.Core.Events.PRE_STEP, () => {
       onFrame(performance.now());
     });
     game.events.once(Phaser.Core.Events.READY, () => {
       game.canvas.setAttribute('aria-hidden', 'true');
+      game.scene.start('world');
       resolve({
+        draw: (frame) => {
+          world.show(frame);
+        },
+        toWorld: (clientX, clientY) => {
+          const { left, top } = game.canvas.getBoundingClientRect();
+          return world.toWorld(clientX - left, clientY - top);
+        },
         close: () =>
           new Promise((closed) => {
             game.events.once(Phaser.Core.Events.DESTROY, () => {

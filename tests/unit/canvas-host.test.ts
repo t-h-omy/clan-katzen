@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { createCanvasHost } from '../../src/app/canvas-host.ts';
 
 const parent = {} as HTMLElement;
+const still = { draw: () => undefined, toWorld: () => undefined };
 
 function fixture() {
   const log: string[] = [];
@@ -14,6 +15,7 @@ function fixture() {
       log.push(`open ${id}`);
       frame = onFrame;
       return Promise.resolve({
+        ...still,
         close: async () => {
           await Promise.resolve();
           log.push(`close ${id}`);
@@ -37,6 +39,8 @@ test('a strict remount opens one stage', async () => {
   const second = host.mount(parent, () => undefined);
   expect(await first.opened).toBe(false);
   expect(await second.opened).toBe(true);
+  expect(first.stage).toBeUndefined();
+  expect(second.stage).toBeDefined();
   expect(log).toEqual(['open 1']);
 });
 
@@ -68,7 +72,7 @@ test('a failed load does not block the next mount', async () => {
     attempts += 1;
     return attempts === 1
       ? Promise.reject(new Error('offline'))
-      : Promise.resolve(() => Promise.resolve({ close: () => Promise.resolve() }));
+      : Promise.resolve(() => Promise.resolve({ ...still, close: () => Promise.resolve() }));
   });
   await expect(host.mount(parent, () => undefined).opened).rejects.toThrow('offline');
   expect(await host.mount(parent, () => undefined).opened).toBe(true);

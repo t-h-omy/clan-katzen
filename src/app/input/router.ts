@@ -1,0 +1,95 @@
+import type { Command } from '../../game/core/commands.ts';
+import type { Vec2 } from '../../game/core/state.ts';
+import type { Action } from '../../ui/bindings.ts';
+
+const AXES: Partial<Record<Action, Vec2>> = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+const HOLDABLE = ['sprint', 'sneak'] as const;
+type Holdable = (typeof HOLDABLE)[number];
+export type HoldModes = Record<Holdable, 'hold' | 'toggle'>;
+
+export const isHoldable = (action: Action): action is Holdable =>
+  HOLDABLE.some((holdable) => holdable === action);
+
+/**
+ * Merges keys, stick and buttons into commands. A source is one key or one finger, so
+ * losing a finger never releases what another one holds.
+ */
+export class InputRouter {
+  readonly #held = new Map<string, Action>();
+  readonly #latched = new Set<Holdable>();
+  readonly #modes: () => HoldModes;
+  #stick: { source: string; vector: Vec2 } | undefined;
+  /** The device that moved last while not neutral steers. */
+  #steering: 'keys' | 'stick' = 'keys';
+  /** Undefined after a pause, because the session has forgotten everything too. */
+  #sent: { move: Vec2; sprint: boolean; sneak: boolean } | undefined;
+
+  constructor(modes: () => HoldModes) {
+    this.#modes = modes;
+  }
+
+  /** False when this source already holds something, as key repeats do. */
+  press(source: string, action: Action): boolean {
+    if (this.#held.has(source)) return false;
+    this.#held.set(source, action);
+    if (AXES[action]) this.#steering = 'keys';
+    if (isHoldable(action) && this.#modes()[action] === 'toggle') {
+      if (!this.#latched.delete(action)) this.#latched.add(action);
+    }
+    return true;
+  }
+
+  steer(source: string, vector: Vec2): void {
+    if (this.#stick && this.#stick.source !== source) return;
+    this.#stick = { source, vector };
+    if (vector.x !== 0 || vector.y !== 0) this.#steering = 'stick';
+  }
+
+  release(source: string): void {
+    this.#held.delete(source);
+    if (this.#stick?.source === source) this.#stick = undefined;
+  }
+
+  clear(): void {
+    this.#held.clear();
+    this.#latched.clear();
+    this.#stick = undefined;
+    this.#sent = undefined;
+  }
+
+  isOn(action: Holdable): boolean {
+    if (this.#modes()[action] === 'toggle') return this.#latched.has(action);
+    return [...this.#held.values()].includes(action);
+  }
+
+  get move(): Vec2 {
+    const keys = { x: 0, y: 0 };
+    for (const action of new Set(this.#held.values())) {
+      const axis = AXES[action];
+      keys.x += axis?.x ?? 0;
+      keys.y += axis?.y ?? 0;
+    }
+    const stick = this.#stick?.vector ?? { x: 0, y: 0 };
+    const [first, second] = this.#steering === 'stick' ? [stick, keys] : [keys, stick];
+    return first.x === 0 && first.y === 0 ? second : first;
+  }
+
+  /** What changed since the last call. */
+  commands(): Command[] {
+    const now = { move: this.move, sprint: this.isOn('sprint'), sneak: this.isOn('sneak') };
+    const before = this.#sent;
+    this.#sent = now;
+    const changed: Command[] = [];
+    if (before?.move.x !== now.move.x || before.move.y !== now.move.y) {
+      changed.push({ type: 'MoveInput', vector: now.move });
+    }
+    if (before?.sprint !== now.sprint) changed.push({ type: 'SetSprint', on: now.sprint });
+    if (before?.sneak !== now.sneak) changed.push({ type: 'SetCrouch', on: now.sneak });
+    return changed;
+  }
+}

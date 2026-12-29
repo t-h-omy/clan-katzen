@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { DEFAULT_BINDINGS, readBindings } from '../ui/bindings.ts';
 import type { Preferences } from '../ui/ports.ts';
-import { MOTIONS, SCALES } from '../ui/ports.ts';
+import { HOLDS, MOTIONS, SCALES, ZOOMS } from '../ui/ports.ts';
 
 const KEY = 'clan-katzen.preferences';
 export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
@@ -9,6 +10,11 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
   contrast: false,
   outline: false,
   introSeen: false,
+  zoom: 1,
+  minimap: true,
+  sprint: 'hold',
+  sneak: 'toggle',
+  bindings: DEFAULT_BINDINGS,
 };
 
 /** Device settings, never part of a save. Every damaged value falls back alone. */
@@ -22,7 +28,7 @@ export function readPreferences(stored: string | null): Preferences {
   const found = (typeof value === 'object' && value !== null ? value : {}) as Partial<
     Record<keyof Preferences, unknown>
   >;
-  const flag = (key: 'contrast' | 'outline' | 'introSeen') =>
+  const flag = (key: 'contrast' | 'outline' | 'introSeen' | 'minimap') =>
     typeof found[key] === 'boolean' ? found[key] : DEFAULT_PREFERENCES[key];
   return {
     scale: SCALES.find((scale) => scale === found.scale) ?? DEFAULT_PREFERENCES.scale,
@@ -30,6 +36,11 @@ export function readPreferences(stored: string | null): Preferences {
     contrast: flag('contrast'),
     outline: flag('outline'),
     introSeen: flag('introSeen'),
+    zoom: ZOOMS.find((zoom) => zoom === found.zoom) ?? DEFAULT_PREFERENCES.zoom,
+    minimap: flag('minimap'),
+    sprint: HOLDS.find((hold) => hold === found.sprint) ?? DEFAULT_PREFERENCES.sprint,
+    sneak: HOLDS.find((hold) => hold === found.sneak) ?? DEFAULT_PREFERENCES.sneak,
+    bindings: readBindings(found.bindings),
   };
 }
 

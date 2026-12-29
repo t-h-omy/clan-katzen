@@ -3,6 +3,8 @@ import type { OpenStage, Stage } from '../game/core/stage.ts';
 export interface Mount {
   /** Resolves with false when the mount was released before the stage opened. */
   readonly opened: Promise<boolean>;
+  /** Undefined until it has opened and after the release. */
+  readonly stage: Stage | undefined;
   release(): Promise<void>;
 }
 
@@ -38,6 +40,9 @@ export function createCanvasHost(load: () => Promise<OpenStage>): CanvasHost {
 
       return {
         opened,
+        get stage() {
+          return released ? undefined : stage;
+        },
         release() {
           released = true;
           closing ??= tail.then(() => stage?.close());
