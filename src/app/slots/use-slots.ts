@@ -8,7 +8,7 @@ type Storage = { mode: 'opening' | 'denied' } | { mode: 'durable' | 'guest'; sto
 
 const MAX_FILE_BYTES = 5_000_000;
 
-function download({ name, bytes }: SaveFile): void {
+export function download({ name, bytes }: SaveFile): void {
   const link = document.createElement('a');
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/json' }));
   link.href = url;

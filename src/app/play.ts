@@ -1,0 +1,355 @@
+import type { Balance } from '../game/core/balance.ts';
+import { Accumulator } from '../game/core/clock.ts';
+import type { ContentPack } from '../game/core/content.ts';
+import type { Id } from '../game/core/ids.ts';
+import type { SlotId } from '../game/core/save.ts';
+import type { Session } from '../game/core/session.ts';
+import type { SceneFrame } from '../game/core/stage.ts';
+import type { GameState, Position, PreyItem, Vec2 } from '../game/core/state.ts';
+import type { SaveFile, SlotStore } from '../game/persistence/slot-store.ts';
+import type { Target } from '../game/systems/interaction.ts';
+import { targetsInRange } from '../game/systems/interaction.ts';
+import { blockedPortal, isOpenZone, maxStamina } from '../game/systems/motion.ts';
+import { canSaveByHand } from '../game/systems/saving.ts';
+import { exitOf } from '../game/world/portals.ts';
+import type { World } from '../game/world/world.ts';
+import type { Goal, Panel, Play, PlayView } from '../ui/game/port.ts';
+import type { HoldModes } from './input/router.ts';
+import { InputRouter } from './input/router.ts';
+import { createSaver } from './slots/saver.ts';
+
+/** A goal within this many tiles counts as reached. */
+const ARRIVED = 1.5;
+/** A press this close to a place means the place. */
+const PRESS_REACH = 1.5;
+const NO_WAY: readonly Id[] = [];
+
+export interface PlayOptions extends HoldModes {
+  zoom: number;
+  motion: boolean;
+  outline: boolean;
+}
+export interface PlaySetup {
+  session: Session;
+  store: SlotStore;
+  slotId: SlotId;
+  /** Revision of the loaded or created save. */
+  revision: number;
+  world: World;
+  content: ContentPack;
+  balance: Balance;
+  options: PlayOptions;
+  touch: boolean;
+  download: (file: SaveFile) => void;
+}
+/** The running game as the app sees it. */
+export interface RunningPlay extends Play {
+  /** Advances the game to this moment and describes what is visible. */
+  frame(nowMs: number): SceneFrame;
+  configure(options: PlayOptions): void;
+  /** Forgets everything held. */
+  dropInput: () => void;
+  /** Pressed on the world. Answers only for a place in reach. */
+  pointAt(pos: Vec2): void;
+  leave: () => void;
+  comeBack: () => void;
+  setTouch(on: boolean): void;
+  dispose(): void;
+}
+
+const portionsOf = (items: readonly PreyItem[]) =>
+  items.reduce((sum, item) => sum + item.remainingPortions, 0);
+/** Eighths of a turn from north, clockwise. */
+const eighths = (x: number, y: number) => (Math.round((Math.atan2(x, -y) / Math.PI) * 4) + 8) % 8;
+const mix = (from: number, to: number, share: number) => from + (to - from) * share;
+
+export function createPlay({ session, world, content, balance, ...setup }: PlaySetup): RunningPlay {
+  let { options, touch } = setup;
+  let state: Readonly<GameState> = session.snapshot();
+  /** Where the player stood one step ago. */
+  let before: Position = state.player.pos;
+  let lastMs: number | undefined;
+  let seq = 0;
+  let savedRevision = session.revision;
+  let panels: Panel[] = [];
+  let isAway = false;
+  let chosen: string | undefined;
+  let found: string | undefined;
+  let goal: Goal | undefined;
+  let waypoint: Vec2 | undefined;
+  let via: PlayView['via'];
+  let way = NO_WAY;
+  const accumulator = new Accumulator();
+  const router = new InputRouter(() => options);
+  const listeners = new Set<() => void>();
+  const places = content.pois.map(({ id, zone, x, y }): Target => {
+    return { id, kind: 'place', pos: { zone, x, y } };
+  });
+  const saver = createSaver({
+    store: setup.store,
+    session,
+    slotId: setup.slotId,
+    revision: setup.revision,
+    onChange: () => {
+      publish();
+    },
+  });
+
+  const targets = () => targetsInRange(state.player.pos, places, balance.movement.interactionRange);
+  const currentTarget = (inReach = targets()) =>
+    inReach.find(({ id }) => id === chosen) ?? inReach[0];
+
+  const buildView = (): PlayView => {
+    const { player, world: known } = state;
+    const inReach = targets();
+    const blocked = blockedPortal(state, world);
+    const [dx, dy] = waypoint
+      ? [waypoint.x - player.pos.x, waypoint.y - player.pos.y]
+      : ([0, 0] as const);
+    const { status } = saver;
+    return {
+      panel: panels.at(-1),
+      away: isAway && panels.length === 0,
+      zone: player.pos.zone,
+      x: Math.floor(player.pos.x),
+      y: Math.floor(player.pos.y),
+      facing: eighths(player.facing.x, player.facing.y),
+      maxStamina: maxStamina(player, balance),
+      bag: player.prey.length,
+      pile: portionsOf(state.freshKill),
+      target: currentTarget(inReach)?.id,
+      targets: inReach.length,
+      blocked: blocked && world.portals.find(({ id }) => id === blocked.to)?.zone,
+      found,
+      zones: known.zones,
+      discoveries: known.discoveries,
+      goal,
+      via,
+      way,
+      bearing: eighths(dx, dy),
+      distance: Math.round(Math.hypot(dx, dy)),
+      sprint: router.isOn('sprint'),
+      sneak: router.isOn('sneak'),
+      touch,
+      save: status.kind,
+      problem: status.kind === 'unsaved' ? status.problem : undefined,
+      canSave: canSaveByHand(state),
+    };
+  };
+  let view = buildView();
+  const publish = () => {
+    const next = buildView();
+    if ((Object.keys(next) as (keyof PlayView)[]).every((key) => next[key] === view[key])) return;
+    view = next;
+    for (const listener of [...listeners]) listener();
+  };
+
+  /** Points to the goal or to the next passage on the way. */
+  const findWay = (): boolean => {
+    waypoint = undefined;
+    via = undefined;
+    way = NO_WAY;
+    if (!goal) return true;
+    const { zone, place } = goal;
+    const at = content.pois.find((poi) => (place ? poi.id === place : poi.zone === zone));
+    const route = at && world.route(state.player.pos, at);
+    if (!route) return false;
+    way = route.portals;
+    const next = world.portals.find(({ id }) => id === route.portals[0]);
+    if (!next) {
+      waypoint = place ? { x: at.x, y: at.y } : undefined;
+      return place !== undefined;
+    }
+    waypoint = exitOf(next, world.grids[next.zone]);
+    via = world.portals.find(({ id }) => id === next.to)?.zone;
+    return true;
+  };
+  const setGoal = (next: Goal | undefined): boolean => {
+    goal = next;
+    const isFound = findWay();
+    if (!isFound) goal = undefined;
+    publish();
+    return isFound;
+  };
+
+  const followGoal = (hasChangedZone: boolean) => {
+    if (!goal) return;
+    const { pos } = state.player;
+    const isThere = goal.place
+      ? !via && waypoint && Math.hypot(waypoint.x - pos.x, waypoint.y - pos.y) <= ARRIVED
+      : goal.zone === pos.zone;
+    if (isThere) setGoal(undefined);
+    else if (hasChangedZone) setGoal(goal);
+  };
+
+  const runStep = (): boolean => {
+    for (const command of router.commands()) {
+      seq += 1;
+      const { generation } = session;
+      session.enqueue({ generation, step: state.world.activeStep, seq, command });
+    }
+    before = state.player.pos;
+    const { state: next, facts, advanced } = session.step();
+    state = next;
+    for (const fact of facts) if (fact.type === 'placeFound') found = fact.payload.place;
+    followGoal(before.zone !== state.player.pos.zone);
+    return advanced;
+  };
+
+  const hold = (owner: string, reason: 'user' | 'map' | 'dialog' | 'background') => {
+    session.setLease({ type: 'acquire', owner, reason });
+    router.clear();
+  };
+  const letGo = (owner: string) => session.setLease({ type: 'release', owner });
+
+  const open = (panel: Panel) => {
+    if (panels.includes(panel)) return;
+    panels = [...panels, panel];
+    hold(panel, panel === 'map' ? 'map' : panel === 'place' ? 'dialog' : 'user');
+    publish();
+  };
+  const close = (panel: Panel) => {
+    if (panels.at(-1) !== panel) return;
+    panels = panels.slice(0, -1);
+    letGo(panel);
+    publish();
+  };
+  const resume = () => {
+    isAway = false;
+    letGo('background');
+    publish();
+  };
+
+  return {
+    look: state.player.appearance,
+    atlas: content,
+    view: () => view,
+    vitals: () => session.view(),
+    subscribe(onChange) {
+      listeners.add(onChange);
+      const stop = session.subscribe(onChange);
+      return () => {
+        listeners.delete(onChange);
+        stop();
+      };
+    },
+
+    press(source, action) {
+      if (isAway) return;
+      const top = panels.at(-1);
+      if (top) {
+        if (action === 'map' && top === 'map') close(top);
+        return;
+      }
+      if (!router.press(source, action)) return;
+      if (action === 'pause' || action === 'map') open(action);
+      else if (action === 'interact') {
+        const target = currentTarget();
+        if (target) {
+          chosen = target.id;
+          open('place');
+        }
+      } else if (action === 'cycle') {
+        const inReach = targets();
+        const index = inReach.findIndex(({ id }) => id === currentTarget(inReach)?.id);
+        chosen = inReach[(index + 1) % inReach.length]?.id;
+      }
+      publish();
+    },
+    pointAt(pos) {
+      if (isAway || panels.length > 0) return;
+      const isNear = ({ pos: at }: Target) => Math.hypot(at.x - pos.x, at.y - pos.y) <= PRESS_REACH;
+      const target = targets().find(isNear);
+      if (!target) return;
+      chosen = target.id;
+      open('place');
+    },
+    steer(source, vector) {
+      if (isAway || panels.length > 0) return;
+      const isNeutral = Math.hypot(vector.x, vector.y) < balance.movement.deadzone;
+      router.steer(source, isNeutral ? { x: 0, y: 0 } : vector);
+    },
+    release(source) {
+      router.release(source);
+      publish();
+    },
+    dropInput() {
+      router.clear();
+      publish();
+    },
+    setTouch(on) {
+      touch = on;
+      publish();
+    },
+
+    open,
+    close,
+    resume,
+    leave() {
+      if (isAway) return;
+      isAway = true;
+      hold('background', 'background');
+      publish();
+    },
+    comeBack() {
+      // Without a panel the player continues by choice.
+      if (isAway && panels.length > 0) resume();
+    },
+
+    isOpen: (zone) => isOpenZone(state, zone),
+    setGoal,
+    async save() {
+      if (!canSaveByHand(state)) return;
+      const { revision } = session;
+      saver.request('manual');
+      if (await saver.flush()) savedRevision = revision;
+    },
+    async exportNow() {
+      const result = await saver.emergencyExport();
+      if (!result.ok) return result.problem;
+      setup.download(result.file);
+      return undefined;
+    },
+    hasUnsaved: () => session.revision !== savedRevision,
+
+    configure(next) {
+      options = next;
+      publish();
+    },
+    frame(nowMs) {
+      const elapsed = nowMs - (lastMs ?? nowMs);
+      lastMs = nowMs;
+      if (!session.view().paused && accumulator.advance(elapsed, runStep) > 0) publish();
+      const { player } = state;
+      const { zone, x, y } = player.pos;
+      const zoneDef = content.zones.find(({ id }) => id === zone);
+      if (!zoneDef) throw new Error(`Missing zone ${zone}`);
+      const share = before.zone === zone ? accumulator.fraction : 1;
+      const isPaused = session.view().paused;
+      return {
+        nowMs,
+        zone: zoneDef,
+        cats: [
+          {
+            id: player.id,
+            look: player.appearance,
+            pos: { x: mix(before.x, x, share), y: mix(before.y, y, share) },
+            facing: player.facing,
+            gait: player.gait,
+            moving: !isPaused && before.zone === zone && (before.x !== x || before.y !== y),
+          },
+        ],
+        zoom: options.zoom,
+        motion: options.motion,
+        outline: options.outline,
+        target: currentTarget()?.pos,
+        waypoint,
+      };
+    },
+    dispose() {
+      saver.retire();
+      session.dispose();
+      listeners.clear();
+    },
+  };
+}

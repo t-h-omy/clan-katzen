@@ -1,7 +1,8 @@
 import { text } from '../../game/content/de.ts';
 import { Choices, Screen, Toggle } from '../parts.tsx';
 import type { Preferences } from '../ports.ts';
-import { MOTIONS, SCALES } from '../ports.ts';
+import { HOLDS, MOTIONS, SCALES, ZOOMS } from '../ports.ts';
+import { KeyBindings } from './KeyBindings.tsx';
 
 export function Settings({
   preferences,
@@ -22,6 +23,7 @@ export function Settings({
       }
     >
       <p>{text('settings.device')}</p>
+      <h2>{text('settings.view')}</h2>
       <Choices
         legend={text('settings.scale')}
         choices={SCALES.map((value) => ({
@@ -41,6 +43,14 @@ export function Settings({
           onChange({ motion });
         }}
       />
+      <Choices
+        legend={text('settings.zoom')}
+        choices={ZOOMS.map((value) => ({ value, label: text(`settings.zoom.${value}`) }))}
+        value={preferences.zoom}
+        onChange={(zoom) => {
+          onChange({ zoom });
+        }}
+      />
       <div className="options card">
         <Toggle
           label={text('settings.contrast')}
@@ -58,7 +68,33 @@ export function Settings({
             onChange({ outline });
           }}
         />
+        <Toggle
+          label={text('settings.minimap')}
+          hint={text('settings.minimap.text')}
+          checked={preferences.minimap}
+          onChange={(minimap) => {
+            onChange({ minimap });
+          }}
+        />
       </div>
+      <h2>{text('settings.controls')}</h2>
+      {(['sprint', 'sneak'] as const).map((action) => (
+        <Choices
+          key={action}
+          legend={text(`settings.${action}`)}
+          choices={HOLDS.map((value) => ({ value, label: text(`settings.hold.${value}`) }))}
+          value={preferences[action]}
+          onChange={(value) => {
+            onChange({ [action]: value });
+          }}
+        />
+      ))}
+      <KeyBindings
+        bindings={preferences.bindings}
+        onChange={(bindings) => {
+          onChange({ bindings });
+        }}
+      />
     </Screen>
   );
 }

@@ -3,43 +3,41 @@ import { text } from '../game/content/de.ts';
 import type { CreatorDraft } from '../game/core/creator.ts';
 import { emptyDraft, isDraftChanged } from '../game/core/creator.ts';
 import type { SlotId } from '../game/core/save.ts';
-import type { Session } from '../game/core/session.ts';
-import type { Appearance, GameState } from '../game/core/state.ts';
+import type { GameState } from '../game/core/state.ts';
 import type { Step, Tab } from '../ui/creator/Creator.tsx';
 import { brokenStep, Creator, STEPS } from '../ui/creator/Creator.tsx';
+import { GameScreen } from '../ui/game/GameScreen.tsx';
 import { Confirm } from '../ui/parts.tsx';
 import type { Problem, SlotCard } from '../ui/ports.ts';
 import { CatArtContext } from '../ui/ports.ts';
 import { Credits } from '../ui/start/Credits.tsx';
-import { Ready } from '../ui/start/Ready.tsx';
 import { Settings } from '../ui/start/Settings.tsx';
 import { SlotChoice, Slots } from '../ui/start/Slots.tsx';
 import type { MenuTarget } from '../ui/start/TitleMenu.tsx';
 import { TitleMenu } from '../ui/start/TitleMenu.tsx';
-import type { CanvasHost } from './canvas-host.ts';
+import type { CanvasHost, Mount } from './canvas-host.ts';
 import { createCatArt, createFrames } from './cat-art.ts';
-import { firstState, startSession } from './game.ts';
+import { firstState, startPlay } from './game.ts';
+import { listen } from './input/listen.ts';
+import type { PlayOptions, RunningPlay } from './play.ts';
 import { usePreferences } from './preferences.ts';
 import { createRoll, randomSeed } from './random.ts';
 import type { Route } from './routes.ts';
 import { go, swap, useRoute } from './routes.ts';
-import { useSlots } from './slots/use-slots.ts';
-
-interface RunningGame {
-  slotId: SlotId;
-  session: Session;
-  name: string;
-  look: Appearance;
-}
+import { download, useSlots } from './slots/use-slots.ts';
 
 const stepOf = (route: Route): Step | undefined => STEPS.find((step) => route === `new/${step}`);
 
-/** Where a route leads right now. A reload keeps neither draft nor running game. */
+/**
+ * Where a route leads right now. A reload keeps neither draft nor running game. Only its
+ * menu ends a game, so the browser's back button cannot lose one.
+ */
 function resolveRoute(
   route: Route,
   now: { usable: boolean; draft: CreatorDraft; target: boolean; game: boolean },
 ): Route {
-  if (route === 'game') return now.game ? route : 'menu';
+  if (now.game) return 'game';
+  if (route === 'game') return 'menu';
   if (route !== 'slots' && !route.startsWith('new/')) return route;
   if (!now.usable) return 'menu';
   const step = stepOf(route);
@@ -59,18 +57,39 @@ export function App({ host }: { host: CanvasHost }) {
   const { mode, store, slots, actions, refresh, playAsGuest, retry } = useSlots();
   const [draft, setDraft] = useState(emptyDraft);
   const [target, setTarget] = useState<SlotCard>();
-  const [game, setGame] = useState<RunningGame>();
+  const [game, setGame] = useState<RunningPlay>();
   const [cameFrom, setCameFrom] = useState<MenuTarget>();
   const [cancelling, setCancelling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<Problem>();
   const wanted = useRoute();
+  /** What the frame loop and the listeners read. */
+  const live = useRef({ game, bindings: preferences.bindings });
+  useEffect(() => {
+    live.current = { game, bindings: preferences.bindings };
+  }, [game, preferences.bindings]);
+  const mountRef = useRef<Mount>(undefined);
+  /** The first press happens before the game exists. */
+  const lastPointer = useRef('');
+  useEffect(() => {
+    const note = ({ pointerType }: PointerEvent) => {
+      lastPointer.current = pointerType;
+    };
+    window.addEventListener('pointerdown', note, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', note, { capture: true });
+    };
+  }, []);
 
   useEffect(() => {
     const parent = stageRef.current;
     if (!parent) return;
     let active = true;
-    const mount = host.mount(parent, frames.emit);
+    const mount = host.mount(parent, (now) => {
+      mount.stage?.draw(live.current.game?.frame(now));
+      frames.emit(now);
+    });
+    mountRef.current = mount;
     mount.opened.catch(() => {
       if (active) setStageFailed(true);
     });
@@ -80,7 +99,15 @@ export function App({ host }: { host: CanvasHost }) {
     };
   }, [host, frames]);
 
-  const { outline } = preferences;
+  const { outline, sprint, sneak, zoom } = preferences;
+  const options = useMemo(
+    (): PlayOptions => ({ sprint, sneak, zoom, outline, motion: !reduced }),
+    [sprint, sneak, zoom, outline, reduced],
+  );
+  useEffect(() => {
+    game?.configure(options);
+  }, [game, options]);
+  useEffect(() => (game ? listen(game, () => live.current.bindings) : undefined), [game]);
   const art = useMemo(
     () => createCatArt(frames, { animated: !reduced, outline }),
     [frames, reduced, outline],
@@ -93,8 +120,10 @@ export function App({ host }: { host: CanvasHost }) {
     game: game !== undefined,
   });
   useEffect(() => {
-    if (route !== wanted) swap(route);
-  }, [route, wanted]);
+    if (route === wanted) return;
+    swap(route);
+    game?.open('pause');
+  }, [route, wanted, game]);
 
   // Another tab may have changed the places since the last look.
   const listsSlots = route === 'menu' || route === 'slots' || route === 'new/slot';
@@ -102,19 +131,20 @@ export function App({ host }: { host: CanvasHost }) {
     if (listsSlots) void refresh();
   }, [listsSlots, route, refresh]);
 
-  const play = (slotId: SlotId, state: GameState) => {
-    game?.session.dispose();
-    const { appearance, currentName } = state.player;
-    setGame({ slotId, session: startSession(state), name: currentName, look: appearance });
+  const play = (slotId: SlotId, revision: number, state: GameState) => {
+    if (!store) return;
+    game?.dispose();
+    const touch = lastPointer.current === 'touch';
+    setGame(startPlay(state, { store, slotId, revision, options, touch, download }));
     go('game');
   };
   const leaveGame = () => {
-    game?.session.dispose();
+    game?.dispose();
     setGame(undefined);
     swap('menu');
   };
   const loadSlot = (card: SlotCard) => {
-    if ('envelope' in card) play(card.slotId, card.envelope.payload);
+    if ('envelope' in card) play(card.slotId, card.revision, card.envelope.payload);
     else go('slots');
   };
 
@@ -148,7 +178,7 @@ export function App({ host }: { host: CanvasHost }) {
       return;
     }
     dropDraft();
-    play(target.slotId, result.envelope.payload);
+    play(target.slotId, result.revision, result.envelope.payload);
   };
 
   const select = (entry: MenuTarget) => {
@@ -224,7 +254,9 @@ export function App({ host }: { host: CanvasHost }) {
   } else if (route === 'credits') {
     screen = <Credits onBack={toMenu} />;
   } else if (route === 'game' && game) {
-    screen = <Ready name={game.name} look={game.look} slotId={game.slotId} onMenu={leaveGame} />;
+    screen = (
+      <GameScreen play={game} preferences={preferences} onChange={change} onLeave={leaveGame} />
+    );
   } else {
     screen = (
       <TitleMenu
@@ -245,7 +277,14 @@ export function App({ host }: { host: CanvasHost }) {
 
   return (
     <CatArtContext value={art}>
-      <div ref={stageRef} className="stage" />
+      <div
+        ref={stageRef}
+        className="stage"
+        onClick={({ clientX, clientY }) => {
+          const pos = mountRef.current?.stage?.toWorld(clientX, clientY);
+          if (pos) game?.pointAt(pos);
+        }}
+      />
       {screen}
       {cancelling && (
         <Confirm

@@ -1,0 +1,26 @@
+const PATHS = {
+  heart: 'M12 21 3 12a5.5 5.5 0 0 1 9-7 5.5 5.5 0 0 1 9 7z',
+  bolt: 'M14 2 4 14h7l-1 8 10-12h-7z',
+  prey: 'M3 16c0-5 4-8 9-8l2-4 3 4c3 1 4 4 4 6l-4 3H8c-3 0-3 4 1 4H7c-3 0-4-3-4-5z',
+  moon: 'M15 2a10 10 0 1 0 7 14A9 9 0 0 1 15 2z',
+  clear: 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM11 0h2v4h-2zm0 20h2v4h-2zM0 11h4v2H0zm20 0h4v2h-4z',
+  cloudy: 'M7 19a5 5 0 0 1 0-10 6 6 0 0 1 11 1 4.5 4.5 0 0 1 0 9z',
+  rain: 'M7 14a5 5 0 0 1 0-9 6 6 0 0 1 11 1 4 4 0 0 1 0 8zM7 16h2l-2 6H5zm5 0h2l-2 6h-2zm5 0h2l-2 6h-2z',
+  fog: 'M3 5h18v3H3zm3 5h15v3H6zm-3 5h15v3H3zm5 5h12v2H8z',
+  snow: 'M11 2h2v20h-2zM2 11h20v2H2zM5 6l1-1 13 13-1 1zM18 5l1 1L6 19l-1-1z',
+  pause: 'M5 4h5v16H5zm9 0h5v16h-5z',
+  map: 'm3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6 0v12l6 2V7z',
+  sprint: 'm3 5 8 7-8 7zm9 0 9 7-9 7z',
+  sneak: 'M2 17c1-6 6-8 12-8l1-4 3 3h3l1 4-3 2v4h-3v-3H8v3H5v-3z',
+  act: 'M12 11c4 0 7 4 6 7s-4 2-6 2-5 1-6-2 2-7 6-7zM4 8a2 3 0 1 0 .1 0zM9 3a2 3 0 1 0 .1 0zm6 0a2 3 0 1 0 .1 0zm5 5a2 3 0 1 0 .1 0z',
+  cycle: 'M12 4a8 8 0 0 1 8 7h3l-5 6-5-6h4a5 5 0 1 0-1 5l2 2A8 8 0 1 1 12 4z',
+  arrow: 'm12 2 8 18-8-4-8 4z',
+} as const;
+export type IconName = keyof typeof PATHS;
+
+/** Decoration. The word next to it or the label of its button carries the meaning. */
+export const Icon = ({ name, turn = 0 }: { name: IconName; turn?: number }) => (
+  <svg className={`icon ${name}`} viewBox="0 0 24 24" aria-hidden="true">
+    <path d={PATHS[name]} transform={`rotate(${String(turn * 45)} 12 12)`} />
+  </svg>
+);

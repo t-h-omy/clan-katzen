@@ -1,0 +1,174 @@
+import { useEffect, useRef } from 'react';
+import { text } from '../../game/content/de.ts';
+import type { Bindings } from '../bindings.ts';
+import { Portrait } from '../cat.tsx';
+import { Icon } from './icons.tsx';
+import { Minimap } from './Minimap.tsx';
+import { goalName, placeOf, zoneName } from './places.ts';
+import type { Play, PlayView } from './port.ts';
+import { TouchControls } from './TouchControls.tsx';
+import { useBrief, useVitals } from './use-play.ts';
+
+const BRIEF_MS = 1500;
+const BAG_PIECES = 4;
+const VITALS = [
+  ['hp', 'heart'],
+  ['stamina', 'bolt'],
+  ['hunger', 'prey'],
+  ['energy', 'moon'],
+] as const;
+
+export const pileState = (portions: number) =>
+  portions <= 6 ? 'critical' : portions <= 15 ? 'scarce' : portions <= 23 ? 'enough' : 'good';
+
+const clock = (minute: number) =>
+  [Math.floor(minute / 60) % 24, Math.floor(minute) % 60]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':');
+
+export function Hud({
+  play,
+  view,
+  bindings,
+  minimap,
+}: {
+  play: Play;
+  view: PlayView;
+  bindings: Bindings;
+  minimap: boolean;
+}) {
+  const root = useRef<HTMLElement>(null);
+  const vitals = useVitals(play);
+  const arrived = useBrief(view.zone, BRIEF_MS, true);
+  const found = useBrief(view.found, BRIEF_MS);
+  const { atlas } = play;
+  const { goal, target, via } = view;
+  useEffect(() => {
+    root.current?.focus();
+  }, []);
+
+  let banner = '';
+  if (view.blocked) banner = text('hud.blocked', { zone: zoneName(view.blocked) });
+  else if (found) banner = text('hud.found', { place: placeOf(atlas, found).name });
+  else if (arrived) banner = zoneName(arrived);
+
+  const goalText =
+    goal &&
+    (via
+      ? text('hud.goalVia', { place: goalName(atlas, goal), zone: zoneName(via) })
+      : text('hud.goal', { place: goalName(atlas, goal), tiles: view.distance }));
+
+  return (
+    <main className="hud" ref={root} tabIndex={-1} aria-label={vitals.name}>
+      <section className="hud-status" aria-label={text('hud.status')}>
+        <div className="hud-name">
+          <Portrait look={play.look} />
+          <h1>{vitals.name}</h1>
+        </div>
+        <div className="vitals">
+          {VITALS.map(([vital, icon]) => {
+            const value = vitals[vital];
+            const max = vital === 'stamina' ? view.maxStamina : 100;
+            return (
+              <div
+                key={vital}
+                className={`vital ${vital}`}
+                role="meter"
+                aria-label={text(`hud.${vital}`)}
+                aria-valuemin={0}
+                aria-valuemax={max}
+                aria-valuenow={value}
+                aria-valuetext={text('hud.value', { value, max })}
+              >
+                <Icon name={icon} />
+                <span className="long">{text(`hud.${vital}`)}</span>
+                <span className="short">{text(`hud.${vital}.short`)}</span>
+                <span className="value">{value}</span>
+                <span className="bar">
+                  <span style={{ width: `${String((value / max) * 100)}%` }} />
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <p className="supply">
+          <span>{text('hud.bag', { count: view.bag, max: BAG_PIECES })}</span>
+          <span>
+            {text('hud.pile', { count: view.pile, state: text(`pile.${pileState(view.pile)}`) })}
+          </span>
+        </p>
+      </section>
+
+      <section className="hud-side">
+        <p className="hud-time">
+          <span>{text('hud.day', { day: vitals.day })}</span>
+          <span className="season">{text(`season.${vitals.season}`)}</span>
+          <span>{clock(vitals.minuteOfDay)}</span>
+          <span className="weather">
+            <Icon name={vitals.weather} />
+            <span className="weather-word">{text(`weather.${vitals.weather}`)}</span>
+          </span>
+        </p>
+        <div className="hud-buttons">
+          <button
+            type="button"
+            className={minimap ? 'to-map with-minimap' : 'to-map'}
+            aria-label={text('hud.map')}
+            onClick={() => {
+              play.open('map');
+            }}
+          >
+            {minimap && <Minimap atlas={atlas} view={view} />}
+            <Icon name="map" />
+          </button>
+          <button
+            type="button"
+            aria-label={text('hud.pause')}
+            onClick={() => {
+              play.open('pause');
+            }}
+          >
+            <Icon name="pause" />
+          </button>
+        </div>
+      </section>
+
+      <div className="hud-messages">
+        {goal && (
+          <button
+            type="button"
+            className="goal"
+            aria-label={`${goalText ?? ''}, ${text(`direction.${view.bearing as 0}`)}. ${text('hud.goalEnd')}`}
+            onClick={() => {
+              play.setGoal(undefined);
+            }}
+          >
+            <Icon name="arrow" turn={view.bearing} />
+            <span>{goalText}</span>
+            <span aria-hidden="true">✕</span>
+          </button>
+        )}
+        <p role="status" className="banner">
+          {banner}
+        </p>
+      </div>
+
+      <div className="hud-bottom">
+        {target && (
+          <button
+            type="button"
+            className="prompt"
+            onClick={() => {
+              play.press('prompt', 'interact');
+              play.release('prompt');
+            }}
+          >
+            {!view.touch && <kbd>{bindings.interact.label}</kbd>}
+            {text('hud.look', { place: placeOf(atlas, target).name })}
+          </button>
+        )}
+        {view.touch && <TouchControls play={play} view={view} />}
+      </div>
+    </main>
+  );
+}
