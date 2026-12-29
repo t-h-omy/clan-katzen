@@ -6,10 +6,16 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 |---|---|
 | Zweig | `claude/t-h-omyclan-katzen-planning-docs` |
 | Basis | `main` bei `0ac6dba` |
-| Letzter eigener Commit | K01, siehe `git log -1`. Davor `7024344` Planungsimport |
-| Abgeschlossen | Planungsimport, Freigaben, K01 |
-| Offen | K02–K12 |
+| Letzter eigener Commit | K02, siehe `git log -1`. Davor `4e9804c` K01, `7024344` Planungsimport |
+| Abgeschlossen | Planungsimport, Freigaben, K01, K02 |
+| Offen | K03–K12 |
 | Unfertige Arbeit | keine |
-| Prüfungen | K01 lokal grün: `lint`, `format:check`, `typecheck`, `validate`, `test`, `build` und `test:e2e` unter `/` und `/clan-katzen/` |
+| Prüfungen | K02 lokal grün: `lint`, `format:check`, `typecheck`, `validate`, `test`, `build`, `test:e2e` |
 | Fehler und Blocker | Keine Blocker. CI auf GitHub läuft erst mit einem PR. |
-| Nächster Schritt | K02 Simulationskern: Befehle, Fakten, IDs, RNG, Konfiguration, Inhaltstypen |
+| Nächster Schritt | K03 Speicherstände: Codec, IndexedDB mit zwei Generationen, Gastmodus, Import und Export |
+
+## Bewusste Abweichungen seit K02
+
+- `GameState` enthält erst die Felder der fertigen Pakete. Jedes Paket ergänzt seine Felder samt Prüfung in `check-state.ts`. Bis zur ersten Auslieferung bleibt die Schemaversion bei 1.
+- `Session.settleWrite` fehlt bis K03. Ablehnungen sind Codes, die Texte dazu gehören in die Oberfläche.
+- Annahmen ohne Vorgabe im GDD: Zielhilfe ist anfangs an, die inaktive Musterfarbe ist anfangs weiß.

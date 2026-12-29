@@ -1,0 +1,79 @@
+import { APPEARANCE_OPTIONS } from './state.ts';
+import type { Address, Appearance, GameplaySettings } from './state.ts';
+
+export const APPRENTICE_SUFFIX = 'pfote';
+
+export interface CreatorDraft {
+  name: string;
+  appearance: Appearance;
+  address: Address;
+  settings: GameplaySettings;
+}
+
+export const DEFAULT_APPEARANCE: Readonly<Appearance> = {
+  baseColor: 'gray',
+  pattern: 'solid',
+  patternColor: 'white',
+  leftEye: 'green',
+  rightEye: 'green',
+  furLength: 'short',
+  body: 'standard',
+  ears: 'pointed',
+  tail: 'standard',
+  whiteMarkings: 'none',
+};
+
+export const DEFAULT_SETTINGS: Readonly<GameplaySettings> = {
+  difficulty: 'normal',
+  huntAssist: false,
+  combatAssist: false,
+  aimAssist: true,
+};
+
+export function emptyDraft(): CreatorDraft {
+  return {
+    name: '',
+    appearance: { ...DEFAULT_APPEARANCE },
+    address: 'neutral',
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
+export type NameProblem = 'control' | 'length' | 'letters' | 'doubleSuffix' | 'taken';
+export type NameResult =
+  { ok: true; prefix: string; fullName: string } | { ok: false; problem: NameProblem };
+
+function capitalize(prefix: string): string {
+  const [first = '', ...rest] = Array.from(prefix);
+  return (first === 'ß' ? 'ẞ' : first.toUpperCase()) + rest.join('');
+}
+
+const fold = (name: string) => name.normalize('NFC').toLowerCase();
+
+/** Accepts a prefix or a full apprentice name and returns the normalized pair. */
+export function parseName(input: string, takenNames: readonly string[]): NameResult {
+  if (/\p{Cc}/u.test(input)) return { ok: false, problem: 'control' };
+  let prefix = input.normalize('NFC').replace(/\s+/gu, '');
+  const endsWithSuffix = () => fold(prefix).endsWith(APPRENTICE_SUFFIX);
+  if (endsWithSuffix()) prefix = prefix.slice(0, -APPRENTICE_SUFFIX.length);
+  if (endsWithSuffix()) return { ok: false, problem: 'doubleSuffix' };
+  if (!/^\p{L}*$/u.test(prefix)) return { ok: false, problem: 'letters' };
+  const { length } = Array.from(prefix);
+  if (length < 2 || length > 16) return { ok: false, problem: 'length' };
+  prefix = capitalize(prefix);
+  const fullName = prefix + APPRENTICE_SUFFIX;
+  if (takenNames.some((name) => fold(name) === fold(fullName))) {
+    return { ok: false, problem: 'taken' };
+  }
+  return { ok: true, prefix, fullName };
+}
+
+export function isAppearance(value: unknown): value is Appearance {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  const options = Object.entries(APPEARANCE_OPTIONS);
+  return (
+    Object.keys(record).length === options.length &&
+    options.every(([key, allowed]) => (allowed as readonly unknown[]).includes(record[key]))
+  );
+}

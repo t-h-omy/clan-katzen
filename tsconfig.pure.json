@@ -6,6 +6,7 @@
     "src/game/world",
     "src/game/ai",
     "src/game/systems",
-    "src/game/content"
+    "src/game/content",
+    "src/game/balance"
   ]
 }

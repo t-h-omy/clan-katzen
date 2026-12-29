@@ -9,7 +9,8 @@ Use pending, implemented, tested or blocked per §20.1. Split a grouped row when
 | Package | Status | Evidence |
 |---|---|---|
 | K01 | tested | BUILD-01 locally on 2026-12-29: lint, boundaries, format, types, unit, both base paths in Chromium, Firefox and WebKit, strict remount. GitHub CI not yet observed. |
-| K02–K12 | pending | |
+| K02 | tested | SIM-01 and CONTENT-01 locally on 2026-12-29: replay, snapshot continuation, phase and fact order, leases, bad references, balance against GDD and catalog tables. |
+| K03–K12 | pending | |
 
 ## Requirements
 

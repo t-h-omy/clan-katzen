@@ -1,0 +1,176 @@
+import type { Season } from './clock.ts';
+import type { Difficulty, Injury, Weather } from './state.ts';
+
+export const ENEMY_KINDS = ['spar', 'trespasser', 'veteran', 'stray', 'fox', 'badger'] as const;
+export type EnemyKind = (typeof ENEMY_KINDS)[number];
+
+export interface SeasonBalance {
+  spawn: number;
+  afternoonPortions: number;
+  weather: Record<Weather, number>;
+}
+export interface WeatherBalance {
+  markerDecay: number;
+  trail: number;
+  spawn: number;
+  scentRadius: number;
+  morningPortions: number;
+  awakeHunger: number;
+}
+export interface ProfileBalance {
+  damage: number;
+  alert: number;
+  hunger: number;
+  npcPortions: number;
+  markerDecay: number;
+  telegraph: number;
+  dodgeImmunityMs: number;
+}
+export interface EnemyBalance {
+  hp: number;
+  damage: number;
+  specialDamage?: number;
+  windupMs: number;
+  recoveryMs: number;
+  speed: number;
+}
+
+/** Tiles, seconds, points per hour or milliseconds as the name says. */
+export interface Balance {
+  seasons: Record<Season, SeasonBalance>;
+  weather: Record<Weather, WeatherBalance> & { clearDays: number; rerollChance: number };
+  profiles: Record<Difficulty, ProfileBalance>;
+  assists: {
+    hunt: { alert: number; aimDegrees: number; range: number };
+    combat: { telegraph: number; dodgeCost: number; dodgeImmunityMs: number };
+  };
+  movement: {
+    walk: number;
+    sprint: number;
+    crouch: number;
+    exhausted: number;
+    perPiece: number;
+    maxCarryPenalty: number;
+    injury: Record<Injury, number>;
+    shallowWater: number;
+    scent: number;
+    attack: number;
+    radius: number;
+    deadzone: number;
+    interactionRange: number;
+  };
+  needs: {
+    maxHp: number;
+    maxStamina: number;
+    staminaPerCombatLevel: number;
+    startHunger: number;
+    startEnergy: number;
+    hungerAwake: number;
+    hungerAsleep: number;
+    hungerPerPortion: number;
+    energyAwake: number;
+    energyAsleep: number;
+    napEnergy: number;
+    sprintPerSecond: number;
+    dodgeCost: number;
+    strikeCost: number;
+    pounceCost: number;
+    staminaRegen: number;
+    regenDelayMs: number;
+    tiredEnergy: number;
+    tiredRegen: number;
+    starvingHp: number;
+    campHp: number;
+    campHpHunger: number;
+    campHpEnergy: number;
+    hungerWarnings: readonly number[];
+    energyWarnings: readonly number[];
+    drinkMs: number;
+    drinkStamina: number;
+    drinkCooldownMs: number;
+    sleepHp: number;
+  };
+  hunt: {
+    alertRate: number;
+    movement: { idle: number; crouch: number; walk: number; sprint: number };
+    cover: number;
+    wind: { toward: number; away: number; across: number };
+    distance: { offset: number; min: number; max: number };
+    alertDecay: number;
+    thresholds: { alert: number; prepare: number; flee: number };
+    checkMs: number;
+    escapeDelayMs: number;
+    instantFlight: number;
+    maxFlightMs: number;
+    alertPerLevel: number;
+    pounce: {
+      range: number;
+      rangePerLevel: number;
+      width: number;
+      windupMs: number;
+      leapMs: number;
+      recoveryMs: number;
+      coneDegrees: number;
+      correctionDegrees: number;
+    };
+    scent: {
+      activeMs: number;
+      cooldownMs: number;
+      radius: number;
+      radiusPerLevel: number;
+      trailMs: number;
+    };
+  };
+  spawns: {
+    firstFill: number;
+    refill: number;
+    refillCooldownMs: number;
+    attemptMs: number;
+    attemptChance: number;
+    mouseWeight: number;
+    populationMin: number;
+    populationMax: number;
+    perCatch: number;
+    perNpcPortion: number;
+    recoveryPerDay: number;
+    respawnDistance: number;
+    respawnDelayMs: number;
+  };
+  food: {
+    preySlots: number;
+    herbSlots: number;
+    pileCapacity: number;
+    start: { mouse: number; squirrel: number };
+    bands: readonly number[];
+    mealsPerDay: number;
+    noonMeals: number;
+    morningPortions: readonly number[];
+    afternoonPortions: number;
+    spoilDays: number;
+    startNourishment: number;
+    maxNourishment: number;
+    emergencyPortions: number;
+    emergencyEveryDays: number;
+    startHerbs: number;
+    maxHerbs: number;
+  };
+  progress: {
+    xpLevels: readonly number[];
+    xpPerDay: number;
+    startReputation: number;
+    reputationTiers: readonly number[];
+    startBond: number;
+    bondTiers: readonly number[];
+    bondPerDay: number;
+  };
+  borders: {
+    startFreshness: number;
+    decayPerHour: number;
+    weak: number;
+    critical: number;
+    markMs: number;
+    xpBelow: number;
+    relations: { river: number; wind: number; shadow: number };
+  };
+  enemies: Record<EnemyKind, EnemyBalance>;
+}

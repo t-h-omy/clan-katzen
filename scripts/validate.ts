@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { content } from '../src/game/content/index.ts';
+import { validateContent } from '../src/game/core/validate-content.ts';
 
 /** Repository checks that need no build. Exits non-zero and lists every problem. */
-const problems: string[] = [];
+const problems = validateContent(content);
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
   encoding: 'utf8',
 })

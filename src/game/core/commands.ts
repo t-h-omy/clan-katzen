@@ -1,0 +1,91 @@
+import type { Id } from './ids.ts';
+import type { GameplaySettings, Herb, PreyKind, QuestStatus, Vec2, ZoneId } from './state.ts';
+
+export type Command =
+  | { type: 'MoveInput'; vector: Vec2 }
+  | { type: 'SetSprint'; on: boolean }
+  | { type: 'SetCrouch'; on: boolean }
+  | { type: 'ToggleScent' }
+  | { type: 'AttackOrPounce'; direction: Vec2 }
+  | { type: 'Dodge'; direction: Vec2 }
+  | { type: 'Interact'; target: Id; verb: string }
+  | { type: 'Mark'; marker: Id }
+  | { type: 'Drink' }
+  | { type: 'Collect'; item: Id };
+
+export type ModalCommand =
+  | { type: 'ChooseDialog'; node: Id; choice: Id }
+  | { type: 'AcceptQuest'; offer: Id }
+  | { type: 'Report'; instance: Id }
+  | { type: 'DepositPrey'; items: Id[] }
+  | { type: 'EatPortion'; item: Id; confirmed: boolean }
+  | { type: 'Drop'; item: Id }
+  | { type: 'Sleep'; mode: 'night' | 'nap' }
+  | { type: 'SetGameplay'; options: GameplaySettings }
+  | { type: 'Save' };
+
+export interface Envelope {
+  generation: number;
+  step: number;
+  seq: number;
+  command: Command;
+}
+export interface ModalEnvelope {
+  generation: number;
+  lease: Id;
+  expectedRevision: number;
+  seq: number;
+  command: ModalCommand;
+}
+
+export interface Transfer {
+  itemId: Id;
+  portions: number;
+  source: Id;
+  destination: Id;
+}
+export interface Payloads {
+  moved: { distance: number };
+  scentChanged: { on: boolean };
+  preyCaught: { preyId: Id; itemId: Id; kind: PreyKind; portions: number };
+  missed: { attackId: Id };
+  preyDeposited: Transfer & { caughtAtTick: number; origin: Id };
+  consumed: Transfer;
+  herbPicked: { spot: Id; kind: Herb };
+  markerRefreshed: { markerId: Id; before: number; after: number };
+  choiceMade: { nodeId: Id; choiceId: Id; instanceId: Id };
+  npcTalked: { npcId: Id; nodeId: Id };
+  zoneEntered: { zone: ZoneId; portalId: Id };
+  questChanged: { instanceId: Id; status: QuestStatus };
+  dayOpened: { day: number };
+  settingsChanged: { options: GameplaySettings };
+}
+export type FactType = keyof Payloads;
+export interface Fact<K extends FactType> {
+  eventId: Id;
+  tick: number;
+  step: number;
+  type: K;
+  actor: Id;
+  payload: Payloads[K];
+}
+export type DomainFact = { [K in FactType]: Fact<K> }[FactType];
+
+/** What a rule reports. The coordinator adds ID and time. */
+export type FactDraft = { [K in FactType]: Pick<Fact<K>, 'type' | 'actor' | 'payload'> }[FactType];
+
+export type Rejection =
+  | 'staleSession'
+  | 'staleStep'
+  | 'staleRevision'
+  | 'staleSequence'
+  | 'notTopLease'
+  | 'paused'
+  | 'disposed'
+  | 'illegal';
+export type Outcome = { status: 'applied' } | { status: 'rejected'; reason: Rejection };
+export interface Receipt {
+  generation: number;
+  seq: number;
+  status: 'queued' | Rejection;
+}

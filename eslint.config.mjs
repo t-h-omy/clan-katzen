@@ -2,7 +2,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
-const pure = 'src/game/{core,world,ai,systems,content}/**/*.ts';
+const pure = 'src/game/{core,world,ai,systems,content,balance}/**/*.ts';
 
 export default defineConfig(
   globalIgnores(['dist/', 'coverage/', 'playwright-report/', 'test-results/']),
