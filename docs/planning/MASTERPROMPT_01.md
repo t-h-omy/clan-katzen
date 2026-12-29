@@ -1,0 +1,38 @@
+# Masterprompt 01 — GDD review, architecture and implementation planning
+
+## Mission
+Act as principal game engineer, technical designer and UX lead for clan-katzen. Work in the existing repository. Deliver a complete, internally consistent implementation blueprint for the full game, not a reduced prototype. This is a planning-only task: do not implement gameplay, initialize dependencies, deploy, or start Masterprompt 02.
+
+## Inputs and authority
+Read AGENTS.md, README.md, docs/README.md, the complete docs/design/GDD.md v1.1 (all 21 chapters, tables and code contracts), existing workflows and planning documents. Inspect git status and preserve unrelated changes. Treat the GDD as product authority and distinguish requirements from proposals. Keep German player-facing text and English code identifiers. Preserve all agreed features, including character creation, apprentice/mentor progression, warrior naming and ceremony, hunting, fresh-kill economy, real-time combat, patrols, NPCs, seasons, campaign, endless mode and checkpoint recovery. Do not silently simplify scope. Resolve technical ambiguities autonomously with documented rationale; flag material product conflicts with a recommended resolution and alternatives. Do not assume unavailable tools or assets.
+
+## Work packages
+1. Requirements audit: enumerate missing rules, contradictions, edge cases, dependencies, and acceptance criteria; map each GDD section to design/system IDs. Check numeric tables and time/economy consistency; use explicit calculations or small disposable experiments if needed. Record decisions and unresolved issues. Do not overwrite approved requirements without documenting changes.
+2. Architecture: define module tree, dependency directions, state ownership, public interfaces, event/command contracts, entity IDs, simulation tick and time domains, seeded RNG, scheduling, AI, spatial navigation/collision, world streaming, rendering interpolation, input, UI synchronization, asset loading, localization, diagnostics and error handling. Specify React/Phaser boundaries and lifecycle, content validation, save/checkpoint atomicity, migrations, import/export, death rollback and offline PWA update behavior. Evaluate stack compatibility against current stable releases using official docs if accessible; propose versions, no dependency installation. Include diagrams, concrete types/pseudocode and state machines for hard systems. Define performance budgets and measurement method.
+3. System design: detail how every gameplay system interacts, including character creator layered sprites, naming and identity persistence; quest triggers/idempotence, tutorial softlock prevention, NPC autonomy, hunting/food economy, diplomacy, combat, injury, rest, calendar, seasonal transitions, campaign and endless continuity. Establish ordering, concurrency, boundary cases and failure recovery. Define data schemas, IDs, validation invariants, catalog ownership and completeness checks; preserve all GDD content counts and balancing requirements.
+4. UX: produce screen inventory, navigation graph, responsive wireframes for desktop/mobile, input/action mapping, focus and accessibility, HUD priorities, interaction feedback, tutorial onboarding, save/load/death screens, creator preview/randomization/validation, pause semantics and empty/error/loading states. Specify touch ergonomics, reduced motion and readable German labels. Describe acceptance checks per screen.
+5. Art and audio: specify cohesive visual direction, scale, camera, layered cat sprite system, direction/animation contracts, tiles, lighting/weather, UI tokens, sound cues, music states and asset manifest with minimum quantities and provenance. Design a realistic original or licensed asset production pipeline with fallback and quality gates; no unauthorized third-party assets. Juice is a vertical-slice requirement: movement, anticipation, particles, sound, hitstop, responsive UI, ceremonies, environmental feedback; document budgets and accessibility.
+6. Plan: map work to a dependency-ordered series of small implementation packages with exact deliverables, prerequisites, file/module ownership, tests, acceptance gates, and explicit out-of-scope boundaries per package. First build a polished vertical slice: creator → camp → mentor → hunt → deposit prey → reward → checkpoint/reload. Then expand to full GDD, including all content, polish and release validation. Distinguish parallelizable from serial work. Include recovery instructions when a package fails; maintain traceability to requirements.
+7. Test and delivery: define unit, integration, deterministic simulation, content validation, E2E and browser visual/playtest suites, mobile and offline checks, performance, save migration and failure injection. Specify fixtures, expected outputs, target thresholds and required evidence. Design CI and Pages integration against the actual workflows; ensure Vite subpath, service-worker scope and base URLs, npm lockfile, CodeQL when source exists and protected-content publication gate. Preserve PUBLISH_PAGES opt-in. Recommend workflow hardening without silently disabling checks.
+8. Review and iterate: if independent subagents are available, delegate architecture, gameplay/data consistency, UX/art and QA reviews with explicit scope. Collect findings, resolve defects, repeat until no known critical/high issue remains or document blocker. Otherwise conduct clearly labeled separate self-review passes, never claim independent review. Cross-check all deliverables for consistency, requirements coverage, implementation feasibility and testability.
+
+## Required repository deliverables
+- docs/design/GDD_REVIEW.md — findings, requirement traceability and proposed amendments.
+- docs/architecture/ARCHITECTURE.md — system blueprint and module boundaries.
+- docs/architecture/DATA_CONTRACTS.md — schemas, interfaces, state machines, invariants.
+- docs/architecture/SYSTEMS.md — cross-system behavior and edge cases.
+- docs/adr/ — numbered decision records for consequential choices.
+- docs/ux/UI_UX_GUIDELINES.md — wireframes, interaction and accessibility.
+- docs/art/ART_DIRECTION.md and ASSET_MANIFEST.md — art/audio pipeline, assets and juice.
+- docs/design/CONTENT_SPECIFICATION.md — complete data-driven content mapping and validation.
+- docs/planning/IMPLEMENTATION_PLAN.md — ordered packages and gates.
+- docs/planning/VERTICAL_SLICE.md — exact first playable scope and acceptance criteria.
+- docs/testing/TEST_PLAN.md — test matrix and fixtures.
+- docs/planning/REVIEW_REPORT.md — findings, dispositions, checks and limitations.
+- Update docs/README.md, docs/planning/STATUS.md, README.md and CHANGELOG.md as appropriate. Maintain AGENTS.md if changes are justified and documented; do not weaken quality gates.
+
+## Exit gate
+All GDD requirements mapped to implementation packages and tests; no unexplained contradictions; interfaces and ownership clear; vertical slice fully specified; all files cross-linked; no gameplay code or public deployment. Validate Markdown paths, identifiers, consistency and requirement coverage. Run existing applicable repository checks if possible; distinguish executed checks from planned tests. Report exact commands and results, open decisions and residual risks. Commit documentation changes on the working branch and provide commit/PR reference according to environment capabilities; do not merge without authorization. Stop at this gate for owner review. Do not start implementation.
+
+## Final response
+Summarize key architecture decisions, resolved conflicts, remaining owner decisions, review evidence, deliverable paths, commit reference and readiness for Masterprompt 02. Do not report unexecuted tests as passed.
