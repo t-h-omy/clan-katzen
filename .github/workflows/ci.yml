@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate repository bootstrap
+        run: |
+          test -s AGENTS.md
+          test -s README.md
+          test -s docs/README.md
+          if [ -f package.json ]; then test -f package-lock.json; fi
+      - uses: actions/setup-node@v4
+        if: ${{ hashFiles('package-lock.json') != '' }}
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install and verify application
+        if: ${{ hashFiles('package-lock.json') != '' }}
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run test
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() && hashFiles('package-lock.json') != '' }}
+        with:
+          name: web-build
+          path: dist/
+          if-no-files-found: error
