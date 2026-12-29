@@ -65,7 +65,7 @@ export class ForestScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    if (!this.player) return
+    if (!this.player || !this.cursors || !this.keys || !this.interactKey) return
 
     const horizontal =
       Number(this.cursors.right.isDown || this.keys.right.isDown || this.keys.d.isDown) -
