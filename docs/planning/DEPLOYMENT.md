@@ -1,0 +1,3 @@
+# Deployment
+CI validates repository bootstrap until package.json and package-lock.json exist. Once scaffolded, all npm scripts in CI become mandatory. Configure Vite base from BASE_PATH and ensure PWA scope, asset URLs and navigation work at /clan-katzen/. Maintain lockfile, pin verified dependencies, and add npm Dependabot after scaffold. Add CodeQL when TypeScript source exists.
+Pages: Settings > Pages > Source > GitHub Actions. Set repository Actions variable PUBLISH_PAGES=true only after a working build and rights clearance for published content. Deployment is intentionally opt-in. Run Deploy Pages workflow or push main. Verify deployed URL and offline behavior. No public game build exists yet.
