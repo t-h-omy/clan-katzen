@@ -1,3 +1,5 @@
-# Art direction
+# Art and sound
 
-Pending design specification. Include style, animation, sprite composition, effects, sound and asset licensing.
+[Direction and feedback](ART_DIRECTION.md) · [Asset and provenance requirements](ASSET_MANIFEST.md)
+
+[Documentation index](../README.md)

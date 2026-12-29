@@ -1,3 +1,23 @@
-# Status
+# Nächster Schritt für Clan-Katzen
 
-Repository bootstrap and GDD v1.1 import completed. Next: review requirements, author architecture and phase plan. No game code yet. Vertical slice must precede expansion. Pages deployment requires repository configuration and rights clearance before publishing protected content.
+**[Masterprompt 02 öffnen](MASTERPROMPT_02.md)** · Der Auftrag für K01 bis K12 ist erteilt. Den aktuellen Arbeitsstand enthält die [Übergabe](COPILOT_HANDOFF.md). Ziel ist ein spielbarer erster Tag vom Erstellen der Katze bis zum erneuten Laden am zweiten Morgen.
+
+[Masterprompt 01](MASTERPROMPT_01.md) wurde auf Grundlage von `main` bei `d210eb0` abgeschlossen. Der Planungscommit `7a35d93` enthält den [Prüfbericht](REVIEW_REPORT.md), den [Umsetzungsplan](IMPLEMENTATION_PLAN.md) und die [Abnahmekriterien](VERTICAL_SLICE.md). Der [Fortschritt](../IMPLEMENTATION_STATUS.md) erfasst die spätere Umsetzung. Ein lokaler Commit ist in dieser Arbeitskopie verfügbar. Auf GitHub wird er erst nach dem Hochladen sichtbar.
+
+## Entscheidungen
+
+ADR 0001–0003 und O2 sind seit dem 29.12.2026 freigegeben. O1 und O3–O5 bleiben offen und werden ab K13 benötigt.
+
+- **Technik** · Die [drei Architekturentscheidungen](../DECISIONS.md) sind angenommen. Sie beschreiben den technischen Aufbau, die Spielzeit und die Absicherung der Speicherstände.
+- **Erster Tag** · [O2 im Anforderungsreview](../design/GDD_REVIEW.md) empfiehlt, nach erledigten Aufgaben bis zum Abend warten zu können. Bereits versorgte Katzen bestätigen das Futterangebot ohne doppelte Mahlzeit. Verlorene Lerngegenstände bleiben ersetzbar. Auch bei voller Tasche, vollem Vorrat oder angehaltener Uhr muss die Lektion lösbar sein. Die genauen Regeln und Alternativen stehen im Review. O1 und O3–O5 betreffen spätere Pakete.
+- **GitHub** · Die [Prüfung der sechs offenen PRs](GITHUB_REVIEW.md) dokumentiert Konflikte und tatsächliche Testabdeckung. Für den Start in der vorhandenen Arbeitskopie muss keiner der sechs Vorschläge übernommen werden. Die [Veröffentlichungsregeln](DEPLOYMENT.md) gelten weiterhin.
+
+## Ursprünglicher Startvorschlag
+
+Wenn du die drei technischen Vorschläge und O2 übernehmen möchtest, genügt im Arbeitsbereich mit dieser Datei der folgende Auftrag.
+
+> Führe docs/planning/MASTERPROMPT_02.md in t-h-omy/clan-katzen aus. Ich gebe die Architekturentscheidungen 0001–0003 und die Empfehlung O2 frei. Bearbeite K01 bis K12 selbstständig, prüfe die Ergebnisse und committe lokal. Stoppe vor K13. Kein Push, kein Merge und keine Veröffentlichung.
+
+Der tatsächliche Auftrag vom 29.12.2026 erteilt diese Freigaben und erlaubt zusätzlich einen eigenen Zweig mit PR zur Prüfung. Die Vorbereitung eines öffentlichen Dokumentations-PRs und die Umsetzung des Spiels sind unabhängig voneinander möglich.
+
+[Alle Dokumente](../README.md)

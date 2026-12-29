@@ -1,0 +1,93 @@
+# Implementation checklist
+
+Planning baseline, **no implementation started**. [Package and test trace](design/GDD_REVIEW.md) · [Catalog](design/CONTENT_SPECIFICATION.md) · [Delivery plan](planning/IMPLEMENTATION_PLAN.md) · [Gate status](planning/STATUS.md).
+
+Use pending, implemented, tested or blocked per §20.1. Split a grouped row when statuses diverge. Link commits and evidence for any change of state. Each chapter inherits every subsection in its trace rows. The [catalog](design/CONTENT_SPECIFICATION.md) defines additional per-record validation for cast, maps, objects, prey and assets. Documentation review earns no implementation credit.
+
+| Chapter | System IDs | Status |
+|---|---|---|
+| 1 | VISION, PILLARS, TONE, RIGHTS, SCOPE | pending |
+| 2 | LOOPS, FREEDOM | pending |
+| 3 | WORLD, ROUTE, CLOCK, WEATHER | pending |
+| 4 | LOOK, NAME, DRAFT, IDENTITY, RANK, GROWTH | pending |
+| 5 | INPUT, MOVE, FOCUS, CAMERA | pending |
+| 6 | SCENT, ALERT, POUNCE, SPECIES, POPULATION, CARRY, PILE | pending |
+| 7 | NEEDS, HEAL, DEATH | pending |
+| 8 | STRIKE, ENEMY, HAZARD | pending |
+| 9 | MARK, DIPLOMACY, INCURSION, PATROL | pending |
+| 10 | CAST, ROUTINE, BOND, PERSONAL | pending |
+| 11 | QUEST, DAILY, EVENT | pending |
+| 12 | TRAIN, LESSON | pending |
+| 13 | STORY, MAIN, SCENE, MEET, ENDLESS | pending |
+| 14 | PLACES, PREFIX, TEXT, HISTORY | pending |
+| 15 | ROUTES, HUD, SCREENS, RESPONSE, ACCESS | pending |
+| 16 | STYLE, ASSETS, JUICE, SOUND | pending |
+| 17 | PROFILE, RESCUE, TUNING | pending |
+| 18 | SLOT, ROLLBACK, SNAPSHOT | pending |
+| 19 | STACK, STEP, SCHEMA, PACKS, PERF | pending |
+| 20 | PROCESS, GATES, MATRIX | pending |
+| 21 | RELEASE, SOURCES, BASELINE | pending |
+
+| Chapter | Content ID | Status |
+|---|---|---|
+| 10 | P01 | pending |
+| 10 | P02 | pending |
+| 10 | P03 | pending |
+| 10 | P04 | pending |
+| 10 | P05 | pending |
+| 10 | P06 | pending |
+| 11 | D01 | pending |
+| 11 | D02 | pending |
+| 11 | D03 | pending |
+| 11 | D04 | pending |
+| 11 | D05 | pending |
+| 11 | D06 | pending |
+| 11 | D07 | pending |
+| 11 | D08 | pending |
+| 11 | D09 | pending |
+| 11 | D10 | pending |
+| 11 | D11 | pending |
+| 11 | D12 | pending |
+| 11 | E01 | pending |
+| 11 | E02 | pending |
+| 11 | E03 | pending |
+| 11 | E04 | pending |
+| 11 | E05 | pending |
+| 11 | E06 | pending |
+| 11 | E07 | pending |
+| 11 | E08 | pending |
+| 11 | E09 | pending |
+| 11 | E10 | pending |
+| 11 | E11 | pending |
+| 11 | E12 | pending |
+| 12 | T01 | pending |
+| 12 | T02 | pending |
+| 12 | T03 | pending |
+| 12 | T04 | pending |
+| 12 | T05 | pending |
+| 12 | T06 | pending |
+| 12 | T07 | pending |
+| 12 | T08 | pending |
+| 13 | M01 | pending |
+| 13 | M02 | pending |
+| 13 | M03 | pending |
+| 13 | M04 | pending |
+| 13 | M05 | pending |
+| 13 | M06 | pending |
+| 13 | M07 | pending |
+| 13 | M08 | pending |
+| 13 | M09 | pending |
+| 13 | M10 | pending |
+| 13 | M11 | pending |
+| 14 | A01 | pending |
+| 14 | A02 | pending |
+| 14 | A03 | pending |
+| 14 | A04 | pending |
+| 14 | A05 | pending |
+| 14 | A06 | pending |
+| 14 | A07 | pending |
+| 14 | A08 | pending |
+| 14 | A09 | pending |
+| 14 | A10 | pending |
+| 14 | A11 | pending |
+| 14 | A12 | pending |

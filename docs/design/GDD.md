@@ -1105,3 +1105,9 @@ Offizielle Lore-Grundlagen (gelesen zur Orientierung; Spielregeln und Texte dies
 ## 21.3 Status und Annahmen
 
 Dieses Dokument spezifiziert das Spiel, nicht bereits ausgeführten Code. Alle Balancewerte sind Startparameter; die angegebenen Tests und Spielzeiten sind Ziele, keine gemessenen Resultate. Die PWA, klassische Waldzeitlinie, neue Figuren, Alterszielgruppe, Kampagnenumfang, Endlosmodus, Namenwahl aus drei Vorschlägen und Verzicht auf permanente NPC-Tode sind Designentscheidungen zur Umsetzung der Nutzeridee innerhalb eines realistischen Agenten-Projekts. Keine Zusage, dass ein einzelner Modellaufruf den gesamten Umfang fehlerfrei implementiert. Die Phasen, Datenverträge und Test-Gates ermöglichen iterative vollständige Umsetzung und überprüfbare Agentenarbeit.
+
+---
+
+## Genehmigte Änderungen nach v1.1
+
+**O2 · Tutorial (freigegeben am 29.12.2026, betrifft §§3, 6 und 12).** Nach einem Bericht darf die Spielfigur wach bis zum Abend warten. Eine bereits versorgte Katze bestätigt das Futterangebot, ohne eine zweite Portion zu verbrauchen. Verlorene Lerngegenstände bleiben ersetzbar, auch bei angehaltener Uhr. Solange die Uhr steht, entsteht keine überschüssige Beute. Essen bei voller Sättigung ist nach ausdrücklicher Bestätigung möglich, um Platz zu schaffen. Begründung und Alternativen stehen im [Anforderungsreview](GDD_REVIEW.md).

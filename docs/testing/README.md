@@ -1,3 +1,5 @@
-# Testing
+# Verification
 
-Pending acceptance matrix. Cover simulation, quests, NPC behavior, economy, save migrations, death recovery, touch/keyboard, offline and Pages deployment.
+[Test plan and fixtures](TEST_PLAN.md) · [Executed planning checks](../planning/REVIEW_REPORT.md)
+
+[Documentation index](../README.md)

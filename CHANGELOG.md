@@ -1,4 +1,10 @@
 # Changelog
 
 ## Unreleased
+
+- Imported the planning archive and recorded owner approval of ADR 0001–0003 and tutorial amendment O2.
+
+- Added [Masterprompt 02](docs/planning/MASTERPROMPT_02.md) for the first playable day and [reviewed six GitHub pull requests](docs/planning/GITHUB_REVIEW.md). Implementation remains pending.
 - Repository bootstrap and development governance.
+- Completed the Masterprompt 01 planning review against the unchanged GDD v1.1. Added [requirements and open choices](docs/design/GDD_REVIEW.md), [architecture decisions](docs/DECISIONS.md), system and catalog contracts, UX and asset specifications.
+- Defined the [first playable](docs/planning/VERTICAL_SLICE.md), implementation packages, verification and publication gates. Recorded [independent reviews and planning checks](docs/planning/REVIEW_REPORT.md). Game implementation and deployment remain pending.

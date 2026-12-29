@@ -1,3 +1,5 @@
 # Architecture
 
-Pending GDD review and architecture phase. Document boundaries, state ownership, simulation timing, persistence, platform constraints, data schemas and dependency graph here. Record consequential changes in ../adr/.
+[Runtime and dependencies](ARCHITECTURE.md) · [Contracts and persistence](DATA_CONTRACTS.md) · [Gameplay systems](SYSTEMS.md) · [Decisions](../DECISIONS.md)
+
+[Documentation index](../README.md)
