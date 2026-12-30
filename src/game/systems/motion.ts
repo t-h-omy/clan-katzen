@@ -15,9 +15,7 @@ const SECONDS = STEP_MS / 1000;
 /** False while a zone is locked or its data is missing. */
 export type IsOpen = (state: Readonly<GameState>, zone: ZoneId) => boolean;
 
-/** The first day stays in the camp and the training hollow. */
-export const isOpenZone: IsOpen = ({ tutorial }, zone) =>
-  !['T01', 'T02', 'T03'].includes(tutorial.stage) || zone === 'camp' || zone === 'sand';
+export { isOpenZone } from '../core/tracking.ts';
 
 export function maxStamina({ skills }: PlayerState, { needs, progress }: Balance): number {
   const reached = progress.xpLevels.filter((xp) => skills.combat.xp >= xp).length;

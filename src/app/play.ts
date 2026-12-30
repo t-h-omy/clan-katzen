@@ -12,16 +12,16 @@ import { targetsInRange } from '../game/systems/interaction.ts';
 import { blockedPortal, isOpenZone, maxStamina } from '../game/systems/motion.ts';
 import { canSaveByHand } from '../game/systems/saving.ts';
 import { exitOf } from '../game/world/portals.ts';
+import { standsAt } from '../game/world/validate-maps.ts';
 import type { World } from '../game/world/world.ts';
 import type { Goal, Panel, Play, PlayView } from '../ui/game/port.ts';
 import type { HoldModes } from './input/router.ts';
 import { InputRouter } from './input/router.ts';
 import { createSaver } from './slots/saver.ts';
 
-/** A goal within this many tiles counts as reached. */
-const ARRIVED = 1.5;
 /** A press this close to a place means the place. */
 const PRESS_REACH = 1.5;
+const WARNING_MS = 1500;
 const NO_WAY: readonly Id[] = [];
 
 export interface PlayOptions extends HoldModes {
@@ -75,7 +75,10 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
   let isAway = false;
   let chosen: string | undefined;
   let found: string | undefined;
-  let goal: Goal | undefined;
+  let warning: PlayView['warning'];
+  let warningExpires = 0;
+  let frameWarnings: NonNullable<PlayView['warning']> = [];
+  let goal: Goal | undefined = state.world.target;
   let waypoint: Vec2 | undefined;
   let via: PlayView['via'];
   let way = NO_WAY;
@@ -121,6 +124,7 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
       targets: inReach.length,
       blocked: blocked && world.portals.find(({ id }) => id === blocked.to)?.zone,
       found,
+      warning,
       zones: known.zones,
       discoveries: known.discoveries,
       goal,
@@ -151,9 +155,19 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
     way = NO_WAY;
     if (!goal) return true;
     const { zone, place } = goal;
-    const at = content.pois.find((poi) => (place ? poi.id === place : poi.zone === zone));
-    const route = at && world.route(state.player.pos, at);
-    if (!route) return false;
+    const candidates = content.pois
+      .filter((poi) => (place ? poi.id === place : poi.zone === zone))
+      .flatMap((poi) =>
+        standsAt(world, poi, balance.movement.interactionRange).map((point) => ({
+          point,
+          route: world.route(state.player.pos, { zone: poi.zone, ...point }),
+        })),
+      )
+      .filter((candidate) => candidate.route !== undefined)
+      .sort((a, b) => (a.route?.tiles ?? Infinity) - (b.route?.tiles ?? Infinity));
+    const best = candidates[0];
+    if (!best?.route) return false;
+    const { point: at, route } = best;
     way = route.portals;
     const next = world.portals.find(({ id }) => id === route.portals[0]);
     if (!next) {
@@ -167,19 +181,48 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
   const setGoal = (next: Goal | undefined): boolean => {
     goal = next;
     const isFound = findWay();
-    if (!isFound) goal = undefined;
+    if (!isFound) {
+      goal = state.world.target;
+      findWay();
+      return false;
+    }
+    seq += 1;
+    if (panels.at(-1) === 'map') {
+      const result = session.transact({
+        generation: session.generation,
+        lease: 'map',
+        expectedRevision: session.revision,
+        seq,
+        command: { type: 'Track', target: next },
+      });
+      if (result.status !== 'applied') {
+        goal = state.world.target;
+        findWay();
+        return false;
+      }
+      state = session.snapshot();
+    } else if (next === undefined) {
+      const result = session.enqueue({
+        generation: session.generation,
+        step: state.world.activeStep,
+        seq,
+        command: { type: 'Track', target: undefined },
+      });
+      if (result.status !== 'queued') {
+        goal = state.world.target;
+        findWay();
+        return false;
+      }
+      // Keep showing the marker until the simulation has processed the command.
+      goal = state.world.target;
+      findWay();
+    } else {
+      goal = state.world.target;
+      findWay();
+      return false;
+    }
     publish();
-    return isFound;
-  };
-
-  const followGoal = (hasChangedZone: boolean) => {
-    if (!goal) return;
-    const { pos } = state.player;
-    const isThere = goal.place
-      ? !via && waypoint && Math.hypot(waypoint.x - pos.x, waypoint.y - pos.y) <= ARRIVED
-      : goal.zone === pos.zone;
-    if (isThere) setGoal(undefined);
-    else if (hasChangedZone) setGoal(goal);
+    return true;
   };
 
   const runStep = (): boolean => {
@@ -191,16 +234,33 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
     before = state.player.pos;
     const { state: next, facts, advanced } = session.step();
     state = next;
-    for (const fact of facts) if (fact.type === 'placeFound') found = fact.payload.place;
-    followGoal(before.zone !== state.player.pos.zone);
+    for (const fact of facts) {
+      if (fact.type === 'placeFound') found = fact.payload.place;
+      if (fact.type === 'needWarning')
+        frameWarnings = [...frameWarnings, { ...fact.payload, eventId: fact.eventId }];
+    }
+    if (state.world.target !== goal) {
+      goal = state.world.target;
+      findWay();
+    }
+    if (before.zone !== state.player.pos.zone && goal) findWay();
     return advanced;
   };
 
+  const resetFrameClock = () => {
+    lastMs = undefined;
+    accumulator.reset();
+    before = state.player.pos;
+  };
   const hold = (owner: string, reason: 'user' | 'map' | 'dialog' | 'background') => {
     session.setLease({ type: 'acquire', owner, reason });
     router.clear();
+    resetFrameClock();
   };
-  const letGo = (owner: string) => session.setLease({ type: 'release', owner });
+  const letGo = (owner: string) => {
+    session.setLease({ type: 'release', owner });
+    resetFrameClock();
+  };
 
   const open = (panel: Panel) => {
     if (panels.includes(panel)) return;
@@ -219,6 +279,11 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
     letGo('background');
     publish();
   };
+
+  if (goal) {
+    findWay();
+    publish();
+  }
 
   return {
     look: state.player.appearance,
@@ -305,7 +370,10 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
       if (await saver.flush()) savedRevision = revision;
     },
     async exportNow() {
-      const result = await saver.emergencyExport();
+      const result =
+        saver.status.kind === 'unsaved'
+          ? await saver.emergencyExport()
+          : await setup.store.exportSlot(setup.slotId);
       if (!result.ok) return result.problem;
       setup.download(result.file);
       return undefined;
@@ -319,7 +387,20 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
     frame(nowMs) {
       const elapsed = nowMs - (lastMs ?? nowMs);
       lastMs = nowMs;
-      if (!session.view().paused && accumulator.advance(elapsed, runStep) > 0) publish();
+      frameWarnings = [];
+      let changed = false;
+      if (warning && nowMs >= warningExpires) {
+        warning = undefined;
+        changed = true;
+      }
+      if (!session.view().paused && accumulator.advance(elapsed, runStep) > 0) {
+        if (frameWarnings.length > 0) {
+          warning = [...(warning ?? []), ...frameWarnings];
+          warningExpires = nowMs + WARNING_MS;
+        }
+        changed = true;
+      }
+      if (changed) publish();
       const { player } = state;
       const { zone, x, y } = player.pos;
       const zoneDef = content.zones.find(({ id }) => id === zone);

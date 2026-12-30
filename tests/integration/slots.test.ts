@@ -390,6 +390,29 @@ describe('saver', () => {
     expect(saver.status.kind).toBe('saved');
   });
 
+  it('allows an emergency export at zero hunger without replacing the checkpoint', async () => {
+    const state = sliceGame();
+    const store = createSlotStore(memoryBackend(), codecFixture());
+    await store.create('1', 0, state, false);
+    state.player.hunger = 0;
+    const session = createSession(state, {}, 1);
+    const saver = createSaver({ store, session, slotId: '1', revision: 1 });
+    expect(session.capture(['manual'])).toEqual({ ok: false, reason: 'illegal' });
+    const result = await saver.emergencyExport();
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.file.name).toContain('_notexport');
+    expect(
+      await store.importFile('2', 0, result.file.bytes, { overwrite: false, migrate: false }),
+    ).toMatchObject({ ok: true });
+    expect(await store.inspect('1')).toMatchObject({
+      revision: 1,
+      envelope: { payload: { player: { hunger: 90 } } },
+    });
+    saver.retire();
+    session.dispose();
+  });
+
   it('keeps the game held after a failed mandatory save', async () => {
     const { store, session, saver } = await playing();
     vi.spyOn(store, 'commit').mockResolvedValueOnce({ ok: false, problem: 'quota', details: [] });

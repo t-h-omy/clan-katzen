@@ -19,11 +19,33 @@ async function toReview(page: Page, name: string) {
   await button(page, 'Weiter').click();
   await expect(heading(page, 'Übersicht')).toBeVisible();
 }
+async function expectGame(page: Page, name: string) {
+  const hud = page.getByRole('main', { name, exact: true });
+  await expect(hud).toBeVisible();
+  await expect(hud.getByRole('meter', { name: 'Gesundheit' })).toHaveAttribute(
+    'aria-valuenow',
+    '100',
+  );
+  await expect(button(page, 'Pause')).toBeEnabled();
+}
 async function createCat(page: Page, name: string) {
   await openCreator(page);
   await toReview(page, name);
   await button(page, 'Ausbildung beginnen').click();
-  await expect(heading(page, `${name}pfote ist bereit`)).toBeVisible();
+  await expectGame(page, `${name}pfote`);
+}
+async function leaveWithoutSaving(page: Page) {
+  // Let the clock advance so there is always unsaved progress to confirm.
+  await expect(page.getByText(/^06:(?!00)\d\d$/)).toBeVisible();
+  await button(page, 'Pause').click();
+  const pause = page.getByRole('dialog', { name: 'Pause', exact: true });
+  await pause.getByRole('button', { name: 'Hauptmenü' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Ohne Speichern beenden?' });
+  await expect(confirm).toBeVisible();
+  // The dialog ignores a second press during its 400 ms double-click guard.
+  await page.waitForTimeout(500);
+  await confirm.getByRole('button', { name: 'Beenden', exact: true }).click();
+  await expect(heading(page, 'Clan-Katzen')).toBeVisible();
 }
 /** Everything the slots hold, to prove that nothing was written. */
 const stored = (page: Page) =>
@@ -72,7 +94,7 @@ test('a new cat is saved once, survives a reload and can be continued', async ({
   await page.reload();
   await expect(page.getByText('Mondpfote, Tag 1')).toBeVisible();
   await button(page, 'Fortsetzen').click();
-  await expect(heading(page, 'Mondpfote ist bereit')).toBeVisible();
+  await expectGame(page, 'Mondpfote');
 });
 
 test('only a valid name leads on and nothing is written before the end', async ({ page }) => {
@@ -130,7 +152,7 @@ test('back keeps the draft and cancel asks before it is lost', async ({ page }) 
 
 test('a full disk keeps the draft and the old save, retry works', async ({ page }) => {
   await createCat(page, 'Mond');
-  await button(page, 'Hauptmenü').click();
+  await leaveWithoutSaving(page);
   await button(page, 'Neues Spiel').click();
   await button(page, 'Ersetzen, Platz 1').click();
   await page.waitForTimeout(500);
@@ -146,7 +168,7 @@ test('a full disk keeps the draft and the old save, retry works', async ({ page 
     (window as unknown as { full: boolean }).full = false;
   });
   await button(page, 'Erneut versuchen').click();
-  await expect(heading(page, 'Nebelpfote ist bereit')).toBeVisible();
+  await expectGame(page, 'Nebelpfote');
 });
 
 test('the whole way works with the keyboard alone', async ({ page, browserName }) => {
@@ -184,7 +206,7 @@ test('the whole way works with the keyboard alone', async ({ page, browserName }
   await page.keyboard.press('Enter');
   await reach('Ausbildung beginnen');
   await page.keyboard.press('Enter');
-  await expect(heading(page, 'Mondpfote ist bereit')).toBeVisible();
+  await expectGame(page, 'Mondpfote');
 });
 
 test.describe('touch', () => {
@@ -197,17 +219,19 @@ test.describe('touch', () => {
     await expect(page.getByRole('radio', { name: 'Getigert' })).toBeChecked();
     await page.getByRole('tab', { name: 'Name' }).tap();
     await button(page, 'Name würfeln').tap();
+    const prefix = await page.getByLabel('Vorsilbe').inputValue();
+    expect(prefix).not.toBe('');
     await button(page, 'Weiter').tap();
     await expect(heading(page, 'Schwierigkeit')).toBeVisible();
     await button(page, 'Weiter').tap();
     await button(page, 'Ausbildung beginnen').tap();
-    await expect(page.getByRole('heading', { name: /pfote ist bereit$/ })).toBeVisible();
+    await expectGame(page, `${prefix}pfote`);
   });
 });
 
 test('a save can be exported, deleted and imported again', async ({ page }, info) => {
   await createCat(page, 'Mond');
-  await button(page, 'Hauptmenü').click();
+  await leaveWithoutSaving(page);
   await button(page, 'Spielstände').click();
   const waiting = page.waitForEvent('download');
   await button(page, 'Exportieren, Platz 1').click();
@@ -228,7 +252,7 @@ test('a save can be exported, deleted and imported again', async ({ page }, info
   await choose(file);
   await expect(page.getByText('Platz 2 wurde importiert.')).toBeVisible();
   await button(page, 'Laden, Platz 2').click();
-  await expect(heading(page, 'Mondpfote ist bereit')).toBeVisible();
+  await expectGame(page, 'Mondpfote');
 });
 
 test('without storage the guest mode starts only after a choice', async ({ page }) => {

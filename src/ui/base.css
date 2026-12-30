@@ -739,6 +739,11 @@ dialog[open] {
   pointer-events: auto;
 }
 
+.hud button,
+.turn-hint button {
+  --target: 56px;
+}
+
 .icon {
   flex: none;
   width: 20px;
@@ -1078,7 +1083,9 @@ kbd {
   .hud-side {
     display: grid;
   }
+}
 
+@media (max-width: 599px), (max-height: 480px) {
   .season,
   .weather-word {
     position: absolute;
@@ -1086,6 +1093,63 @@ kbd {
     width: 1px;
     height: 1px;
     clip-path: inset(50%);
+  }
+
+  .supply,
+  .hud-time {
+    column-gap: 6px;
+    line-height: 1.15;
+  }
+
+  .goal,
+  .banner,
+  .prompt {
+    padding: 4px 8px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Short landscape screens keep the prompt between the two thumbs. */
+@media (min-width: 600px) and (max-height: 480px) {
+  .vitals {
+    grid-template-columns: repeat(4, auto);
+    column-gap: 8px;
+  }
+
+  .vital {
+    grid-template-columns: auto 1fr auto;
+    column-gap: 3px;
+  }
+
+  .hud-messages {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .goal {
+    flex-shrink: 0;
+    max-width: calc(50% - 16px);
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .banner {
+    padding-inline: 2px;
+  }
+
+  .touch {
+    grid-area: 1 / 1;
+  }
+
+  .hud-bottom:has(.touch) .prompt {
+    grid-area: 1 / 1;
+    align-self: end;
+    /* Leave 8 px on each side next to the 112 px stick and 176 px cluster. */
+    margin-inline: 120px 184px;
+    max-width: calc(100% - 304px);
   }
 }
 

@@ -1,5 +1,6 @@
 export const STEP_MS = 50;
 export const TICKS_PER_DAY = 18_000;
+export const TICKS_PER_HOUR = TICKS_PER_DAY / 24;
 export const SEASONS = ['newleaf', 'greenleaf', 'leaffall', 'leafbare'] as const;
 export type Season = (typeof SEASONS)[number];
 

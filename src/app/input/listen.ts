@@ -25,10 +25,13 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
     }
     const action = actionOf(bindings(), event.code);
     if (!action || away || (panel && action !== 'map')) return;
-    if (event.code === 'Tab' && (event.shiftKey || !isWorldFocused() || targets < 2)) return;
+    if (
+      event.code === 'Tab' &&
+      (event.shiftKey || !isWorldFocused() || (action === 'cycle' && targets < 2))
+    )
+      return;
     event.preventDefault();
     if (event.repeat) return;
-    if (!panel) play.setTouch(false);
     play.press(event.code, action);
   };
   window.addEventListener('keydown', onKeyDown, { signal });

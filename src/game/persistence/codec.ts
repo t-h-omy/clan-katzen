@@ -26,6 +26,8 @@ export interface CodecOptions {
   schemaVersion: number;
   gameVersion: string;
   migrations: readonly Migration[];
+  /** Fill defaults for an earlier build of this same schema, after checksum verification. */
+  readDefaults?(save: RawEnvelope): JsonObject;
   check(payload: unknown): StateResult;
   /** Moves whatever no longer fits the current maps. */
   settle(state: GameState): Settled;
@@ -71,7 +73,7 @@ const ENVELOPE_KEYS = [
   'sha256',
   'slotId',
 ];
-type RawEnvelope = Omit<SaveEnvelope, 'payload'> & { payload: JsonObject };
+export type RawEnvelope = Omit<SaveEnvelope, 'payload'> & { payload: JsonObject };
 
 const reject = (problem: SaveProblem, ...details: string[]): Rejected => ({
   ok: false,
@@ -190,7 +192,10 @@ export function createCodec(options: CodecOptions): Codec {
       if (opened.raw.schemaVersion < schemaVersion) {
         return reject('olderSchema', `Schema ${opened.raw.schemaVersion}`);
       }
-      return finish(opened.raw, source);
+      const { raw } = opened;
+      const payload = options.readDefaults?.(raw) ?? raw.payload;
+      if (payload === raw.payload) return finish(raw, source);
+      return finish({ ...raw, payload, sha256: await digest(payload) }, source);
     },
 
     async migrate(bytes, source) {

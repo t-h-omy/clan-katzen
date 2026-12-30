@@ -50,6 +50,14 @@ export function createSaver({ store, session, slotId, ...options }: SaverOptions
   };
   const settle = (operation: number, committed: boolean) =>
     session.settleWrite({ generation: session.generation, operation, committed });
+  // A queued request must never outlive a fatal hit or starvation step.
+  const unsubscribe = session.subscribe(() => {
+    if (!session.view().dead) return;
+    retired = true;
+    pending = [];
+    unsubscribe();
+    show({ kind: 'idle' });
+  });
 
   const save = async (mandatory: boolean): Promise<boolean> => {
     if (held) {
@@ -96,9 +104,20 @@ export function createSaver({ store, session, slotId, ...options }: SaverOptions
       last = last.then(() => !retired && save(mandatory));
       return last;
     },
-    emergencyExport: () => store.emergencyExport(slotId, session.snapshot()),
+    emergencyExport() {
+      const state = session.snapshot();
+      if (retired || state.player.hp <= 0) {
+        return Promise.resolve({
+          ok: false,
+          problem: 'invalidState',
+          details: ['Unsafe checkpoint'],
+        });
+      }
+      return store.emergencyExport(slotId, state);
+    },
     retire() {
       retired = true;
+      unsubscribe();
     },
   };
 }

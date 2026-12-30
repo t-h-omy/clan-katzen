@@ -13,6 +13,8 @@ import { Leases } from '../core/leases.ts';
 import type { HudView, ReadonlyFrame, Session } from '../core/session.ts';
 import { orderReasons } from '../core/save.ts';
 import type { CheckpointState, GameState, Vec2 } from '../core/state.ts';
+import { holdOnResume } from '../world/calendar.ts';
+import { canSaveVitals } from './saving.ts';
 
 export interface HeldInput {
   move: Vec2;
@@ -30,6 +32,12 @@ export interface Change {
   facts?: FactDraft[];
 }
 export type Phase = (state: Readonly<GameState>, input: StepInput) => Change | undefined;
+/** Time costs use the rates from before the interval, even on a weather change. */
+export type NeedsPhase = (
+  state: Readonly<GameState>,
+  input: StepInput,
+  before: Readonly<GameState>,
+) => Change | undefined;
 export interface Rules {
   /** Data in use, recorded with every save. */
   versions?: Omit<CheckpointState, 'reasons'>;
@@ -39,7 +47,7 @@ export interface Rules {
   interactions?: Phase;
   /** Runs after the tick has advanced. */
   clock?: Phase;
-  needs?: Phase;
+  needs?: NeedsPhase;
   cleanup?: Phase;
   quests?: (state: Readonly<GameState>, fact: DomainFact) => Change | undefined;
   /** Undefined means the command is not legal now. */
@@ -58,6 +66,7 @@ function limitVector({ x, y }: Vec2): Vec2 | undefined {
 
 export function createSession(initial: GameState, rules: Rules, generation: number): Session {
   let state = clone(initial);
+  state.tutorial.clockHeld = holdOnResume(state.tick, state.tutorial);
   let revision = 0;
   let lastSeq = -1;
   let disposed = false;
@@ -157,6 +166,7 @@ export function createSession(initial: GameState, rules: Rules, generation: numb
   };
 
   const runPhases = (input: StepInput) => {
+    const before = state;
     apply(rules.movement?.(state, input));
     apply(rules.ai?.(state, input));
     apply(rules.attacks?.(state, input));
@@ -165,7 +175,7 @@ export function createSession(initial: GameState, rules: Rules, generation: numb
     deliverFacts();
     advanceClock();
     apply(rules.clock?.(state, input));
-    apply(rules.needs?.(state, input));
+    apply(rules.needs?.(state, input, before));
     if (isDead()) return;
     apply(rules.cleanup?.(state, input));
     deliverFacts();
@@ -259,7 +269,7 @@ export function createSession(initial: GameState, rules: Rules, generation: numb
     capture(reasons) {
       if (disposed) return { ok: false, reason: 'disposed' };
       if (writing) return { ok: false, reason: 'saving' };
-      if (isDead() || reasons.length === 0) return { ok: false, reason: 'illegal' };
+      if (!canSaveVitals(state) || reasons.length === 0) return { ok: false, reason: 'illegal' };
       operations += 1;
       const checkpoint = { ...state.checkpoint, ...rules.versions, reasons: orderReasons(reasons) };
       writing = { operation: operations, before: state.checkpoint };

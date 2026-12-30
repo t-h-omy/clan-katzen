@@ -82,7 +82,11 @@ export interface Balance {
     hungerPerPortion: number;
     energyAwake: number;
     energyAsleep: number;
+    napHours: number;
     napEnergy: number;
+    tutorialMinHunger: number;
+    vigilMinHunger: number;
+    vigilMinEnergy: number;
     sprintPerSecond: number;
     dodgeCost: number;
     strikeCost: number;

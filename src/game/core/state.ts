@@ -133,6 +133,9 @@ export interface PlayerState {
   winded: boolean;
   hunger: number;
   energy: number;
+  /** Uninterrupted calendar ticks in the current hour. Absent in pre-K08 saves. */
+  starvingTicks?: number;
+  safeTicks?: number;
   injury: Injury;
   skills: Record<Skill, SkillState>;
   reputation: number;
@@ -196,11 +199,17 @@ export interface ZoneState {
   visited: boolean;
   ground: GroundItem[];
 }
+/** A discovered place or an entrance to a known zone. Routes are rebuilt after load. */
+export interface MapTarget {
+  zone: ZoneId;
+  place?: Id;
+}
 /** `activeStep` counts physical steps, `tick` is calendar time. */
 export interface WorldState {
   zones: Record<ZoneId, ZoneState>;
   /** Places found so far, in order. */
   discoveries: Id[];
+  target?: MapTarget;
   activeStep: number;
   nextId: number;
   playedTime: number;

@@ -16,18 +16,18 @@ export interface NewGame {
 }
 
 export function stateRules(balance: Balance, content: ContentPack): StateRules {
-  const byId = <K extends string, T extends { id: K }>(defs: T[]) =>
-    Object.fromEntries(defs.map((def) => [def.id, def])) as Record<K, T>;
   const portions = content.prey.map(({ id, portions }) => [id, portions]);
   return {
-    zoneSizes: byId(content.zones),
+    campHpHunger: balance.needs.campHpHunger,
+    campHpEnergy: balance.needs.campHpEnergy,
+    zones: content.zones,
     preyPortions: Object.fromEntries(portions) as Record<PreyKind, number>,
     pileCapacity: balance.food.pileCapacity,
     spoilDays: balance.food.spoilDays,
     npcIds: content.npcs.map(({ id }) => id),
     markerIds: content.markers.map(({ id }) => id),
     questIds: content.quests.map(({ id }) => id),
-    poiIds: content.pois.map(({ id }) => id),
+    pois: content.pois,
     catalogVersion: content.version,
     balanceVersion: balance.version,
   };

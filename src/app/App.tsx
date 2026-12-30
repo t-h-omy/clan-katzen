@@ -184,7 +184,10 @@ export function App({ host }: { host: CanvasHost }) {
   const select = (entry: MenuTarget) => {
     setCameFrom(entry);
     if (entry === 'continue') {
-      if (slots.kind === 'ready' && slots.last) loadSlot(slots.last);
+      if (slots.kind === 'ready' && slots.last) {
+        if (slots.last.status === 'previous') go('slots');
+        else loadSlot(slots.last);
+      }
     } else go(entry === 'new' ? 'new/slot' : entry);
   };
   const toMenu = () => {

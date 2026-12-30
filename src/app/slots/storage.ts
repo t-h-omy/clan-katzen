@@ -11,6 +11,7 @@ import { recoverPositions } from '../../game/world/recover.ts';
 import { createWorld } from '../../game/world/world.ts';
 import { stateRules } from '../../game/systems/new-game.ts';
 import { GAME_VERSION } from '../version.ts';
+import { creationDefaults } from './creation-defaults.ts';
 
 export const SCHEMA_VERSION = 1;
 const world = createWorld(content);
@@ -21,6 +22,7 @@ function gameCodec(): Codec {
     schemaVersion: SCHEMA_VERSION,
     gameVersion: GAME_VERSION,
     migrations: [],
+    readDefaults: creationDefaults,
     check: (payload) => checkState(payload, rules),
     settle: (state) => recoverPositions(state, world, content.markers, balance.movement.radius),
     newId: () => crypto.randomUUID(),

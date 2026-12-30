@@ -1,7 +1,7 @@
 import type { ContentPack } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
 import type { HudView } from '../../game/core/session.ts';
-import type { Appearance, GameState, Vec2, ZoneId } from '../../game/core/state.ts';
+import type { Appearance, GameState, MapTarget, Vec2, ZoneId } from '../../game/core/state.ts';
 import type { Action } from '../bindings.ts';
 import type { Problem } from '../ports.ts';
 
@@ -9,11 +9,7 @@ import type { Problem } from '../ports.ts';
 
 export type Panel = 'pause' | 'settings' | 'map' | 'place';
 export type Atlas = Pick<ContentPack, 'zones' | 'portals' | 'pois'>;
-/** A place, or any entrance of a zone. */
-export interface Goal {
-  zone: ZoneId;
-  place?: Id;
-}
+export type Goal = MapTarget;
 
 /** Same object until one of its values changes. Every value compares by identity. */
 export interface PlayView {
@@ -38,6 +34,7 @@ export interface PlayView {
   /** Zone behind the passage that does not let the player through. */
   blocked: ZoneId | undefined;
   found: Id | undefined;
+  warning: readonly { stat: 'hunger' | 'energy'; threshold: number; eventId: Id }[] | undefined;
   zones: GameState['world']['zones'];
   discoveries: readonly Id[];
   goal: Goal | undefined;

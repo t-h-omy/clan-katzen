@@ -1,9 +1,11 @@
-import { calendarAt, SEASONS, TICKS_PER_DAY } from './clock.ts';
+import { calendarAt, SEASONS, TICKS_PER_DAY, TICKS_PER_HOUR } from './clock.ts';
 import { APPRENTICE_SUFFIX } from './creator.ts';
+import type { ContentPack } from './content.ts';
 import { idSequence } from './ids.ts';
 import type { Id } from './ids.ts';
 import { STREAMS } from './rng.ts';
 import { orderReasons } from './save.ts';
+import { canTrack } from './tracking.ts';
 import {
   ADDRESSES,
   APPEARANCE_OPTIONS,
@@ -32,6 +34,7 @@ import type {
   GameState,
   GroundItem,
   HerbItem,
+  MapTarget,
   MarkerState,
   MemoryEntry,
   NpcState,
@@ -46,20 +49,19 @@ import type {
   TutorialState,
   Vec2,
   WorldState,
-  ZoneId,
   ZoneState,
 } from './state.ts';
 
 /** Catalog facts a saved game must agree with. */
-export interface StateRules {
-  zoneSizes: Record<ZoneId, { width: number; height: number }>;
+export interface StateRules extends Pick<ContentPack, 'zones' | 'pois'> {
+  campHpHunger: number;
+  campHpEnergy: number;
   preyPortions: Record<PreyKind, number>;
   pileCapacity: number;
   spoilDays: number;
   npcIds: readonly Id[];
   markerIds: readonly Id[];
   questIds: readonly Id[];
-  poiIds: readonly Id[];
   catalogVersion: number;
   balanceVersion: number;
 }
@@ -221,6 +223,8 @@ const player = object<PlayerState>(
     winded: flag,
     hunger: percent,
     energy: percent,
+    starvingTicks: integer(0, TICKS_PER_HOUR - 1),
+    safeTicks: integer(0, TICKS_PER_HOUR - 1),
     injury: oneOf(INJURIES),
     skills: keyed(SKILLS, object<SkillState>({ xp: integer(0), earnedToday: integer(0, 35) })),
     reputation: percent,
@@ -228,6 +232,8 @@ const player = object<PlayerState>(
     herbs: list(herbItem, 3),
   },
   'warriorName',
+  'starvingTicks',
+  'safeTicks',
 );
 const npc = object<NpcState>(
   {
@@ -316,14 +322,18 @@ const shape = object<GameState>({
   freshKill: list(preyItem, 40),
   herbStock: integer(0, 12),
   quests: record(quest),
-  world: object<WorldState>({
-    zones: keyed(ZONE_IDS, zoneState),
-    discoveries: list(text, 256),
-    activeStep: integer(0),
-    nextId: integer(1),
-    playedTime: integer(0),
-    processedThrough: integer(0),
-  }),
+  world: object<WorldState>(
+    {
+      zones: keyed(ZONE_IDS, zoneState),
+      discoveries: list(text, 256),
+      target: object<MapTarget>({ zone: oneOf(ZONE_IDS), place: text }, 'place'),
+      activeStep: integer(0),
+      nextId: integer(1),
+      playedTime: integer(0),
+      processedThrough: integer(0),
+    },
+    'target',
+  ),
   tutorial: object<TutorialState>({
     stage: oneOf([...TUTORIAL_IDS, 'done']),
     clockHeld: flag,
@@ -362,6 +372,22 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
   }
 
   const { player: cat, world } = state;
+  if (cat.hp <= 0) report('player.hp', 'cannot resume a dead player');
+  if ((cat.starvingTicks === undefined) !== (cat.safeTicks === undefined)) {
+    report('player', 'incomplete needs counters');
+  }
+  if (cat.starvingTicks && (cat.hunger > 0 || cat.starvingTicks > state.tick)) {
+    report('player.starvingTicks', 'inconsistent starvation time');
+  }
+  if (
+    cat.safeTicks &&
+    (cat.pos.zone !== 'camp' ||
+      cat.hunger < rules.campHpHunger ||
+      cat.energy < rules.campHpEnergy ||
+      cat.safeTicks > state.tick)
+  ) {
+    report('player.safeTicks', 'inconsistent camp recovery time');
+  }
   if (cat.apprenticeName !== cat.prefix + APPRENTICE_SUFFIX) report('player', 'name mismatch');
   const expectedName = cat.rank === 'warrior' ? cat.warriorName : cat.apprenticeName;
   if (cat.currentName !== expectedName) report('player.currentName', 'does not match the rank');
@@ -370,8 +396,8 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
   }
 
   const inside = (path: string, pos: Position) => {
-    const { width, height } = rules.zoneSizes[pos.zone];
-    if (pos.x >= width || pos.y >= height) report(path, 'outside its zone');
+    const zone = rules.zones.find(({ id }) => id === pos.zone);
+    if (!zone || pos.x >= zone.width || pos.y >= zone.height) report(path, 'outside its zone');
   };
   inside('player.pos', cat.pos);
 
@@ -432,8 +458,11 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
   if (new Set(world.discoveries).size !== world.discoveries.length) {
     report('world.discoveries', 'listed twice');
   }
-  if (world.discoveries.some((id) => !rules.poiIds.includes(id))) {
+  if (world.discoveries.some((id) => !rules.pois.some((poi) => poi.id === id))) {
     report('world.discoveries', 'unknown place');
+  }
+  if (world.target && !canTrack(state, world.target, rules)) {
+    report('world.target', 'unavailable map destination');
   }
   if (world.processedThrough >= world.nextId) report('world.processedThrough', 'not allocated');
   if (state.schedule.lastBoundary > state.tick) report('schedule.lastBoundary', 'in the future');

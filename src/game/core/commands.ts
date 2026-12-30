@@ -1,5 +1,13 @@
 import type { Id } from './ids.ts';
-import type { GameplaySettings, Herb, PreyKind, QuestStatus, Vec2, ZoneId } from './state.ts';
+import type {
+  GameplaySettings,
+  Herb,
+  MapTarget,
+  PreyKind,
+  QuestStatus,
+  Vec2,
+  ZoneId,
+} from './state.ts';
 
 export type Command =
   | { type: 'MoveInput'; vector: Vec2 }
@@ -10,6 +18,7 @@ export type Command =
   | { type: 'Dodge'; direction: Vec2 }
   | { type: 'Interact'; target: Id; verb: string }
   | { type: 'Mark'; marker: Id }
+  | { type: 'Track'; target: undefined }
   | { type: 'Drink' }
   | { type: 'Collect'; item: Id };
 
@@ -21,6 +30,7 @@ export type ModalCommand =
   | { type: 'EatPortion'; item: Id; confirmed: boolean }
   | { type: 'Drop'; item: Id }
   | { type: 'Sleep'; mode: 'night' | 'nap' }
+  | { type: 'Track'; target: MapTarget | undefined }
   | { type: 'SetGameplay'; options: GameplaySettings }
   | { type: 'Save' };
 
@@ -56,9 +66,11 @@ export interface Payloads {
   choiceMade: { nodeId: Id; choiceId: Id; instanceId: Id };
   npcTalked: { npcId: Id; nodeId: Id };
   placeFound: { place: Id };
+  trackingChanged: { target: MapTarget | undefined };
   zoneEntered: { zone: ZoneId; portalId: Id };
   questChanged: { instanceId: Id; status: QuestStatus };
   dayOpened: { day: number };
+  needWarning: { stat: 'hunger' | 'energy'; threshold: number };
   settingsChanged: { options: GameplaySettings };
 }
 export type FactType = keyof Payloads;

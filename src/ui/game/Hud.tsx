@@ -41,6 +41,7 @@ export function Hud({
   const vitals = useVitals(play);
   const arrived = useBrief(view.zone, BRIEF_MS, true);
   const found = useBrief(view.found, BRIEF_MS);
+  const warning = view.warning;
   const { atlas } = play;
   const { goal, target, via } = view;
   useEffect(() => {
@@ -48,7 +49,13 @@ export function Hud({
   }, []);
 
   let banner = '';
-  if (view.blocked) banner = text('hud.blocked', { zone: zoneName(view.blocked) });
+  if (warning) {
+    banner = warning
+      .map(({ stat, threshold }) =>
+        text(stat === 'hunger' ? 'hud.hungerWarning' : 'hud.energyWarning', { value: threshold }),
+      )
+      .join(' ');
+  } else if (view.blocked) banner = text('hud.blocked', { zone: zoneName(view.blocked) });
   else if (found) banner = text('hud.found', { place: placeOf(atlas, found).name });
   else if (arrived) banner = zoneName(arrived);
 
@@ -69,6 +76,7 @@ export function Hud({
           {VITALS.map(([vital, icon]) => {
             const value = vitals[vital];
             const max = vital === 'stamina' ? view.maxStamina : 100;
+            const low = (vital === 'hunger' && value <= 30) || (vital === 'energy' && value <= 20);
             return (
               <div
                 key={vital}
@@ -78,12 +86,15 @@ export function Hud({
                 aria-valuemin={0}
                 aria-valuemax={max}
                 aria-valuenow={value}
-                aria-valuetext={text('hud.value', { value, max })}
+                aria-valuetext={`${text('hud.value', { value, max })}${low ? ` · ${text('hud.low')}` : ''}`}
               >
                 <Icon name={icon} />
                 <span className="long">{text(`hud.${vital}`)}</span>
                 <span className="short">{text(`hud.${vital}.short`)}</span>
-                <span className="value">{value}</span>
+                <span className="value">
+                  {value}
+                  {low && <span aria-hidden="true"> !</span>}
+                </span>
                 <span className="bar">
                   <span style={{ width: `${String((value / max) * 100)}%` }} />
                 </span>
@@ -167,7 +178,7 @@ export function Hud({
             {text('hud.look', { place: placeOf(atlas, target).name })}
           </button>
         )}
-        {view.touch && <TouchControls play={play} view={view} />}
+        {view.touch && !view.panel && !view.away && <TouchControls play={play} view={view} />}
       </div>
     </main>
   );

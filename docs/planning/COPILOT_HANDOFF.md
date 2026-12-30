@@ -4,15 +4,23 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 
 | Punkt | Stand |
 |---|---|
-| Zweig | `claude/t-h-omyclan-katzen-planning-docs` |
+| Zweig | `codex/k07-fortsetzung`, lokal auf Basis von `claude/t-h-omyclan-katzen-planning-docs` |
 | Basis | `main` bei `0ac6dba` |
-| Letzter eigener Commit | K06, siehe `git log -1`. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport |
+| Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
 | Abgeschlossen | Planungsimport, Freigaben, K01–K06 |
 | Offen | K07–K12 |
-| Unfertige Arbeit | keine |
-| Prüfungen | K06 lokal grün: `lint`, `format:check`, `typecheck`, `validate`, `test` (280), `build` und `test:e2e` unter beiden Basispfaden (je 50 bestanden, einer übersprungen) |
-| Fehler und Blocker | Keine Blocker. CI auf GitHub läuft erst mit einem PR. |
-| Nächster Schritt | K07 Bewegung, Kamera, Übergänge, HUD und Karte |
+| Unfertige Arbeit | K07 bleibt in Arbeit. Für K08 sind Kalender und Wetter vorbereitet, weitere Systeme fehlen. |
+| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue K07- und K08-Teilergebnisse stehen unten. |
+| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden von der Netzwerkregel mit HTTP 403 blockiert. Ein vollständiger Chromium-Lauf hatte Zeitüberschreitungen. Die Abnahme ist offen. |
+| Nächster Schritt | K07-Browserfälle und unten genannte Restarbeiten abschließen. K08 Bedürfnisse in Session und Speicher integrieren, Schlaf und sichere Speicheranlässe ergänzen. |
+
+## Fortsetzung nach Commit 8231909
+
+- Korrigiert wurden Pausenzeit, Export des letzten gespeicherten Zustands, hybride Eingaben, Routenziele an unpassierbaren Objektzentren, persistente Kartenziele und der Umgang mit beschädigten aktuellen Speicherständen beim Fortsetzen. Frühere K05/K06-Erstellungsstände erhalten eng begrenzte Standardwerte. Tests decken diese Fälle teilweise ab.
+- Die Oberfläche wurde für kurze Querformate angepasst. Eine unabhängige Prüfung meldete bei 640 × 360 und 150 % erreichbare Ziele. System-Chromium zeigte den Spielbildschirm bei 640 × 360. Auf echten Geräten, Firefox und WebKit fehlen Nachweise.
+- Für K08 sind Kalendergrenzen, Wetter, Wind und die Abendsperre einschließlich Wiederaufnahme alter Tutorialstände umgesetzt. Hunger, Energie und Gesundheitsänderungen während aktiver Spielzeit sind angebunden. Schwellenmeldungen werden gesammelt und niedrige Werte im HUD gekennzeichnet. Ein Notexport bei Hunger 0 bleibt möglich, während ein regulärer Speicherpunkt gesperrt wird. Die Konsequenzen späterer Systeme und Schlaf sind offen. Lagerheilung muss bei der späteren Kampfintegration den Kampfzustand berücksichtigen.
+- Die Unit- und Integrationstests bestanden mit `npx vitest run --maxWorkers=1 --testTimeout=20000` für 429 Tests. Lint, Format, Typprüfung und Inhaltsprüfung bestanden. Beide Produktionsbuilds waren erfolgreich. Ein früherer Lauf mit zwei Workern scheiterte am 5-Sekunden-Zeitlimit eines Kartentests. Eine Browser-Einzelprüfung für Erstellen, Neuladen und Fortsetzen bestand. Ein paralleler Chromium-Gesamtlauf überschritt Zeitlimits und wurde abgebrochen. Tests für Firefox und WebKit konnten nicht installiert werden.
+- Weiterhin offen sind unter anderem die vollständige hybride Pointerprüfung, Kartenmarkierung per Maus, die Regel „zuletzt aktivierter Bewegungsmodus“, HUD- und Screenreader-Abnahme, alle Zielgrößen und der gesamte End-to-End-Weg. Keine K07-Abnahme und kein fertiger erster Spieltag.
 
 ## Bewusste Abweichungen seit K02
 
