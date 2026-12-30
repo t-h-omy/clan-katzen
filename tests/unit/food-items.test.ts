@@ -120,4 +120,30 @@ describe('food piece primitives', () => {
     expect(separateSpoiled(atDawn.fresh, 36000).wastedPortions).toBe(0);
     expect(consumeOldest([old, newer], 36000).consumed).toBe('prey/2');
   });
+
+  it.each([Number.NaN, Infinity, -1, 0.5])('rejects invalid time %s', (tick) => {
+    expect(() => separateSpoiled([], tick)).toThrow('Invalid food time');
+    expect(() => consumeOldest([], tick)).toThrow('Invalid food time');
+    expect(() => depositPieces([], [], 40, counts, tick)).toThrow('Invalid food time');
+  });
+
+  it.each([Number.NaN, Infinity, -1, 0.5])('rejects invalid pile capacity %s', (capacity) => {
+    expect(() => depositPieces([], [], capacity, counts, 0)).toThrow('Invalid pile capacity');
+  });
+
+  it('refuses duplicate IDs instead of duplicating transfers or withdrawals', () => {
+    const piece = item('prey/1', 'rabbit', 3);
+    const copy = { ...piece };
+    expect(() => depositPieces([piece], [copy], 40, counts, 0)).toThrow('more than one owner');
+    expect(() => consumeOldest([piece, copy], 0)).toThrow('more than one owner');
+    expect(() => separateSpoiled([piece, copy], 100)).toThrow('more than one owner');
+  });
+
+  it('allows distinct split items that share a catch origin', () => {
+    const first = item('prey/1', 'squirrel', 1);
+    const second = { ...item('prey/2', 'squirrel', 1), rootCatchId: first.rootCatchId };
+    expect(depositPieces([first, second], [], 40, counts, 0).accepted).toEqual([first, second]);
+    expect(consumeOldest([second, first], 0).consumed).toBe(first.id);
+    expect(separateSpoiled([first, second], 100).spoiled).toEqual([first, second]);
+  });
 });
