@@ -329,7 +329,8 @@ export const de = {
   'pause.resume': 'Fortsetzen',
   'pause.save': 'Speichern',
   'pause.export': 'Exportieren',
-  'pause.locked': 'Speichern kannst du nur im Lager.',
+  'pause.locked':
+    'Speichern kannst du nur im sicheren Lager. Erhole dich und stille deinen Hunger.',
   'pause.pending': 'Wartet auf das Speichern …',
   'pause.saving': 'Wird gespeichert …',
   'pause.saved': 'Gespeichert',

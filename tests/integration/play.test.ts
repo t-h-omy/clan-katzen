@@ -257,6 +257,45 @@ describe('running game', () => {
     expect((await store.inspect('1')).revision).toBe(1);
     play.dispose();
   });
+  it('keeps a critical return pending until camp healing makes it safe', async () => {
+    const world = createWorld(content);
+    const portal = content.portals.find(
+      (entry) =>
+        entry.zone === 'sand' &&
+        content.portals.some((target) => target.id === entry.to && target.zone === 'camp'),
+    );
+    if (!portal) throw new Error('camp passage missing');
+    const state = sliceGame();
+    state.tutorial.stage = 'done';
+    state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
+    state.player.hp = 24;
+    state.player.hunger = 59;
+    state.world.zones.sand.visited = true;
+    state.world.activeStep = 1800;
+    state.world.playedTime = 90000;
+    state.world.outsideSinceStep = 0;
+    const { play, store } = await setup(state);
+    const write = vi.spyOn(store, 'commit');
+    play.frame(0);
+    play.steer('finger', NORMALS[portal.side]);
+    let ms = 0;
+    while (play.view().zone !== 'camp' && ms < 3000) play.frame((ms += 50));
+    expect(play.view().zone).toBe('camp');
+    expect(play.view().save).toBe('pending');
+    expect(play.view().canSave).toBe(false);
+    for (let steps = 0; steps < 20; steps += 1) play.frame((ms += 50));
+    expect(write).not.toHaveBeenCalled();
+    expect((await store.inspect('1')).revision).toBe(1);
+    for (let steps = 0; steps < 800; steps += 1) play.frame((ms += 50));
+    await vi.waitFor(() => {
+      expect(play.view().save).toBe('saved');
+    });
+    const saved = await store.inspect('1');
+    if (saved.status !== 'ready') throw new Error('checkpoint unavailable');
+    expect(saved.revision).toBe(2);
+    expect(saved.envelope.payload.player.hp).toBeGreaterThanOrEqual(25);
+    play.dispose();
+  });
   it('freezes after starvation and leaves the checkpoint intact', async () => {
     const state = sliceGame();
     state.tutorial.stage = 'done';
