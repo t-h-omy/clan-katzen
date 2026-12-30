@@ -764,6 +764,8 @@ dialog[open] {
 
 .hud-name {
   display: flex;
+  /* A long name gets its own row before it breaks inside the word. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -834,6 +836,7 @@ dialog[open] {
 .hud-time {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   column-gap: 12px;
 }
 
@@ -1156,6 +1159,8 @@ kbd {
 /* Panels */
 
 .panel {
+  /* A quick second press was meant for what opened the panel. See Panel.tsx. */
+  --settle-ms: 400;
   grid-template-rows: auto minmax(0, 1fr) auto;
   margin: auto;
 }
@@ -1169,12 +1174,6 @@ kbd {
 .rest-choices {
   display: grid;
   gap: 20px;
-}
-
-/* These open without being asked for, so at first they take no press. See Panel.tsx. */
-.panel.night,
-.panel.death {
-  --settle-ms: 400;
 }
 
 /* Night falls over the world, slowly unless motion is reduced. */
@@ -1249,6 +1248,8 @@ kbd {
 .panel-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* The panel scrolls. Automatic rows would shrink the map to nothing first. */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 8px;
   overflow: hidden auto;
@@ -1265,7 +1266,8 @@ kbd {
 
 .map-scroller {
   overflow: auto;
-  max-height: 60dvh;
+  /* On low screens the legend stays in sight, so a swipe there scrolls the panel. */
+  max-height: max(120px, min(60dvh, 100dvh - 200px));
   border: 2px solid var(--line);
   border-radius: 8px;
   background: #17241e;

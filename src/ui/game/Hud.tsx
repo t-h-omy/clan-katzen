@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Bindings } from '../bindings.ts';
 import { Portrait } from '../cat.tsx';
@@ -41,7 +41,8 @@ export function Hud({
   const warning = view.warning;
   const { atlas } = play;
   const { goal, target, via } = view;
-  useEffect(() => {
+  // Before a panel opens, so that the panel gives the focus back to the game.
+  useLayoutEffect(() => {
     root.current?.focus();
   }, []);
 

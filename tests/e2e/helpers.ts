@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import type { GameState } from '../../src/game/core/state.ts';
 import { codecFixture } from '../fixtures/saves.ts';
@@ -6,6 +6,21 @@ import { codecFixture } from '../fixtures/saves.ts';
 export const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: true });
 export const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
+/** Panels and questions ignore presses for 400 ms, so that a double click cannot hit them. */
+export const settled = (page: Page) => page.waitForTimeout(500);
+/** Presses while the panel ignores presses. A slow machine gets ten times as long for it. */
+export async function pressEarly(panel: Locator, press: () => Promise<void>) {
+  // Unlike the locator, this still works if the press has closed the panel.
+  const opened = await panel.evaluateHandle((dialog: HTMLElement) => {
+    const settleMs = getComputedStyle(dialog).getPropertyValue('--settle-ms');
+    dialog.style.setProperty('--settle-ms', String(Number(settleMs) * 10));
+    return dialog;
+  });
+  await press();
+  await opened.evaluate((dialog) => {
+    dialog.style.removeProperty('--settle-ms');
+  });
+}
 
 /** A running game as a file to import. */
 export async function saveOf(payload: GameState) {
@@ -27,16 +42,91 @@ export async function sleepTillMorning(page: Page, state: GameState, key: 'Enter
   await expect(button(page, /Schülerbau ansehen/)).toBeVisible();
   await page.keyboard.press('KeyE');
   const den = page.getByRole('dialog', { name: 'Schülerbau' });
+  await expect(den).toBeVisible();
+  await settled(page);
   await den.getByRole('button', { name: 'Bis zum Morgen schlafen' }).press(key);
-  // A second press that stays down. It must not close what the sleep leads to.
-  await page.waitForTimeout(150);
-  await page.keyboard.down(key);
   await expect(den).toBeHidden();
+  // A second press that stays down. It must not close what the sleep leads to.
+  await pressEarly(page.getByRole('dialog'), () => page.keyboard.down(key));
   await page.waitForTimeout(2000);
   await page.keyboard.down(key);
   await page.waitForTimeout(300);
   await page.keyboard.up(key);
 }
+
+/** Screen sizes and text sizes of the test plan. */
+export const SIZES = [
+  [360, 640],
+  [640, 360],
+  [800, 600],
+  [1280, 720],
+  [1920, 1080],
+] as const;
+export const SCALES = [85, 100, 125, 150] as const;
+export const setScale = (page: Page, scale: number) =>
+  page.evaluate((value) => {
+    localStorage.setItem('clan-katzen.preferences', JSON.stringify({ scale: value }));
+  }, scale);
+
+/** What sticks out sideways, is cut off or too small to press. */
+export const misfits = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = [];
+    const parts =
+      'button, .option, input, h1, h2, h3, h4, p, li, dialog, .content, .panel-content, ' +
+      '.vital, .vital > span, .supply > span, .hud-time > span';
+    for (const element of document.querySelectorAll(parts)) {
+      const box = element.getBoundingClientRect();
+      // Boxes of one pixel are only read aloud.
+      if (box.width <= 1 || element.closest('[hidden]')) continue;
+      const name = `${element.tagName} ${element.textContent}`;
+      if (box.left < -1 || box.right > innerWidth + 1) found.push(`${name} outside`);
+      if (element.scrollWidth > element.clientWidth + 1) found.push(`${name} clipped`);
+      const isCutOff = element.scrollHeight > element.clientHeight + 1;
+      if (isCutOff && getComputedStyle(element).overflowY === 'hidden')
+        found.push(`${name} cannot scroll`);
+      const target = element.matches('button, .option, input[type=text]');
+      // Thumbs need more room while the world moves.
+      const least = element.closest('.hud, .turn-hint') ? 56 : 44;
+      if (target && Math.min(box.width, box.height) < least - 0.1) found.push(`${name} small`);
+    }
+    const footer = document.querySelector('.screen > footer')?.getBoundingClientRect();
+    if (footer && footer.bottom > innerHeight + 1) found.push('footer outside');
+    return found;
+  });
+/** Buttons on top that cannot be scrolled to or lie under something else. */
+export const unreachable = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = [];
+    const top = document.querySelector('dialog[open]') ?? document.body;
+    for (const element of top.querySelectorAll('button')) {
+      if (!element.checkVisibility()) continue;
+      element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!element.contains(hit)) found.push(element.ariaLabel ?? element.textContent);
+    }
+    return found;
+  });
+/** Parts of the HUD that lie on each other. */
+export const overlaps = (page: Page) =>
+  page.evaluate(() => {
+    const boxes = [
+      ...document.querySelectorAll(
+        '.hud-status, .vitals, .supply, .hud-time, .hud-buttons, .hud-messages > *, .prompt, .stick, .cluster button, .turn-hint',
+      ),
+    ].map((element) => ({ element, box: element.getBoundingClientRect() }));
+    const found: string[] = [];
+    for (const [index, { element, box }] of boxes.entries()) {
+      for (const { element: other, box: next } of boxes.slice(index + 1)) {
+        if (element.contains(other) || !box.width || !next.width) continue;
+        const wide = Math.min(box.right, next.right) - Math.max(box.left, next.left);
+        const high = Math.min(box.bottom, next.bottom) - Math.max(box.top, next.top);
+        if (wide > 1 && high > 1) found.push(`${element.className} on ${other.className}`);
+      }
+    }
+    return found;
+  });
 
 /** Everything the slots hold, to prove that nothing was written. */
 export const stored = (page: Page) =>

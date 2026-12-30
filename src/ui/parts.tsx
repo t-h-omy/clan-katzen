@@ -140,8 +140,8 @@ export function Toggle({
   );
 }
 
-/** A second click of a double click never confirms. */
-const SETTLE_MS = 400;
+/** A second click of a double click never confirms. Panels wait as long, see base.css. */
+export const SETTLE_MS = 400;
 /** Last press, to open a dialog away from it. */
 let pressedAtY = 0;
 if (typeof window !== 'undefined') {

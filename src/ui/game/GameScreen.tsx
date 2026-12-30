@@ -82,7 +82,7 @@ export function GameScreen({
           title={text('away.title')}
           onClose={play.resume}
           footer={
-            <button type="button" className="primary" autoFocus onClick={play.resume}>
+            <button type="button" className="primary" data-first-focus="" onClick={play.resume}>
               {text('away.resume')}
             </button>
           }

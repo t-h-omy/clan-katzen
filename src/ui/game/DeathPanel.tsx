@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import type { MouseEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { text } from '../../game/content/de.ts';
+import { SETTLE_MS } from '../parts.tsx';
 import { clockText, playedText } from '../time.ts';
 import { Panel } from './Panel.tsx';
 import { zoneName } from './places.ts';
@@ -39,6 +41,7 @@ export function DeathPanel({
   const [read, setRead] = useState<{ checkpoint: Checkpoint | undefined }>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const namedAt = useRef(-Infinity);
   useEffect(() => {
     let isOpen = true;
     play.checkpoint().then(
@@ -58,10 +61,12 @@ export function DeathPanel({
   const loadNamed = async () => {
     if (read?.checkpoint && (await onReload(read.checkpoint.revision))) return;
     setRead({ checkpoint: await play.checkpoint() });
+    namedAt.current = performance.now();
   };
-  const goOn = async () => {
-    // Not disabled meanwhile, because that would lose the focus.
-    if (busy) return;
+  const goOn = async ({ timeStamp }: MouseEvent) => {
+    // Not disabled meanwhile, because that would lose the focus. A quick second
+    // press was not meant for a save that has just been named.
+    if (busy || timeStamp - namedAt.current < SETTLE_MS) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -77,7 +82,12 @@ export function DeathPanel({
       tone="death"
       footer={
         <>
-          <button type="button" className="primary" data-first-focus="" onClick={() => void goOn()}>
+          <button
+            type="button"
+            className="primary"
+            data-first-focus=""
+            onClick={(event) => void goOn(event)}
+          >
             {text(isUnusable ? 'death.slots' : busy ? 'death.loading' : 'death.load')}
           </button>
           <button type="button" onClick={onLeave}>

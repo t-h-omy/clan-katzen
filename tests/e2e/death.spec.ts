@@ -2,7 +2,15 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
 import { atDen } from '../fixtures/den.ts';
-import { button, heading, importSave, saveOf, sleepTillMorning, stored } from './helpers.ts';
+import {
+  button,
+  heading,
+  importSave,
+  saveOf,
+  settled,
+  sleepTillMorning,
+  stored,
+} from './helpers.ts';
 
 /** Two seconds before hunger takes the last health, at D10 09:57. */
 function starvingSave() {
@@ -60,6 +68,8 @@ const parts = (page: Page) => {
 };
 
 test('death never saves and leads back to the last checkpoint or to the menu', async ({ page }) => {
+  // The cat dies twice, and each time the screen fades in slowly.
+  test.slow();
   await importSave(page, await starvingSave());
   await expect(page.getByText('Platz 1 wurde importiert.')).toBeVisible();
   const saved = await stored(page);
@@ -121,17 +131,25 @@ test('after death the save of another tab is named before it is loaded', async (
   await importSave(other, await saveOf(atDen(12, 7 * 60)));
   const confirm = other.getByRole('dialog').getByRole('button', { name: 'Ersetzen' });
   await expect(confirm).toBeVisible();
-  // The dialog ignores a second press during its 400 ms double-click guard.
-  await other.waitForTimeout(500);
+  await settled(other);
   await confirm.click();
   await expect(other.getByText('Platz 1 wurde importiert.')).toBeVisible();
 
   await readable(death);
+  // A second press in the moment of naming still meant the old save.
+  await told.evaluate((words) => {
+    new MutationObserver((_, observer) => {
+      observer.disconnect();
+      document.querySelector<HTMLElement>('dialog.death .primary')?.click();
+    }).observe(words, { childList: true, characterData: true, subtree: true });
+  });
   await reload.press('Enter');
   await expect(told).toHaveText(
     'Dein letzter Speicherpunkt: Tag 12, 07:00 Uhr, DonnerClan-Lager.' +
       'Er wurde in einem anderen Tab gespeichert.',
   );
+  await settled(page);
+  await expect(death).toBeVisible();
   await expect(reload).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(death).toBeHidden();
@@ -187,6 +205,7 @@ test('after death a failed read can be repeated and names the save before it loa
   });
   await reload.click();
   await expect(told).toContainText('Tag 10, 09:56 Uhr');
+  await settled(page);
   await expect(death).toHaveAttribute('data-first', 'yes');
   await expect(death.getByRole('alert')).toBeHidden();
   await reload.click();

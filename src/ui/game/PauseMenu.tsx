@@ -54,7 +54,7 @@ export function PauseMenu({
         }
       >
         <div className="stack">
-          <button type="button" className="primary" autoFocus onClick={resume}>
+          <button type="button" className="primary" data-first-focus="" onClick={resume}>
             {text('pause.resume')}
           </button>
           <button

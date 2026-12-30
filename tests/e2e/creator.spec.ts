@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { button, heading, stored } from './helpers.ts';
+import { button, heading, misfits, SCALES, setScale, settled, SIZES, stored } from './helpers.ts';
 
 async function openCreator(page: Page, slot = 1) {
   await page.goto('./');
@@ -36,11 +36,12 @@ async function leaveWithoutSaving(page: Page) {
   await expect(page.getByText(/^06:(?!00)\d\d$/)).toBeVisible();
   await button(page, 'Pause').click();
   const pause = page.getByRole('dialog', { name: 'Pause', exact: true });
+  await expect(pause).toBeVisible();
+  await settled(page);
   await pause.getByRole('button', { name: 'Hauptmenü' }).click();
   const confirm = page.getByRole('dialog', { name: 'Ohne Speichern beenden?' });
   await expect(confirm).toBeVisible();
-  // The dialog ignores a second press during its 400 ms double-click guard.
-  await page.waitForTimeout(500);
+  await settled(page);
   await confirm.getByRole('button', { name: 'Beenden', exact: true }).click();
   await expect(heading(page, 'Clan-Katzen')).toBeVisible();
 }
@@ -112,8 +113,7 @@ test('back keeps the draft and cancel asks before it is lost', async ({ page }) 
   await expect(dialog).toHaveCount(0);
   await expect(button(page, 'Abbrechen')).toBeFocused();
   await button(page, 'Abbrechen').click();
-  // A second click of a double click is ignored, so wait it out.
-  await page.waitForTimeout(500);
+  await settled(page);
   await button(page, 'Verwerfen').click();
   await expect(button(page, 'Neues Spiel')).toBeFocused();
 });
@@ -123,7 +123,7 @@ test('a full disk keeps the draft and the old save, retry works', async ({ page 
   await leaveWithoutSaving(page);
   await button(page, 'Neues Spiel').click();
   await button(page, 'Ersetzen, Platz 1').click();
-  await page.waitForTimeout(500);
+  await settled(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Ersetzen' }).click();
   await toReview(page, 'Nebel');
   const before = await stored(page);
@@ -210,7 +210,7 @@ test('a save can be exported, deleted and imported again', async ({ page }, info
   const file = info.outputPath('save.json');
   await (await waiting).saveAs(file);
   await button(page, 'Löschen, Platz 1').click();
-  await page.waitForTimeout(500);
+  await settled(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByText('Platz 1 ist jetzt leer.')).toBeVisible();
 
@@ -239,13 +239,7 @@ test('without storage the guest mode starts only after a choice', async ({ page 
   await expect(page.getByText(/Gast/)).toBeVisible();
 });
 
-for (const [width, height] of [
-  [360, 640],
-  [640, 360],
-  [800, 600],
-  [1280, 720],
-  [1920, 1080],
-] as const) {
+for (const [width, height] of SIZES) {
   test(`nothing is clipped or too small at ${String(width)}×${String(height)}`, async ({
     page,
   }) => {
@@ -253,28 +247,11 @@ for (const [width, height] of [
     test.setTimeout(180_000);
     await page.setViewportSize({ width, height });
     const check = async () => {
-      const faults = await page.evaluate(() => {
-        const found: string[] = [];
-        for (const element of document.querySelectorAll('button, .option, input, h1, h2, p')) {
-          const box = element.getBoundingClientRect();
-          if (box.width === 0 || element.closest('[hidden]')) continue;
-          const name = `${element.tagName} ${element.textContent}`;
-          if (box.left < -1 || box.right > innerWidth + 1) found.push(`${name} outside`);
-          if (element.scrollWidth > element.clientWidth + 1) found.push(`${name} clipped`);
-          const target = element.matches('button, .option, input[type=text]');
-          if (target && (box.width < 44 || box.height < 44)) found.push(`${name} small`);
-        }
-        const footer = document.querySelector('.screen > footer')?.getBoundingClientRect();
-        if (footer && footer.bottom > innerHeight + 1) found.push('footer outside');
-        return found;
-      });
-      expect(faults, page.url()).toEqual([]);
+      expect(await misfits(page), page.url()).toEqual([]);
     };
-    for (const scale of [85, 100, 125, 150]) {
+    for (const scale of SCALES) {
       await page.goto('./');
-      await page.evaluate((value) => {
-        localStorage.setItem('clan-katzen.preferences', JSON.stringify({ scale: value }));
-      }, scale);
+      await setScale(page, scale);
       await page.reload();
       await expect(button(page, 'Neues Spiel')).toBeEnabled();
       await check();

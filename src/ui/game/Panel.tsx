@@ -1,5 +1,5 @@
 import type { ReactNode, SyntheticEvent } from 'react';
-import { useEffect, useId, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 
 /** Returns the moment of opening. */
 function show(dialog: HTMLDialogElement): number {
@@ -36,7 +36,8 @@ export function Panel({
   const ref = useRef<HTMLDialogElement>(null);
   const openedAt = useRef(0);
   const id = useId();
-  useEffect(() => {
+  // Before the effects of the content, which may need its size. The map does.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     const opener = document.activeElement;
     if (!dialog) return;
