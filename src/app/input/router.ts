@@ -37,12 +37,13 @@ export class InputRouter {
   /** False when this source already holds something, as key repeats do. */
   press(source: string, action: Action): boolean {
     if (this.#held.has(source)) return false;
+    const alreadyRequested = isHoldable(action) && this.#requested(action);
     this.#held.set(source, action);
     if (AXES[action]) this.#steering = 'keys';
     if (isHoldable(action) && this.#modes()[action] === 'toggle') {
       if (!this.#latched.delete(action)) this.#latched.add(action);
     }
-    if (isHoldable(action) && this.#requested(action)) this.#lastMode = action;
+    if (isHoldable(action) && !alreadyRequested && this.#requested(action)) this.#lastMode = action;
     return true;
   }
 

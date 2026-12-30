@@ -104,6 +104,22 @@ describe('InputRouter', () => {
     input.press('shift', 'sprint');
     expect([input.isOn('sprint'), input.isOn('sneak')]).toEqual([false, true]);
   });
+
+  it('does not reactivate a held mode when a second source presses it', () => {
+    const input = router({ sprint: 'hold', sneak: 'hold' });
+    input.press('shift', 'sprint');
+    input.press('c', 'sneak');
+    input.commands();
+    input.press('finger', 'sprint');
+    input.release('finger');
+    expect([input.isOn('sprint'), input.isOn('sneak')]).toEqual([false, true]);
+    expect(input.commands()).toEqual([]);
+    input.release('c');
+    expect(input.commands()).toEqual([
+      { type: 'SetSprint', on: true },
+      { type: 'SetCrouch', on: false },
+    ]);
+  });
 });
 
 describe('bindings', () => {
