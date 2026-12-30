@@ -7,7 +7,7 @@ import { Panel } from './Panel.tsx';
 import { PauseMenu } from './PauseMenu.tsx';
 import { placeOf } from './places.ts';
 import type { Play } from './port.ts';
-import { usePlayView } from './use-play.ts';
+import { usePlayView, useVitals } from './use-play.ts';
 import { WorldMap } from './WorldMap.tsx';
 
 /** HUD above the canvas and at most one panel above the HUD. */
@@ -16,16 +16,53 @@ export function GameScreen({
   preferences,
   onChange,
   onLeave,
+  onReload,
 }: {
   play: Play;
   preferences: Preferences;
   onChange: (change: Partial<Preferences>) => void;
   onLeave: () => void;
+  onReload: () => Promise<boolean>;
 }) {
   const view = usePlayView(play);
+  const vitals = useVitals(play);
   const [portraitSeen, setPortraitSeen] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const [reloadFailed, setReloadFailed] = useState(false);
   const { panel, target } = view;
 
+  if (vitals.dead) {
+    return (
+      <Panel
+        title={text('death.title')}
+        onClose={() => {}}
+        footer={
+          <button type="button" onClick={onLeave}>
+            {text('common.mainMenu')}
+          </button>
+        }
+      >
+        <p>{text('death.text')}</p>
+        <button
+          type="button"
+          className="primary"
+          autoFocus
+          disabled={reloading}
+          onClick={() => {
+            setReloading(true);
+            setReloadFailed(false);
+            void onReload().then((ok) => {
+              setReloading(false);
+              if (!ok) setReloadFailed(true);
+            });
+          }}
+        >
+          {text(reloading ? 'death.loading' : 'death.load')}
+        </button>
+        {reloadFailed && <p role="alert">{text('death.failed')}</p>}
+      </Panel>
+    );
+  }
   if (panel === 'settings') {
     return (
       <Settings

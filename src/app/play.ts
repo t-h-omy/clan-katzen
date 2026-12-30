@@ -300,7 +300,7 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
     },
 
     press(source, action) {
-      if (isAway) return;
+      if (isAway || session.view().dead) return;
       const top = panels.at(-1);
       if (top) {
         if (action === 'map' && top === 'map') close(top);
@@ -322,7 +322,7 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
       publish();
     },
     pointAt(pos) {
-      if (isAway || panels.length > 0) return;
+      if (isAway || panels.length > 0 || session.view().dead) return;
       const isNear = ({ pos: at }: Target) => Math.hypot(at.x - pos.x, at.y - pos.y) <= PRESS_REACH;
       const target = targets().find(isNear);
       if (!target) return;
@@ -330,7 +330,7 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
       open('place');
     },
     steer(source, vector) {
-      if (isAway || panels.length > 0) return;
+      if (isAway || panels.length > 0 || session.view().dead) return;
       const isNeutral = Math.hypot(vector.x, vector.y) < balance.movement.deadzone;
       router.steer(source, isNeutral ? { x: 0, y: 0 } : vector);
     },

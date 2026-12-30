@@ -18,10 +18,27 @@ async function setup(state = sliceGame()) {
     touch: true,
     download: (file) => files.push(file.bytes),
   });
-  return { play, state, files };
+  return { play, state, files, store };
 }
 
 describe('running game', () => {
+  it('freezes after starvation and leaves the checkpoint intact', async () => {
+    const state = sliceGame();
+    state.tutorial.stage = 'done';
+    state.player.hunger = 0.001;
+    state.player.hp = 2;
+    const { play, store } = await setup(state);
+    play.frame(0);
+    for (let frame = 1; frame <= 760; frame += 1) play.frame(frame * 50);
+    expect(play.vitals().dead).toBe(true);
+    play.press('map', 'map');
+    expect(play.view().panel).toBeUndefined();
+    const saved = await store.inspect('1');
+    expect(saved.status).toBe('ready');
+    if (saved.status !== 'ready') throw new Error('checkpoint unavailable');
+    expect(saved.envelope.payload).toEqual(state);
+    play.dispose();
+  });
   it('discards elapsed time and fractional steps across background pauses', async () => {
     const { play } = await setup();
     play.frame(0);

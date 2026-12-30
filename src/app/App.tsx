@@ -58,6 +58,7 @@ export function App({ host }: { host: CanvasHost }) {
   const [draft, setDraft] = useState(emptyDraft);
   const [target, setTarget] = useState<SlotCard>();
   const [game, setGame] = useState<RunningPlay>();
+  const activeSlot = useRef<SlotId>(undefined);
   const [cameFrom, setCameFrom] = useState<MenuTarget>();
   const [cancelling, setCancelling] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -134,14 +135,37 @@ export function App({ host }: { host: CanvasHost }) {
   const play = (slotId: SlotId, revision: number, state: GameState) => {
     if (!store) return;
     game?.dispose();
+    activeSlot.current = slotId;
     const touch = lastPointer.current === 'touch';
     setGame(startPlay(state, { store, slotId, revision, options, touch, download }));
     go('game');
   };
   const leaveGame = () => {
     game?.dispose();
+    activeSlot.current = undefined;
     setGame(undefined);
     swap('menu');
+  };
+  const reloadCheckpoint = async (): Promise<boolean> => {
+    const slot = activeSlot.current;
+    if (!store || !slot || !game) return false;
+    try {
+      const read = await store.inspect(slot);
+      if (activeSlot.current !== slot || live.current.game !== game) return false;
+      if (read.status === 'ready') play(slot, read.revision, read.envelope.payload);
+      else {
+        // The slots screen offers damaged previous generations explicitly.
+        await refresh();
+        if (activeSlot.current !== slot || live.current.game !== game) return false;
+        game.dispose();
+        activeSlot.current = undefined;
+        setGame(undefined);
+        swap('slots');
+      }
+      return true;
+    } catch {
+      return false;
+    }
   };
   const loadSlot = (card: SlotCard) => {
     if ('envelope' in card) play(card.slotId, card.revision, card.envelope.payload);
@@ -258,7 +282,13 @@ export function App({ host }: { host: CanvasHost }) {
     screen = <Credits onBack={toMenu} />;
   } else if (route === 'game' && game) {
     screen = (
-      <GameScreen play={game} preferences={preferences} onChange={change} onLeave={leaveGame} />
+      <GameScreen
+        play={game}
+        preferences={preferences}
+        onChange={change}
+        onLeave={leaveGame}
+        onReload={reloadCheckpoint}
+      />
     );
   } else {
     screen = (

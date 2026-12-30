@@ -21,6 +21,12 @@ export const de = {
   'common.understood': 'Verstanden',
   'common.mainMenu': 'Hauptmenü',
 
+  'death.title': 'Dein Weg endet hier nicht.',
+  'death.text': 'Du kannst am letzten Speicherpunkt weiterspielen.',
+  'death.load': 'Letzten Speicherpunkt laden',
+  'death.loading': 'Speicherpunkt wird geladen …',
+  'death.failed': 'Der Speicherpunkt konnte nicht gelesen werden. Bitte versuche es erneut.',
+
   'storage.introTitle': 'Deine Spielstände',
   'storage.intro':
     'Alles bleibt in diesem Browser auf diesem Gerät. Wenn du Browserdaten löschst, sind auch die Spielstände weg. Unter Spielstände kannst du sie als Datei sichern.',
