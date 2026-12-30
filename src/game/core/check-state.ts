@@ -328,11 +328,13 @@ const shape = object<GameState>({
       discoveries: list(text, 256),
       target: object<MapTarget>({ zone: oneOf(ZONE_IDS), place: text }, 'place'),
       activeStep: integer(0),
+      outsideSinceStep: integer(0),
       nextId: integer(1),
       playedTime: integer(0),
       processedThrough: integer(0),
     },
     'target',
+    'outsideSinceStep',
   ),
   tutorial: object<TutorialState>({
     stage: oneOf([...TUTORIAL_IDS, 'done']),
@@ -372,6 +374,12 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
   }
 
   const { player: cat, world } = state;
+  if (
+    world.outsideSinceStep !== undefined &&
+    (cat.pos.zone === 'camp' || world.outsideSinceStep > world.activeStep)
+  ) {
+    report('world.outsideSinceStep', 'inconsistent time outside camp');
+  }
   if (cat.hp <= 0) report('player.hp', 'cannot resume a dead player');
   if ((cat.starvingTicks === undefined) !== (cat.safeTicks === undefined)) {
     report('player', 'incomplete needs counters');

@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { startPlay } from '../../src/app/game.ts';
+import { content } from '../../src/game/content/index.ts';
 import { memoryBackend } from '../../src/game/persistence/backend.ts';
 import { createSlotStore } from '../../src/game/persistence/slot-store.ts';
+import { NORMALS, seatsOf } from '../../src/game/world/portals.ts';
+import { createWorld } from '../../src/game/world/world.ts';
 import { sliceGame } from '../fixtures/game.ts';
 import { codecFixture, toObject } from '../fixtures/saves.ts';
 
@@ -22,6 +25,238 @@ async function setup(state = sliceGame()) {
 }
 
 describe('running game', () => {
+  it('saves on a safe camp return after 90 active seconds outside', async () => {
+    const world = createWorld(content);
+    const portal = content.portals.find(
+      (entry) =>
+        entry.zone === 'sand' &&
+        content.portals.some((target) => target.id === entry.to && target.zone === 'camp'),
+    );
+    if (!portal) throw new Error('camp passage missing');
+    const state = sliceGame();
+    state.tutorial.stage = 'done';
+    state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
+    state.world.zones.sand.visited = true;
+    state.world.outsideSinceStep = 0;
+    const { play, store } = await setup(state);
+    play.frame(0);
+    for (let frame = 1; frame <= 1800; frame += 1) play.frame(frame * 50);
+    expect((await store.inspect('1')).revision).toBe(1);
+    const direction = NORMALS[portal.side];
+    play.steer('finger', direction);
+    let frame = 1800;
+    while (play.view().zone !== 'camp' && frame < 1860) {
+      frame += 5;
+      play.frame(frame * 50);
+    }
+    expect(play.view().zone).toBe('camp');
+    await Promise.resolve();
+    const saved = await store.inspect('1');
+    expect(saved).toMatchObject({ revision: 2, status: 'ready', envelope: { reason: 'return' } });
+    if (saved.status !== 'ready') throw new Error('checkpoint unavailable');
+    expect(saved.envelope.payload.player.pos.zone).toBe('camp');
+    expect(saved.envelope.payload.world.outsideSinceStep).toBeUndefined();
+    play.dispose();
+  });
+  it('does not save after a short trip, even if the game was paused for a long time', async () => {
+    const world = createWorld(content);
+    const portal = content.portals.find(
+      (entry) =>
+        entry.zone === 'sand' &&
+        content.portals.some((target) => target.id === entry.to && target.zone === 'camp'),
+    );
+    if (!portal) throw new Error('camp passage missing');
+    const state = sliceGame();
+    state.tutorial.stage = 'done';
+    state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
+    state.world.zones.sand.visited = true;
+    state.world.outsideSinceStep = 0;
+    const { play, store } = await setup(state);
+    play.frame(0);
+    for (let frame = 1; frame <= 100; frame += 1) play.frame(frame * 50);
+    play.leave();
+    play.frame(125000);
+    play.comeBack();
+    play.resume();
+    play.steer('finger', NORMALS[portal.side]);
+    let ms = 125000;
+    while (play.view().zone !== 'camp' && ms < 128000) {
+      ms += 250;
+      play.frame(ms);
+    }
+    expect(play.view().zone).toBe('camp');
+    expect((await store.inspect('1')).revision).toBe(1);
+    play.dispose();
+  });
+  it('saves at exactly 1800 outside steps, but not one step earlier', async () => {
+    const world = createWorld(content);
+    const portal = content.portals.find(
+      (entry) =>
+        entry.zone === 'sand' &&
+        content.portals.some((target) => target.id === entry.to && target.zone === 'camp'),
+    );
+    if (!portal) throw new Error('camp passage missing');
+    const outside = () => {
+      const state = sliceGame();
+      state.tutorial.stage = 'done';
+      state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
+      state.world.zones.sand.visited = true;
+      state.world.outsideSinceStep = 0;
+      return state;
+    };
+    const cross = (play: Awaited<ReturnType<typeof setup>>['play']) => {
+      play.frame(0);
+      play.steer('finger', NORMALS[portal.side]);
+      let step = 0;
+      while (play.view().zone !== 'camp' && step < 100) play.frame(++step * 50);
+      expect(play.view().zone).toBe('camp');
+      return step;
+    };
+    const probe = await setup(outside());
+    const crossingSteps = cross(probe.play);
+    probe.play.dispose();
+    for (const [threshold, revision] of [
+      [1799, 1],
+      [1800, 2],
+    ] as const) {
+      const state = outside();
+      state.world.activeStep = threshold - crossingSteps;
+      state.world.playedTime = state.world.activeStep * 50;
+      const { play, store } = await setup(state);
+      expect(cross(play)).toBe(crossingSteps);
+      await Promise.resolve();
+      expect((await store.inspect('1')).revision).toBe(revision);
+      play.dispose();
+    }
+  });
+  it('holds the exact return state while a save is delayed and keeps a pause', async () => {
+    const world = createWorld(content);
+    const portal = content.portals.find(
+      (entry) =>
+        entry.zone === 'sand' &&
+        content.portals.some((target) => target.id === entry.to && target.zone === 'camp'),
+    );
+    if (!portal) throw new Error('camp passage missing');
+    const state = sliceGame();
+    state.tutorial.stage = 'done';
+    state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
+    state.world.zones.sand.visited = true;
+    state.world.activeStep = 1800;
+    state.world.playedTime = 90000;
+    state.world.outsideSinceStep = 0;
+    const { play, store } = await setup(state);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const commit = store.commit.bind(store);
+    const write = vi.spyOn(store, 'commit').mockImplementation(async (...args) => {
+      await gate;
+      return commit(...args);
+    });
+    play.frame(0);
+    play.steer('finger', NORMALS[portal.side]);
+    let ms = 0;
+    while (play.view().zone !== 'camp' && ms < 3000) play.frame((ms += 250));
+    expect(play.view().zone).toBe('camp');
+    await vi.waitFor(() => {
+      expect(write).toHaveBeenCalledOnce();
+    });
+    const captured = write.mock.calls[0]?.[2];
+    if (!captured) throw new Error('capture missing');
+    const now = play.frame((ms += 250));
+    play.open('pause');
+    const paused = play.frame((ms += 250));
+    expect(paused.cats[0]?.pos).toEqual(now.cats[0]?.pos);
+    release();
+    await vi.waitFor(() => {
+      expect(play.view().save).toBe('saved');
+    });
+    expect(play.vitals().paused).toBe(true);
+    const saved = await store.inspect('1');
+    if (saved.status !== 'ready') throw new Error('checkpoint unavailable');
+    expect(saved.envelope.payload.world.activeStep).toBe(captured.world.activeStep);
+    expect(saved.envelope.payload.player.pos).toEqual(captured.player.pos);
+    play.dispose();
+  });
+  it('tries again on a later qualifying return after a save failure', async () => {
+    const world = createWorld(content);
+    const portal = content.portals.find(
+      (entry) =>
+        entry.zone === 'sand' &&
+        content.portals.some((target) => target.id === entry.to && target.zone === 'camp'),
+    );
+    if (!portal) throw new Error('camp passage missing');
+    const back = content.portals.find((entry) => entry.id === portal.to);
+    if (!back) throw new Error('return passage missing');
+    const state = sliceGame();
+    state.tutorial.stage = 'done';
+    state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
+    state.world.zones.sand.visited = true;
+    state.world.activeStep = 1800;
+    state.world.playedTime = 90000;
+    state.world.outsideSinceStep = 0;
+    const { play, store } = await setup(state);
+    const write = vi
+      .spyOn(store, 'commit')
+      .mockResolvedValueOnce({ ok: false, problem: 'quota', details: [] });
+    let ms = 0;
+    play.frame(ms);
+    const travel = (direction: { x: number; y: number }, zone: 'camp' | 'sand') => {
+      play.steer('finger', direction);
+      for (let steps = 0; play.view().zone !== zone && steps < 80; steps += 1)
+        play.frame((ms += 50));
+      expect(play.view().zone).toBe(zone);
+      play.steer('finger', { x: 0, y: 0 });
+    };
+    travel(NORMALS[portal.side], 'camp');
+    await vi.waitFor(() => {
+      expect(play.view().save).toBe('unsaved');
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+    travel(NORMALS[back.side], 'sand');
+    for (let steps = 0; steps < 1800; steps += 1) play.frame((ms += 50));
+    expect(write).toHaveBeenCalledTimes(1);
+    travel(NORMALS[portal.side], 'camp');
+    await vi.waitFor(() => {
+      expect(play.view().save).toBe('saved');
+    });
+    expect(write).toHaveBeenCalledTimes(2);
+    expect((await store.inspect('1')).revision).toBe(2);
+    play.dispose();
+  });
+  it('discards a pending return save on fatal starvation', async () => {
+    const world = createWorld(content);
+    const portal = content.portals.find(
+      (entry) =>
+        entry.zone === 'sand' &&
+        content.portals.some((target) => target.id === entry.to && target.zone === 'camp'),
+    );
+    if (!portal) throw new Error('camp passage missing');
+    const state = sliceGame();
+    state.tutorial.stage = 'done';
+    state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
+    state.player.hunger = 0.001;
+    state.player.hp = 2;
+    state.world.zones.sand.visited = true;
+    state.world.activeStep = 1800;
+    state.world.playedTime = 90000;
+    state.world.outsideSinceStep = 0;
+    const { play, store } = await setup(state);
+    const write = vi.spyOn(store, 'commit');
+    play.frame(0);
+    play.steer('finger', NORMALS[portal.side]);
+    let ms = 0;
+    while (play.view().zone !== 'camp' && ms < 3000) play.frame((ms += 50));
+    expect(play.view().zone).toBe('camp');
+    expect(play.view().save).toBe('pending');
+    play.steer('finger', { x: 0, y: 0 });
+    for (let steps = 0; steps < 800; steps += 1) play.frame((ms += 50));
+    expect(play.vitals().dead).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+    expect((await store.inspect('1')).revision).toBe(1);
+    play.dispose();
+  });
   it('freezes after starvation and leaves the checkpoint intact', async () => {
     const state = sliceGame();
     state.tutorial.stage = 'done';

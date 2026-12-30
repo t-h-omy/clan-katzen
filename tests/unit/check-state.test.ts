@@ -31,6 +31,19 @@ describe('checkState', () => {
     ['unknown option', (s) => void Object.assign(s, { weather: 'hail' }), 'state.weather'],
     ['zero seed', (s) => void (s.rng.prey = 0), 'state.rng.prey'],
     ['wrong day', (s) => void (s.day = 2), 'day'],
+    [
+      'outside counter in camp',
+      (s) => void (s.world.outsideSinceStep = 0),
+      'world.outsideSinceStep',
+    ],
+    [
+      'outside counter in the future',
+      (s) => {
+        s.player.pos.zone = 'sand';
+        s.world.outsideSinceStep = 1;
+      },
+      'world.outsideSinceStep',
+    ],
     ['name and rank', (s) => void (s.player.rank = 'warrior'), 'player.currentName'],
     ['out of zone', (s) => void (s.player.pos.x = 60), 'player.pos'],
     ['reused ID', (s) => void s.player.prey.push(...s.freshKill.slice(0, 1)), 'freshKill.0'],

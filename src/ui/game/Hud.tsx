@@ -41,6 +41,7 @@ export function Hud({
   const vitals = useVitals(play);
   const arrived = useBrief(view.zone, BRIEF_MS, true);
   const found = useBrief(view.found, BRIEF_MS);
+  const saved = useBrief(view.save === 'saved' ? view.save : undefined, 1000);
   const warning = view.warning;
   const { atlas } = play;
   const { goal, target, via } = view;
@@ -145,6 +146,17 @@ export function Hud({
       </section>
 
       <div className="hud-messages">
+        <p role="status" className="banner">
+          {(view.save === 'pending' ||
+            view.save === 'saving' ||
+            view.save === 'unsaved' ||
+            saved) && <Icon name="save" />}
+          {view.save === 'pending' || view.save === 'saving' || view.save === 'unsaved'
+            ? text(`pause.${view.save}`)
+            : saved
+              ? text('pause.saved')
+              : ''}
+        </p>
         {goal && (
           <button
             type="button"

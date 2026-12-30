@@ -9,6 +9,7 @@ const PATHS = {
   fog: 'M3 5h18v3H3zm3 5h15v3H6zm-3 5h15v3H3zm5 5h12v2H8z',
   snow: 'M11 2h2v20h-2zM2 11h20v2H2zM5 6l1-1 13 13-1 1zM18 5l1 1L6 19l-1-1z',
   pause: 'M5 4h5v16H5zm9 0h5v16h-5z',
+  save: 'M3 3h16l2 2v16H3zm4 1v6h10V4zm1 10v6h8v-6z',
   map: 'm3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6 0v12l6 2V7z',
   sprint: 'm3 5 8 7-8 7zm9 0 9 7-9 7z',
   sneak: 'M2 17c1-6 6-8 12-8l1-4 3 3h3l1 4-3 2v4h-3v-3H8v3H5v-3z',

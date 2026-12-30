@@ -22,6 +22,7 @@ import { createSaver } from './slots/saver.ts';
 /** A press this close to a place means the place. */
 const PRESS_REACH = 1.5;
 const WARNING_MS = 1500;
+const RETURN_STEPS = 1800;
 const NO_WAY: readonly Id[] = [];
 
 export interface PlayOptions extends HoldModes {
@@ -71,6 +72,13 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
   let lastMs: number | undefined;
   let seq = 0;
   let savedRevision = session.revision;
+  // Old saves may have been made outside before this counter existed.
+  let outsideSince =
+    state.player.pos.zone === 'camp'
+      ? undefined
+      : (state.world.outsideSinceStep ?? state.world.activeStep);
+  let saveQueued = false;
+  let retryReturnWhenSafe = false;
   let panels: Panel[] = [];
   let isAway = false;
   let chosen: string | undefined;
@@ -226,6 +234,7 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
   };
 
   const runStep = (): boolean => {
+    if (saveQueued) return false;
     for (const command of router.commands()) {
       seq += 1;
       const { generation } = session;
@@ -234,6 +243,21 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
     before = state.player.pos;
     const { state: next, facts, advanced } = session.step();
     state = next;
+    if (advanced && before.zone === 'camp' && state.player.pos.zone !== 'camp') {
+      outsideSince = state.world.outsideSinceStep ?? state.world.activeStep;
+    }
+    if (advanced && before.zone !== 'camp' && state.player.pos.zone === 'camp') {
+      if (
+        state.player.hp > 0 &&
+        outsideSince !== undefined &&
+        state.world.activeStep - outsideSince >= RETURN_STEPS &&
+        session.revision !== savedRevision
+      ) {
+        retryReturnWhenSafe = saver.status.kind === 'unsaved';
+        saver.request('return');
+      }
+      outsideSince = undefined;
+    }
     for (const fact of facts) {
       if (fact.type === 'placeFound') found = fact.payload.place;
       if (fact.type === 'needWarning')
@@ -244,6 +268,24 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
       findWay();
     }
     if (before.zone !== state.player.pos.zone && goal) findWay();
+    if (
+      advanced &&
+      (saver.status.kind === 'pending' || retryReturnWhenSafe) &&
+      canSaveByHand(state) &&
+      !session.view().paused &&
+      panels.length === 0 &&
+      !isAway
+    ) {
+      // Stop frame catch-up before flush schedules its capture in a microtask.
+      saveQueued = true;
+      retryReturnWhenSafe = false;
+      const revision = session.revision;
+      void saver.flush().then((saved) => {
+        if (saved) savedRevision = revision;
+        saveQueued = false;
+      });
+      return false;
+    }
     return advanced;
   };
 
@@ -367,7 +409,10 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
       if (!canSaveByHand(state)) return;
       const { revision } = session;
       saver.request('manual');
-      if (await saver.flush()) savedRevision = revision;
+      if (await saver.flush()) {
+        savedRevision = revision;
+        retryReturnWhenSafe = false;
+      }
     },
     async exportNow() {
       const result =

@@ -234,6 +234,11 @@ describe('MAP-01 passages', () => {
     ]);
     const after = now();
     expect(after.world.zones[landing.zone].visited).toBe(true);
+    if (portal.zone === 'camp') {
+      expect(after.world.outsideSinceStep).toBeGreaterThan(0);
+      expect(after.world.outsideSinceStep).toBeLessThanOrEqual(after.world.activeStep);
+    }
+    if (landing.zone === 'camp') expect(after.world.outsideSinceStep).toBeUndefined();
     for (const { pos } of companionsOf(after)) {
       expect(fits(world.grids[pos.zone], pos, radius)).toBe(true);
     }
@@ -245,6 +250,7 @@ describe('MAP-01 passages', () => {
       if (state.player.pos.zone === portal.zone) go(0, 0);
     });
     expect(now().player.pos.zone).toBe(portal.zone);
+    if (portal.zone === 'camp') expect(now().world.outsideSinceStep).toBeUndefined();
     expect(companionsOf(now()).every(({ pos }) => pos.zone === portal.zone)).toBe(true);
   });
 

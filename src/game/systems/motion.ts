@@ -65,10 +65,16 @@ function cross(
     npcs[npc.id] = arrived;
   });
   const zones = { ...state.world.zones, [zone]: { ...state.world.zones[zone], visited: true } };
+  const updatedWorld = { ...state.world, zones };
+  if (portal.zone === 'camp' && zone !== 'camp') {
+    updatedWorld.outsideSinceStep = state.world.activeStep + 1;
+  } else if (zone === 'camp') {
+    delete updatedWorld.outsideSinceStep;
+  }
   return {
     player: { ...state.player, facing, pos: { zone, ...seat } },
     npcs,
-    world: { ...state.world, zones },
+    world: updatedWorld,
   };
 }
 

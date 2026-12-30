@@ -43,6 +43,7 @@ export function PauseMenu({
         footer={
           <button
             type="button"
+            disabled={save === 'saving'}
             onClick={() => {
               if (play.hasUnsaved()) setLeaving(true);
               else onLeave();

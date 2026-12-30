@@ -211,6 +211,8 @@ export interface WorldState {
   discoveries: Id[];
   target?: MapTarget;
   activeStep: number;
+  /** Active step after leaving camp, absent in camp and in older saves. */
+  outsideSinceStep?: number;
   nextId: number;
   playedTime: number;
   /** Highest allocated fact number already delivered to every quest. */
