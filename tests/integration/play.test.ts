@@ -37,6 +37,16 @@ describe('running game', () => {
     expect(saved.status).toBe('ready');
     if (saved.status !== 'ready') throw new Error('checkpoint unavailable');
     expect(saved.envelope.payload).toEqual(state);
+    const restored = await setup(saved.envelope.payload);
+    const control = await setup(state);
+    restored.play.frame(0);
+    control.play.frame(0);
+    for (let frame = 1; frame <= 100; frame += 1) {
+      expect(restored.play.frame(frame * 50)).toEqual(control.play.frame(frame * 50));
+      expect(restored.play.vitals()).toEqual(control.play.vitals());
+    }
+    restored.play.dispose();
+    control.play.dispose();
     play.dispose();
   });
   it('discards elapsed time and fractional steps across background pauses', async () => {
