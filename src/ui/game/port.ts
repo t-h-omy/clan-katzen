@@ -1,3 +1,4 @@
+import type { RestMode } from '../../game/core/commands.ts';
 import type { ContentPack } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
 import type { HudView } from '../../game/core/session.ts';
@@ -7,9 +8,41 @@ import type { Problem } from '../ports.ts';
 
 /** What the game screen needs from the running game. */
 
-export type Panel = 'pause' | 'settings' | 'map' | 'place';
+export type Panel = 'pause' | 'settings' | 'map' | 'place' | 'rest';
 export type Atlas = Pick<ContentPack, 'zones' | 'portals' | 'pois'>;
 export type Goal = MapTarget;
+
+/** What a rest would bring now, or why it is not possible. */
+export type RestAnswer =
+  | { ok: false; reason: 'unsafe' | 'tooEarly' | 'lesson' }
+  | {
+      ok: true;
+      /** Time of waking up. */
+      day: number;
+      minuteOfDay: number;
+      /** On waking up, rounded as in the HUD. */
+      energy: number;
+      /** Hunger would cost health, or the cat would not wake up. */
+      danger: 'starving' | 'fatal' | undefined;
+      /** The cat would sleep through a gathering. */
+      missesMeeting: boolean;
+    };
+export interface RestChoices extends Record<RestMode, RestAnswer> {
+  /** Den where the player may lie down. */
+  place: Id;
+}
+/** What the last rest did. */
+export interface WakeReport {
+  mode: RestMode;
+  day: number;
+  minuteOfDay: number;
+  /** Only values that differ. Rounded as in the HUD. */
+  changes: readonly { stat: 'hp' | 'hunger' | 'energy'; before: number; after: number }[];
+  /** Hunger on waking up, by its warning thresholds. */
+  hunger: 'hungry' | 'veryHungry' | undefined;
+  /** The rest crossed 06:00 and a new day began. */
+  newDay: boolean;
+}
 
 /** Same object until one of its values changes. Every value compares by identity. */
 export interface PlayView {
@@ -52,6 +85,8 @@ export interface PlayView {
   save: 'idle' | 'pending' | 'saving' | 'saved' | 'unsaved';
   problem: Problem | undefined;
   canSave: boolean;
+  /** Report of the last rest, kept until the next one. */
+  wake: WakeReport | undefined;
 }
 
 export interface Play {
@@ -71,6 +106,10 @@ export interface Play {
   isOpen(zone: ZoneId): boolean;
   /** False when no way leads there. */
   setGoal(goal: Goal | undefined): boolean;
+  /** Read while the place panel is open. The game stands still then. */
+  restOptions(): RestChoices;
+  /** Rests from the open place panel. False when that is not possible now. */
+  rest(mode: RestMode): boolean;
   save(): Promise<void>;
   /** Writes the running game into a file. */
   exportNow(): Promise<Problem | undefined>;

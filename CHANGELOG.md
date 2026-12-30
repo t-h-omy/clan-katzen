@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- K07–K08 in progress: strengthened input, pause, map targets and save recovery. Added calendar, weather and active-play needs. Full K07 acceptance and sleep, checkpoint triggers and later packages remain open.
+- K07–K08 in progress: strengthened input, pause, map targets and save recovery. Added calendar, weather and active-play needs. Sleep, nap and rest until the gathering at the player's den with warnings before a harmful rest and a wake report, and a day checkpoint at dawn that waits while vitals are unsafe. The keyboard-only browser test no longer races the creator tab change. Full K07 acceptance, the day report, death screen details, further checkpoint occasions and later packages remain open.
 - K06: nine walkable maps, 14 portal pairs, collision, path finding, spawn visibility and a map validator. Local saves move a cat out of a changed wall, imports with such positions are refused.
 - K05: main menu, character creation with live preview, name check, separate rolls, difficulty and review, first save, slot management with import and export, guest mode and display settings. The covered title canvas is hidden, which raised software-rendered menus from 18 to 61 frames per second.
 - K04: original cats drawn by code from one rig, with all appearance options, nine poses, four directions and portraits, a reviewed table of visible coat pairs, a frame cache and [provenance](LICENSES.md).

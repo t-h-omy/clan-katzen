@@ -390,6 +390,28 @@ describe('saver', () => {
     expect(saver.status.kind).toBe('saved');
   });
 
+  it('lists every reason that still waits, also after optional and mandatory failures', async () => {
+    const { store, saver } = await playing();
+    vi.spyOn(store, 'commit')
+      .mockResolvedValueOnce({ ok: false, problem: 'quota', details: [] })
+      .mockResolvedValueOnce({ ok: false, problem: 'quota', details: [] });
+    expect(saver.reasons).toEqual([]);
+    saver.request('manual');
+    expect(await saver.flush()).toBe(false);
+    expect(saver.reasons).toEqual(['manual']);
+    saver.request('day');
+    expect(await saver.flush(true)).toBe(false);
+    expect(saver.status).toMatchObject({ kind: 'unsaved', held: true });
+    saver.request('return');
+    expect(saver.reasons).toEqual(['day', 'return', 'manual']);
+    expect(await saver.flush()).toBe(true);
+    expect(saver.reasons).toEqual([]);
+    expect(await store.inspect('1')).toMatchObject({
+      revision: 2,
+      envelope: { payload: { checkpoint: { reasons: ['day', 'return', 'manual'] } } },
+    });
+  });
+
   it('allows an emergency export at zero hunger without replacing the checkpoint', async () => {
     const state = sliceGame();
     const store = createSlotStore(memoryBackend(), codecFixture());

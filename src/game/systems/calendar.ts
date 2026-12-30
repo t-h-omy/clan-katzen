@@ -2,7 +2,7 @@ import type { Balance } from '../core/balance.ts';
 import { chance, pickWeighted, sample } from '../core/rng.ts';
 import type { GameState } from '../core/state.ts';
 import { boundaryAt, type CalendarBoundary } from '../world/calendar.ts';
-import type { Change, Phase } from './session.ts';
+import type { BoundaryRule, Change, Phase } from './session.ts';
 
 /**
  * Calendar-owned checks only. The session has already advanced the date.
@@ -40,11 +40,20 @@ export function calendarChange(
   return change;
 }
 
-/** Once per live boundary, including the step that starts a tutorial hold. */
-export function createClock(balance: Balance): Phase {
-  return (state) => {
+/** Serves live play and every boundary that a rest crosses. */
+export const createBoundary =
+  (balance: Balance): BoundaryRule =>
+  (state, boundary) =>
+    calendarChange(state, boundary, balance);
+
+/**
+ * Once per live boundary, including the step that starts a tutorial hold. Takes
+ * the handler that a rest uses as well, so both run the same tasks.
+ */
+export const createClock =
+  (handle: BoundaryRule): Phase =>
+  (state) => {
     if (state.tutorial.clockHeld || state.schedule.lastBoundary >= state.tick) return undefined;
     const boundary = boundaryAt(state.tick);
-    return boundary && calendarChange(state, boundary, balance);
+    return boundary && handle(state, boundary);
   };
-}

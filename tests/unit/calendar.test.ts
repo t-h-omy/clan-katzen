@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { balance } from '../../src/game/balance/config.ts';
 import { calendarAt, tickAt, TICKS_PER_DAY } from '../../src/game/core/clock.ts';
 import { nextWord } from '../../src/game/core/rng.ts';
-import { calendarChange, createClock } from '../../src/game/systems/calendar.ts';
+import { calendarChange, createBoundary, createClock } from '../../src/game/systems/calendar.ts';
 import { createSession } from '../../src/game/systems/session.ts';
 import {
   boundaryAt,
@@ -13,7 +13,7 @@ import {
 import { sliceGame } from '../fixtures/game.ts';
 import { codecFixture } from '../fixtures/saves.ts';
 
-const clock = createClock(balance);
+const clock = createClock(createBoundary(balance));
 
 function freePlay(tick: number) {
   const state = sliceGame();

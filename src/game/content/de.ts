@@ -344,6 +344,34 @@ export const de = {
   'away.text': 'Solange du weg warst, stand die Zeit still.',
   'away.resume': 'Weiterspielen',
   'panel.close': 'Schließen',
+  'rest.night': 'Bis zum Morgen schlafen',
+  'rest.nightHint': 'Du wachst an Tag {day} um {time} Uhr auf.',
+  'rest.nap': 'Zwei Stunden ruhen',
+  'rest.napHint': 'Du wachst um {time} Uhr auf. Deine Energie steigt auf {energy}.',
+  'rest.gathering': 'Bis zur Versammlung ruhen',
+  'rest.gatheringHint': 'Du wachst um {time} Uhr auf, eine halbe Stunde vor Beginn.',
+  'rest.meeting':
+    'Heute Nacht ist die Große Versammlung am Baumgeviert, von 22:00 bis 01:00 Uhr. Wenn du bis zum Morgen schläfst, verpasst du sie.',
+  'rest.starving':
+    'Du wirst im Schlaf hungern. Sobald dein Hungerwert 0 ist, verlierst du Gesundheit. Friss lieber vorher etwas.',
+  'rest.fatal':
+    'Du wirst im Schlaf hungern und deine ganze Gesundheit verlieren. Dann geht es am letzten Speicherpunkt weiter. Friss zuerst etwas.',
+  'rest.tooEarly': 'Schlafen kannst du ab 20:00 Uhr oder wenn deine Energie auf 20 gesunken ist.',
+  'rest.lesson':
+    'Deine Ausbildung wartet auf dich. Schlafen kannst du, wenn du die Aufgaben des Tages erledigt hast.',
+  'rest.unsafe': 'Hier kannst du nicht sicher schlafen.',
+  'rest.failed': 'Das geht gerade nicht. Versuche es gleich noch einmal.',
+  'wake.title': 'Ausgeschlafen',
+  'wake.titleShort': 'Ausgeruht',
+  'wake.time': 'Tag {day}, {time} Uhr',
+  'wake.newDay': 'Ein neuer Tag beginnt.',
+  'wake.change': 'von {before} auf {after}',
+  'wake.hungry': 'Du bist hungrig. Friss bald etwas.',
+  'wake.veryHungry': 'Du bist sehr hungrig. Friss so bald wie möglich.',
+  'wake.pending':
+    'Der Morgen wird gespeichert, sobald es dir besser geht. Stille deinen Hunger und erhole dich.',
+  'wake.saved': 'Der Morgen ist gespeichert.',
+  'wake.retry': 'Im Pausenmenü findest du „{retry}“ und „{emergency}“.',
 
   'map.title': 'Karte',
   'map.picture': 'Karte der neun Gebiete',

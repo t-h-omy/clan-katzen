@@ -23,6 +23,8 @@ export interface SaverOptions {
 }
 export interface Saver {
   readonly status: SaverStatus;
+  /** Requested but not yet written, including those of a failed save. */
+  readonly reasons: readonly SaveReason[];
   /** Collects reasons until the next flush. */
   request(...reasons: SaveReason[]): void;
   /**
@@ -93,6 +95,9 @@ export function createSaver({ store, session, slotId, ...options }: SaverOptions
   return {
     get status() {
       return status;
+    },
+    get reasons() {
+      return held ? orderReasons([...held.reasons, ...pending]) : pending;
     },
     request(...reasons) {
       if (retired) return;

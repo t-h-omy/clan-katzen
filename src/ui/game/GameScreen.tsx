@@ -5,8 +5,9 @@ import { Settings } from '../start/Settings.tsx';
 import { Hud } from './Hud.tsx';
 import { Panel } from './Panel.tsx';
 import { PauseMenu } from './PauseMenu.tsx';
-import { placeOf } from './places.ts';
+import { PlacePanel } from './PlacePanel.tsx';
 import type { Play } from './port.ts';
+import { WakePanel } from './Rest.tsx';
 import { usePlayView, useVitals } from './use-play.ts';
 import { WorldMap } from './WorldMap.tsx';
 
@@ -74,10 +75,6 @@ export function GameScreen({
       />
     );
   }
-  const closePlace = () => {
-    play.close('place');
-  };
-  const place = panel === 'place' && target ? placeOf(play.atlas, target) : undefined;
   return (
     <>
       <Hud play={play} view={view} bindings={preferences.bindings} minimap={preferences.minimap} />
@@ -96,19 +93,8 @@ export function GameScreen({
       )}
       {panel === 'pause' && <PauseMenu play={play} view={view} onLeave={onLeave} />}
       {panel === 'map' && <WorldMap play={play} view={view} />}
-      {place && (
-        <Panel
-          title={place.name}
-          onClose={closePlace}
-          footer={
-            <button type="button" onClick={closePlace}>
-              {text('panel.close')}
-            </button>
-          }
-        >
-          <p>{place.about}</p>
-        </Panel>
-      )}
+      {panel === 'place' && target && <PlacePanel play={play} id={target} />}
+      {panel === 'rest' && view.wake && <WakePanel play={play} view={view} wake={view.wake} />}
       {view.away && (
         <Panel
           title={text('away.title')}

@@ -1,20 +1,22 @@
 import type { Balance } from '../game/core/balance.ts';
 import { Accumulator } from '../game/core/clock.ts';
+import type { DomainFact, RestMode } from '../game/core/commands.ts';
 import type { ContentPack } from '../game/core/content.ts';
 import type { Id } from '../game/core/ids.ts';
 import type { SlotId } from '../game/core/save.ts';
 import type { Session } from '../game/core/session.ts';
 import type { SceneFrame } from '../game/core/stage.ts';
-import type { GameState, Position, PreyItem, Vec2 } from '../game/core/state.ts';
+import type { GameState, Position, PreyItem, SaveReason, Vec2 } from '../game/core/state.ts';
 import type { SaveFile, SlotStore } from '../game/persistence/slot-store.ts';
 import type { Target } from '../game/systems/interaction.ts';
 import { targetsInRange } from '../game/systems/interaction.ts';
 import { blockedPortal, isOpenZone, maxStamina } from '../game/systems/motion.ts';
-import { canSaveByHand } from '../game/systems/saving.ts';
+import type { Resting, RestOption } from '../game/systems/rest.ts';
+import { canCheckpoint, canSaveByHand } from '../game/systems/saving.ts';
 import { exitOf } from '../game/world/portals.ts';
 import { standsAt } from '../game/world/validate-maps.ts';
 import type { World } from '../game/world/world.ts';
-import type { Goal, Panel, Play, PlayView } from '../ui/game/port.ts';
+import type { Goal, Panel, Play, PlayView, RestAnswer, WakeReport } from '../ui/game/port.ts';
 import type { HoldModes } from './input/router.ts';
 import { InputRouter } from './input/router.ts';
 import { createSaver } from './slots/saver.ts';
@@ -24,6 +26,22 @@ const PRESS_REACH = 1.5;
 const WARNING_MS = 1500;
 const RETURN_STEPS = 1800;
 const NO_WAY: readonly Id[] = [];
+const answer = (option: RestOption): RestAnswer => {
+  if (!option.ok) return { ok: false, reason: option.reason };
+  const { forecast, meetingDay } = option;
+  return {
+    ok: true,
+    ...forecast,
+    energy: Math.round(forecast.energy),
+    missesMeeting: meetingDay !== undefined,
+  };
+};
+/** As the HUD shows them. */
+const shown = ({ hp, hunger, energy }: GameState['player']) => ({
+  hp: Math.ceil(hp),
+  hunger: Math.round(hunger),
+  energy: Math.round(energy),
+});
 
 export interface PlayOptions extends HoldModes {
   zoom: number;
@@ -39,6 +57,8 @@ export interface PlaySetup {
   world: World;
   content: ContentPack;
   balance: Balance;
+  /** The same rules that the session applies to a rest. */
+  resting: Pick<Resting, 'options'>;
   options: PlayOptions;
   touch: boolean;
   download: (file: SaveFile) => void;
@@ -64,7 +84,14 @@ const portionsOf = (items: readonly PreyItem[]) =>
 const eighths = (x: number, y: number) => (Math.round((Math.atan2(x, -y) / Math.PI) * 4) + 8) % 8;
 const mix = (from: number, to: number, share: number) => from + (to - from) * share;
 
-export function createPlay({ session, world, content, balance, ...setup }: PlaySetup): RunningPlay {
+export function createPlay({
+  session,
+  world,
+  content,
+  balance,
+  resting,
+  ...setup
+}: PlaySetup): RunningPlay {
   let { options, touch } = setup;
   let state: Readonly<GameState> = session.snapshot();
   /** Where the player stood one step ago. */
@@ -78,7 +105,9 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
       ? undefined
       : (state.world.outsideSinceStep ?? state.world.activeStep);
   let saveQueued = false;
-  let retryReturnWhenSafe = false;
+  /** A new trigger after a failed save tries again once it is safe. */
+  let retryWhenSafe = false;
+  let wake: WakeReport | undefined;
   let panels: Panel[] = [];
   let isAway = false;
   let chosen: string | undefined;
@@ -146,6 +175,7 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
       save: status.kind,
       problem: status.kind === 'unsaved' ? status.problem : undefined,
       canSave: canSaveByHand(state),
+      wake,
     };
   };
   let view = buildView();
@@ -233,6 +263,39 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
     return true;
   };
 
+  const requestSave = (reason: SaveReason) => {
+    if (saver.status.kind === 'unsaved') retryWhenSafe = true;
+    saver.request(reason);
+  };
+  /** Writes the requested reasons together once the current state allows a save. */
+  const flushWhenSafe = (): boolean => {
+    if (saveQueued || session.view().dead) return false;
+    if (saver.status.kind !== 'pending' && !retryWhenSafe) return false;
+    if (!canCheckpoint(state, saver.reasons)) return false;
+    // Stop frame catch-up before flush schedules its capture in a microtask.
+    saveQueued = true;
+    retryWhenSafe = false;
+    const revision = session.revision;
+    void saver.flush().then((saved) => {
+      if (saved) savedRevision = revision;
+      saveQueued = false;
+    });
+    return true;
+  };
+
+  /** The same for a step and a rest. Only the way to show warnings differs. */
+  const takeFacts = (facts: readonly DomainFact[]) => {
+    for (const fact of facts) {
+      if (fact.type === 'placeFound') found = fact.payload.place;
+      // GDD §18.1: after the day's tasks and states exist, outside as well once safe.
+      if (fact.type === 'dayOpened' && state.player.hp > 0) requestSave('day');
+    }
+    if (state.world.target !== goal) {
+      goal = state.world.target;
+      findWay();
+    }
+  };
+
   const runStep = (): boolean => {
     if (saveQueued) return false;
     for (const command of router.commands()) {
@@ -253,37 +316,17 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
         state.world.activeStep - outsideSince >= RETURN_STEPS &&
         session.revision !== savedRevision
       ) {
-        retryReturnWhenSafe = saver.status.kind === 'unsaved';
-        saver.request('return');
+        requestSave('return');
       }
       outsideSince = undefined;
     }
     for (const fact of facts) {
-      if (fact.type === 'placeFound') found = fact.payload.place;
       if (fact.type === 'needWarning')
         frameWarnings = [...frameWarnings, { ...fact.payload, eventId: fact.eventId }];
     }
-    if (state.world.target !== goal) {
-      goal = state.world.target;
-      findWay();
-    }
+    takeFacts(facts);
     if (before.zone !== state.player.pos.zone && goal) findWay();
-    if (
-      advanced &&
-      (saver.status.kind === 'pending' || retryReturnWhenSafe) &&
-      canSaveByHand(state) &&
-      !session.view().paused &&
-      panels.length === 0 &&
-      !isAway
-    ) {
-      // Stop frame catch-up before flush schedules its capture in a microtask.
-      saveQueued = true;
-      retryReturnWhenSafe = false;
-      const revision = session.revision;
-      void saver.flush().then((saved) => {
-        if (saved) savedRevision = revision;
-        saveQueued = false;
-      });
+    if (advanced && !session.view().paused && panels.length === 0 && !isAway && flushWhenSafe()) {
       return false;
     }
     return advanced;
@@ -320,6 +363,51 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
     isAway = false;
     letGo('background');
     publish();
+  };
+  /** Swaps the top panel without a moment of unpaused play in between. */
+  const replaceTop = (from: Panel, to: Panel) => {
+    if (panels.at(-1) !== from || panels.includes(to)) return;
+    panels = [...panels.slice(0, -1), to];
+    hold(to, 'dialog');
+    letGo(from);
+  };
+
+  const hungerLevel = (hunger: number): WakeReport['hunger'] => {
+    const { hungerWarnings } = balance.needs;
+    if (hunger <= Math.min(...hungerWarnings)) return 'veryHungry';
+    return hunger <= Math.max(...hungerWarnings) ? 'hungry' : undefined;
+  };
+  const rest = (mode: RestMode): boolean => {
+    if (isAway || panels.at(-1) !== 'place' || session.view().dead) return false;
+    const was = state;
+    seq += 1;
+    const outcome = session.transact({
+      generation: session.generation,
+      lease: 'place',
+      expectedRevision: session.revision,
+      seq,
+      command: { type: 'Sleep', mode },
+    });
+    if (outcome.status !== 'applied') return false;
+    state = session.snapshot();
+    before = state.player.pos;
+    const [from, to] = [shown(was.player), shown(state.player)];
+    wake = {
+      mode,
+      day: state.day,
+      minuteOfDay: state.minuteOfDay,
+      changes: (['hp', 'hunger', 'energy'] as const)
+        .map((stat) => ({ stat, before: from[stat], after: to[stat] }))
+        .filter((change) => change.before !== change.after),
+      hunger: hungerLevel(state.player.hunger),
+      newDay: outcome.facts.some(({ type }) => type === 'dayOpened'),
+    };
+    replaceTop('place', 'rest');
+    takeFacts(outcome.facts);
+    // The report holds the game, so this captures the exact morning.
+    if (wake.newDay) flushWhenSafe();
+    publish();
+    return true;
   };
 
   if (goal) {
@@ -405,13 +493,23 @@ export function createPlay({ session, world, content, balance, ...setup }: PlayS
 
     isOpen: (zone) => isOpenZone(state, zone),
     setGoal,
+    restOptions() {
+      const { place, plans } = resting.options(state);
+      return {
+        place,
+        night: answer(plans.night),
+        nap: answer(plans.nap),
+        gathering: answer(plans.gathering),
+      };
+    },
+    rest,
     async save() {
       if (!canSaveByHand(state)) return;
       const { revision } = session;
       saver.request('manual');
       if (await saver.flush()) {
         savedRevision = revision;
-        retryReturnWhenSafe = false;
+        retryWhenSafe = false;
       }
     },
     async exportNow() {

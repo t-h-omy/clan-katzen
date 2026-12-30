@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
+import type { RestMode } from '../../src/game/core/commands.ts';
 import { planRest } from '../../src/game/systems/rest-plan.ts';
 import { sliceGame } from '../fixtures/game.ts';
 
@@ -51,6 +52,22 @@ describe('rest planning', () => {
     training.tutorial.stage = 'T03';
     expect(planRest(training, 'night')).toEqual({ ok: false, reason: 'lesson' });
     expect(planRest(training, 'night', true)).toMatchObject({ ok: true, end: tickAt(2, 360) });
+  });
+
+  it('names the lesson, not the hour, as the reason for a locked night', () => {
+    const training = sliceGame();
+    training.tick = tickAt(1, 12 * 60);
+    Object.assign(training, calendarAt(training.tick));
+    expect(planRest(training, 'night')).toEqual({ ok: false, reason: 'lesson' });
+    training.tutorial.stage = 'T03';
+    // The lesson is done, so now the hour counts.
+    expect(planRest(training, 'night', true)).toEqual({ ok: false, reason: 'tooEarly' });
+    expect(planRest(training, 'nap')).toEqual({ ok: false, reason: 'tooEarly' });
+  });
+
+  it('refuses a kind of rest that does not exist', () => {
+    const state = freeAt(4, 21 * 60);
+    expect(planRest(state, 'forever' as RestMode)).toEqual({ ok: false, reason: 'unsafe' });
   });
 
   it('limits a tutorial nap to 20:00 without crossing dawn', () => {

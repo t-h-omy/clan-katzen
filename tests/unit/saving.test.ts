@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { balance } from '../../src/game/balance/config.ts';
 import { TICKS_PER_HOUR } from '../../src/game/core/clock.ts';
+import type { SaveReason } from '../../src/game/core/state.ts';
 import { DIFFICULTIES, WEATHERS } from '../../src/game/core/state.ts';
 import { integrateNeeds } from '../../src/game/systems/needs.ts';
-import { canSaveByHand, canSaveVitals } from '../../src/game/systems/saving.ts';
+import { canCheckpoint, canSaveByHand, canSaveVitals } from '../../src/game/systems/saving.ts';
 import { createSession } from '../../src/game/systems/session.ts';
 import { sliceGame } from '../fixtures/game.ts';
 
@@ -30,6 +31,26 @@ describe('checkpoint safety', () => {
     state.player.hp = 0;
     state.player.hunger = 90;
     expect(canSaveVitals(state)).toBe(false);
+  });
+
+  it.each<[SaveReason[], boolean, boolean]>([
+    [['day'], true, true],
+    [['return'], true, false],
+    [['manual'], true, false],
+    [['return', 'manual'], true, false],
+    // One snapshot serves all, so a leftover camp save never blocks the new day.
+    [['day', 'return', 'manual'], true, true],
+    [[], false, false],
+  ])('allows %j in camp: %s, outside: %s', (reasons, inCamp, outside) => {
+    const state = sliceGame();
+    state.tutorial.stage = 'done';
+    expect(canCheckpoint(state, reasons)).toBe(inCamp);
+    state.player.pos.zone = 'sand';
+    expect(canCheckpoint(state, reasons)).toBe(outside);
+    // Critical vitals always win, and the session checks the same rule.
+    state.player.hunger = 0;
+    expect(canCheckpoint(state, reasons)).toBe(false);
+    expect(createSession(state, {}, 1).capture(reasons)).toEqual({ ok: false, reason: 'illegal' });
   });
 
   it('requires camp for the critical-health recovery exception', () => {

@@ -4,11 +4,13 @@ import { CAST_NAMES } from '../game/content/names.ts';
 import type { CreatorDraft } from '../game/core/creator.ts';
 import type { GameState } from '../game/core/state.ts';
 import { createFollowing } from '../game/ai/follow.ts';
-import { createClock } from '../game/systems/calendar.ts';
+import { createBoundary, createClock } from '../game/systems/calendar.ts';
 import { createDiscovery } from '../game/systems/discovery.ts';
 import { createMotion, isOpenZone } from '../game/systems/motion.ts';
 import { createNeeds } from '../game/systems/needs.ts';
 import { newGame } from '../game/systems/new-game.ts';
+import { createResting } from '../game/systems/rest.ts';
+import type { Rules } from '../game/systems/session.ts';
 import { createSession } from '../game/systems/session.ts';
 import { createTracking } from '../game/systems/tracking.ts';
 import { createWorld } from '../game/world/world.ts';
@@ -25,19 +27,33 @@ export const firstState = (draft: CreatorDraft): GameState =>
 const world = createWorld(content);
 const movement = createMotion(world, balance, isOpenZone);
 const ai = createFollowing(world, balance);
-const clock = createClock(balance);
+const boundary = createBoundary(balance);
+const clock = createClock(boundary);
 const needs = createNeeds(balance);
 const interactions = createDiscovery(content.pois, balance.movement.discoveryRange);
 const tracking = createTracking(content, balance.movement.interactionRange);
+// No lesson can be ready before the quest engine exists, so tutorial nights stay locked.
+const resting = createResting(balance, content.pois);
+
+/** The rules of the running game, shared with headless tests. */
+export const gameRules: Readonly<Rules> = {
+  versions: { catalogVersion: content.version, balanceVersion: balance.version },
+  movement,
+  ai,
+  interactions,
+  clock,
+  needs,
+  boundary,
+  rest: resting.rule,
+  ...tracking,
+};
 
 let generations = 0;
 export function startPlay(
   state: GameState,
-  setup: Omit<PlaySetup, 'session' | 'world' | 'content' | 'balance'>,
+  setup: Omit<PlaySetup, 'session' | 'world' | 'content' | 'balance' | 'resting'>,
 ): RunningPlay {
   generations += 1;
-  const versions = { catalogVersion: content.version, balanceVersion: balance.version };
-  const rules = { versions, movement, ai, interactions, clock, needs, ...tracking };
-  const session = createSession(state, rules, generations);
-  return createPlay({ ...setup, session, world, content, balance });
+  const session = createSession(state, gameRules, generations);
+  return createPlay({ ...setup, session, world, content, balance, resting });
 }

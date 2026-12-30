@@ -197,7 +197,11 @@ test('the whole way works with the keyboard alone', async ({ page, browserName }
   }
   await page.keyboard.press('End');
   await expect(page.getByRole('tab', { name: 'Name' })).toBeFocused();
+  // The tab has the focus at once, its panel follows with the address a moment later.
+  const prefix = page.getByLabel('Vorsilbe');
+  await expect(prefix).toBeVisible();
   await page.keyboard.press('Tab');
+  await expect(prefix).toBeFocused();
   await page.keyboard.type('Mond');
   await reach('Weiter');
   await page.keyboard.press('Enter');

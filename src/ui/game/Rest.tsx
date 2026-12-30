@@ -1,0 +1,166 @@
+import { useState } from 'react';
+import { text } from '../../game/content/de.ts';
+import type { RestMode } from '../../game/core/commands.ts';
+import { Panel } from './Panel.tsx';
+import type { Play, PlayView, RestAnswer, RestChoices as Choices, WakeReport } from './port.ts';
+import { clockText } from './time.ts';
+
+/** Shortest first, so a tired cat loses no more of its day than needed. */
+const MODES = ['nap', 'gathering', 'night'] as const satisfies readonly RestMode[];
+
+/** The rest to lead to. None if each would harm the cat or miss a gathering. */
+export const bestRest = (choices: Choices): RestMode | undefined =>
+  MODES.find((mode) => {
+    const answer = choices[mode];
+    return answer.ok && !answer.danger && !answer.missesMeeting;
+  });
+
+/** The rest that gets the focus by itself, best or not. */
+export const firstRest = (choices: Choices): RestMode | undefined =>
+  MODES.find((mode) => choices[mode].ok);
+
+function Choice({
+  mode,
+  answer,
+  isBest,
+  onChoose,
+}: {
+  mode: RestMode;
+  answer: RestAnswer;
+  isBest: boolean;
+  onChoose: () => void;
+}) {
+  const id = `rest-${mode}`;
+  const warnings = answer.ok
+    ? [answer.missesMeeting && 'rest-meeting', answer.danger && `${id}-danger`]
+    : [];
+  let note: string | undefined;
+  if (!answer.ok) note = text(`rest.${answer.reason}`);
+  // A cat that would not wake up has no waking time.
+  else if (answer.danger !== 'fatal') {
+    const { day, minuteOfDay, energy } = answer;
+    note = text(`rest.${mode}Hint`, { day, time: clockText(minuteOfDay), energy });
+  }
+  return (
+    <div className="stack">
+      {answer.ok && answer.danger && (
+        <p className="notice" id={`${id}-danger`}>
+          {text(`rest.${answer.danger}`)}
+        </p>
+      )}
+      <button
+        type="button"
+        className={isBest ? 'primary' : undefined}
+        disabled={!answer.ok}
+        aria-describedby={[...warnings, note && id].filter(Boolean).join(' ')}
+        onClick={onChoose}
+      >
+        {text(`rest.${mode}`)}
+      </button>
+      {note && (
+        <p className="note" id={id}>
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Rests at the den, inside its place panel. The game stands still meanwhile. */
+export function RestChoices({ play, choices }: { play: Play; choices: Choices }) {
+  const [failed, setFailed] = useState(false);
+  const { night } = choices;
+  const best = bestRest(choices);
+  return (
+    <div className="rest-choices">
+      {night.ok && night.missesMeeting && (
+        <p className="notice" id="rest-meeting">
+          {text('rest.meeting')}
+        </p>
+      )}
+      {/* Only the night says why it is not possible. */}
+      {MODES.filter((mode) => mode === 'night' || choices[mode].ok).map((mode) => (
+        <Choice
+          key={mode}
+          mode={mode}
+          answer={choices[mode]}
+          isBest={mode === best}
+          onChoose={() => {
+            setFailed(!play.rest(mode));
+          }}
+        />
+      ))}
+      {failed && (
+        <p role="alert" className="problem">
+          {text('rest.failed')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const STAT_KEYS = { hp: 'hud.hp', hunger: 'hud.hunger', energy: 'hud.energy' } as const;
+const SAVE_KEYS = {
+  pending: 'wake.pending',
+  saving: 'pause.saving',
+  saved: 'wake.saved',
+} as const;
+
+/** Shown after a rest. A new day saves at once while this holds the game. */
+export function WakePanel({ play, view, wake }: { play: Play; view: PlayView; wake: WakeReport }) {
+  const { save, problem } = view;
+  const close = () => {
+    play.close('rest');
+  };
+  const retry = () =>
+    text('wake.retry', { retry: text('common.retry'), emergency: text('pause.emergency') });
+  return (
+    <Panel
+      title={text(wake.mode === 'night' ? 'wake.title' : 'wake.titleShort')}
+      describedBy={wake.hunger ? 'wake-time wake-hunger' : 'wake-time'}
+      tone="night"
+      onClose={close}
+      footer={
+        <button type="button" className="primary" data-first-focus="" onClick={close}>
+          {text('common.next')}
+        </button>
+      }
+    >
+      <p className="wake-time" id="wake-time">
+        {text('wake.time', { day: wake.day, time: clockText(wake.minuteOfDay) })}
+      </p>
+      {wake.newDay && <p>{text('wake.newDay')}</p>}
+      {wake.changes.length > 0 && (
+        <dl className="wake-changes">
+          {wake.changes.map(({ stat, before, after }) => (
+            <div key={stat}>
+              <dt>{text(STAT_KEYS[stat])}</dt>
+              <dd>
+                <span aria-hidden="true">{`${String(before)} → ${String(after)}`}</span>
+                <span className="spoken">{text('wake.change', { before, after })}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {wake.hunger && (
+        <p className="notice" id="wake-hunger">
+          {text(`wake.${wake.hunger}`)}
+        </p>
+      )}
+      {/* Stays, unlike the short message in the HUD, so nothing moves under a finger. */}
+      {wake.newDay && (
+        <>
+          <p role="status" className="message">
+            {(save === 'pending' || save === 'saving' || save === 'saved') && text(SAVE_KEYS[save])}
+          </p>
+          <p role="alert" className="problem">
+            {save === 'unsaved' &&
+              problem &&
+              [text('pause.unsaved'), text(`problem.${problem}`), retry()].join(' ')}
+          </p>
+        </>
+      )}
+    </Panel>
+  );
+}

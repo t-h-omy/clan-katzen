@@ -67,7 +67,10 @@ describe('SIM-01 session', () => {
         if (i === 200) {
           session.setLease({ type: 'acquire', owner: 'menu', reason: 'user' });
           const options = { ...sliceGame().settings, huntAssist: true };
-          expect(modal('menu', { type: 'SetGameplay', options })).toEqual({ status: 'applied' });
+          expect(modal('menu', { type: 'SetGameplay', options })).toEqual({
+            status: 'applied',
+            facts: [],
+          });
           session.setLease({ type: 'release', owner: 'menu' });
         }
         facts.push(...session.step().facts);
@@ -231,7 +234,7 @@ describe('SIM-01 session', () => {
     session.setLease({ type: 'release', owner: 'tab' });
     expect(modal('menu', command, 7)).toMatchObject({ reason: 'staleRevision' });
     expect(modal('menu', { type: 'Save' })).toMatchObject({ reason: 'illegal' });
-    expect(modal('menu', command)).toEqual({ status: 'applied' });
+    expect(modal('menu', command)).toEqual({ status: 'applied', facts: [] });
     expect(session.snapshot().settings.combatAssist).toBe(true);
   });
 

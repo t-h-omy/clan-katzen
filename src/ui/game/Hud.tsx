@@ -6,6 +6,7 @@ import { Icon } from './icons.tsx';
 import { Minimap } from './Minimap.tsx';
 import { goalName, placeOf, zoneName } from './places.ts';
 import type { Play, PlayView } from './port.ts';
+import { clockText } from './time.ts';
 import { TouchControls } from './TouchControls.tsx';
 import { useBrief, useVitals } from './use-play.ts';
 
@@ -20,11 +21,6 @@ const VITALS = [
 
 export const pileState = (portions: number) =>
   portions <= 6 ? 'critical' : portions <= 15 ? 'scarce' : portions <= 23 ? 'enough' : 'good';
-
-const clock = (minute: number) =>
-  [Math.floor(minute / 60) % 24, Math.floor(minute) % 60]
-    .map((part) => String(part).padStart(2, '0'))
-    .join(':');
 
 export function Hud({
   play,
@@ -115,7 +111,7 @@ export function Hud({
         <p className="hud-time">
           <span>{text('hud.day', { day: vitals.day })}</span>
           <span className="season">{text(`season.${vitals.season}`)}</span>
-          <span>{clock(vitals.minuteOfDay)}</span>
+          <span>{clockText(vitals.minuteOfDay)}</span>
           <span className="weather">
             <Icon name={vitals.weather} />
             <span className="weather-word">{text(`weather.${vitals.weather}`)}</span>

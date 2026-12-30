@@ -22,6 +22,10 @@ export type Command =
   | { type: 'Drink' }
   | { type: 'Collect'; item: Id };
 
+/** Full sleep to dawn, a two-hour nap, or rest until a gathering begins. */
+export const REST_MODES = ['night', 'nap', 'gathering'] as const;
+export type RestMode = (typeof REST_MODES)[number];
+
 export type ModalCommand =
   | { type: 'ChooseDialog'; node: Id; choice: Id }
   | { type: 'AcceptQuest'; offer: Id }
@@ -29,7 +33,7 @@ export type ModalCommand =
   | { type: 'DepositPrey'; items: Id[] }
   | { type: 'EatPortion'; item: Id; confirmed: boolean }
   | { type: 'Drop'; item: Id }
-  | { type: 'Sleep'; mode: 'night' | 'nap' }
+  | { type: 'Sleep'; mode: RestMode }
   | { type: 'Track'; target: MapTarget | undefined }
   | { type: 'SetGameplay'; options: GameplaySettings }
   | { type: 'Save' };
@@ -97,7 +101,9 @@ export type Rejection =
   | 'disposed'
   | 'saving'
   | 'illegal';
-export type Outcome = { status: 'applied' } | { status: 'rejected'; reason: Rejection };
+/** An applied command lists the facts it caused, once, for feedback. */
+export type Outcome =
+  { status: 'applied'; facts: readonly DomainFact[] } | { status: 'rejected'; reason: Rejection };
 export interface Receipt {
   generation: number;
   seq: number;

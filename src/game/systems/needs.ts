@@ -1,5 +1,6 @@
 import type { Balance } from '../core/balance.ts';
 import { TICKS_PER_HOUR } from '../core/clock.ts';
+import type { FactDraft } from '../core/commands.ts';
 import type { Difficulty, GameState, PlayerState, Weather } from '../core/state.ts';
 import type { NeedsPhase } from './session.ts';
 
@@ -167,6 +168,14 @@ export function integrateNeeds(
   };
 }
 
+/** One fact for every threshold crossed on the way down, in the order of crossing. */
+export const warningFacts = (warnings: readonly NeedWarning[]): FactDraft[] =>
+  warnings.map(({ stat, threshold }) => ({
+    type: 'needWarning',
+    actor: 'player',
+    payload: { stat, threshold },
+  }));
+
 /** Apply once on completing full camp sleep, never on a nap or an interrupted night. */
 export function finishCampSleep(
   { hp, injury }: Pick<PlayerState, 'hp' | 'injury'>,
@@ -210,11 +219,7 @@ export function createNeeds(
     );
     return {
       patch: { player: { ...player, ...vitals } },
-      facts: warnings.map(({ stat, threshold }) => ({
-        type: 'needWarning',
-        actor: 'player',
-        payload: { stat, threshold },
-      })),
+      facts: warningFacts(warnings),
     };
   };
 }

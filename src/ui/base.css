@@ -1165,6 +1165,60 @@ kbd {
   max-height: calc(100dvh - 16px);
 }
 
+/* Space between the rests, so each keeps its own warning and hint. */
+.rest-choices {
+  display: grid;
+  gap: 20px;
+}
+
+/* Night falls over the world, slowly unless motion is reduced. */
+.panel.night::backdrop {
+  background: rgb(6 10 24 / 88%);
+}
+
+:root[data-motion='full'] .panel.night::backdrop {
+  animation: nightfall 900ms ease-out;
+}
+
+@keyframes nightfall {
+  from {
+    background: rgb(6 10 24 / 0%);
+  }
+}
+
+.wake-time {
+  font-size: 1.25rem;
+  color: var(--amber);
+}
+
+.wake-changes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.wake-changes > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.wake-changes dd {
+  position: relative;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Only for reading aloud. On one line, so the words stay apart. */
+.spoken {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .panel-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

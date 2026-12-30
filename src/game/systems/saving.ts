@@ -1,4 +1,4 @@
-import type { GameState } from '../core/state.ts';
+import type { GameState, SaveReason } from '../core/state.ts';
 
 /**
  * Until food, hazards and emergency recovery are implemented, a critical cat
@@ -14,3 +14,18 @@ export const canSaveVitals = ({ player, tutorial }: Readonly<GameState>): boolea
 /** Saving by hand needs the safety of the camp. */
 export const canSaveByHand = (state: Readonly<GameState>): boolean =>
   state.player.pos.zone === 'camp' && canSaveVitals(state);
+
+/**
+ * GDD §18.1: a new day saves outside as well once it is safe, a camp return or
+ * a save by hand only in camp. One snapshot serves all reasons, so one that may
+ * save here is enough, and a failed camp save never holds back the new day.
+ * Hazards, combat and actions must join this guard.
+ */
+export const canCheckpoint = (
+  state: Readonly<GameState>,
+  reasons: readonly SaveReason[],
+): boolean =>
+  reasons.length > 0 &&
+  (reasons.every((reason) => reason === 'manual' || reason === 'return')
+    ? canSaveByHand(state)
+    : canSaveVitals(state));
