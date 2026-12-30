@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Bindings } from '../bindings.ts';
 import { Portrait } from '../cat.tsx';
+import { clockText } from '../time.ts';
 import { Icon } from './icons.tsx';
 import { Minimap } from './Minimap.tsx';
 import { goalName, placeOf, zoneName } from './places.ts';
 import type { Play, PlayView } from './port.ts';
-import { clockText } from './time.ts';
 import { TouchControls } from './TouchControls.tsx';
 import { useBrief, useVitals } from './use-play.ts';
 

@@ -22,8 +22,15 @@ export const de = {
   'common.mainMenu': 'Hauptmenü',
 
   'death.title': 'Dein Weg endet hier nicht.',
-  'death.text': 'Du kannst am letzten Speicherpunkt weiterspielen.',
+  'death.checkpoint': 'Dein letzter Speicherpunkt: Tag {day}, {time} Uhr, {zone}.',
+  'death.lost': 'Seitdem hast du etwa {time} gespielt. Diese Zeit geht verloren.',
+  'death.lostLittle': 'Seitdem hast du weniger als eine Minute gespielt.',
+  'death.elsewhere': 'Er wurde in einem anderen Tab gespeichert.',
+  'death.unusable':
+    'Dein letzter Speicherpunkt lässt sich nicht laden. In deinen Spielständen siehst du, was noch da ist.',
   'death.load': 'Letzten Speicherpunkt laden',
+  'death.slots': 'Spielstände ansehen',
+  'death.leave': 'Zum Hauptmenü',
   'death.loading': 'Speicherpunkt wird geladen …',
   'death.failed': 'Der Speicherpunkt konnte nicht gelesen werden. Bitte versuche es erneut.',
 

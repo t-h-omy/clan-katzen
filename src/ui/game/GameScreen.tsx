@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Preferences } from '../ports.ts';
 import { Settings } from '../start/Settings.tsx';
+import { DeathPanel } from './DeathPanel.tsx';
 import { Hud } from './Hud.tsx';
 import { Panel } from './Panel.tsx';
 import { PauseMenu } from './PauseMenu.tsx';
@@ -17,51 +18,32 @@ export function GameScreen({
   preferences,
   onChange,
   onLeave,
+  onSlots,
   onReload,
 }: {
   play: Play;
   preferences: Preferences;
   onChange: (change: Partial<Preferences>) => void;
   onLeave: () => void;
-  onReload: () => Promise<boolean>;
+  onSlots: () => Promise<void>;
+  onReload: (revision: number) => Promise<boolean>;
 }) {
   const view = usePlayView(play);
   const vitals = useVitals(play);
   const [portraitSeen, setPortraitSeen] = useState(false);
-  const [reloading, setReloading] = useState(false);
-  const [reloadFailed, setReloadFailed] = useState(false);
   const { panel, target } = view;
 
+  const hud = (
+    <Hud play={play} view={view} bindings={preferences.bindings} minimap={preferences.minimap} />
+  );
+
+  // The HUD stays, so that everything fades out together.
   if (vitals.dead) {
     return (
-      <Panel
-        title={text('death.title')}
-        onClose={() => {}}
-        footer={
-          <button type="button" onClick={onLeave}>
-            {text('common.mainMenu')}
-          </button>
-        }
-      >
-        <p>{text('death.text')}</p>
-        <button
-          type="button"
-          className="primary"
-          autoFocus
-          disabled={reloading}
-          onClick={() => {
-            setReloading(true);
-            setReloadFailed(false);
-            void onReload().then((ok) => {
-              setReloading(false);
-              if (!ok) setReloadFailed(true);
-            });
-          }}
-        >
-          {text(reloading ? 'death.loading' : 'death.load')}
-        </button>
-        {reloadFailed && <p role="alert">{text('death.failed')}</p>}
-      </Panel>
+      <>
+        {hud}
+        <DeathPanel play={play} onLeave={onLeave} onSlots={onSlots} onReload={onReload} />
+      </>
     );
   }
   if (panel === 'settings') {
@@ -77,7 +59,7 @@ export function GameScreen({
   }
   return (
     <>
-      <Hud play={play} view={view} bindings={preferences.bindings} minimap={preferences.minimap} />
+      {hud}
       {view.touch && !portraitSeen && (
         <div className="turn-hint notice">
           <p>{text('hud.portrait')}</p>

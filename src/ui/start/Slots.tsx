@@ -4,13 +4,8 @@ import type { SaveEnvelope } from '../../game/core/save.ts';
 import { Portrait } from '../cat.tsx';
 import { Confirm, Screen } from '../parts.tsx';
 import type { Attempt, SlotActions, SlotCard, SlotList } from '../ports.ts';
+import { playedText } from '../time.ts';
 
-function playedText(ms: number): string {
-  const total = Math.floor(ms / 60_000);
-  const minutes = total % 60;
-  if (total < 60) return text('slots.minutes', { minutes });
-  return text('slots.hours', { hours: Math.floor(total / 60), minutes });
-}
 const dateText = (iso: string) =>
   new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -145,24 +140,28 @@ export function Slots({
     }
   };
 
-  const named = (card: SlotCard, key: 'load' | 'export' | 'import' | 'remove' | 'convert') => ({
+  const named = (
+    card: SlotCard,
+    key: 'load' | 'loadPrevious' | 'export' | 'import' | 'remove' | 'convert',
+  ) => ({
     type: 'button' as const,
     disabled: busy,
     'aria-label': `${text(`slots.${key}`)}, ${text('slots.name', { slot: card.slotId })}`,
   });
 
+  const loadKey = ({ status }: SlotCard) => (status === 'previous' ? 'loadPrevious' : 'load');
   const buttons = (card: SlotCard) => (
     <>
       {'envelope' in card && (
         <>
           <button
-            {...named(card, 'load')}
+            {...named(card, loadKey(card))}
             className="primary"
             onClick={() => {
               onLoad(card);
             }}
           >
-            {text(card.status === 'previous' ? 'slots.loadPrevious' : 'slots.load')}
+            {text(`slots.${loadKey(card)}`)}
           </button>
           <button
             {...named(card, 'export')}

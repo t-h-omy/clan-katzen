@@ -18,6 +18,8 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
     // A held key must not close the menu it has just opened.
     if (event.code === 'Escape' && event.repeat) event.preventDefault();
     const { panel, away, targets } = play.view();
+    // Nothing is left to steer. The keys belong to the buttons that lead back.
+    if (play.vitals().dead) return;
     // Dialogs close themselves. Only the settings are a whole screen.
     if (event.code === 'Escape' && panel === 'settings') {
       if (!event.repeat && !document.querySelector('dialog[open]')) play.close(panel);

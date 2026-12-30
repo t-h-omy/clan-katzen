@@ -89,6 +89,17 @@ export interface PlayView {
   wake: WakeReport | undefined;
 }
 
+/** The last save, as the way back after death. */
+export interface Checkpoint {
+  /** Rises with every save in the slot, also from another tab. */
+  revision: number;
+  day: number;
+  minuteOfDay: number;
+  zone: ZoneId;
+  /** Active play since then. Sleep takes none. Undefined if another tab has saved. */
+  lostMs: number | undefined;
+}
+
 export interface Play {
   readonly look: Appearance;
   readonly atlas: Atlas;
@@ -111,6 +122,8 @@ export interface Play {
   /** Rests from the open place panel. False when that is not possible now. */
   rest(mode: RestMode): boolean;
   save(): Promise<void>;
+  /** Reads the last save again. Undefined if it cannot be loaded as it is. */
+  checkpoint(): Promise<Checkpoint | undefined>;
   /** Writes the running game into a file. */
   exportNow(): Promise<Problem | undefined>;
   hasUnsaved(): boolean;

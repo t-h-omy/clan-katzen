@@ -140,32 +140,26 @@ export function App({ host }: { host: CanvasHost }) {
     setGame(startPlay(state, { store, slotId, revision, options, touch, download }));
     go('game');
   };
-  const leaveGame = () => {
+  const leaveGame = (to: 'menu' | 'slots') => {
     game?.dispose();
     activeSlot.current = undefined;
     setGame(undefined);
-    swap('menu');
+    swap(to);
   };
-  const reloadCheckpoint = async (): Promise<boolean> => {
+  /** The slots screen offers damaged previous generations explicitly. */
+  const leaveToSlots = async () => {
+    await refresh();
+    if (live.current.game === game) leaveGame('slots');
+  };
+  /** Loads only the save that the death screen has named. */
+  const reloadCheckpoint = async (revision: number): Promise<boolean> => {
     const slot = activeSlot.current;
     if (!store || !slot || !game) return false;
-    try {
-      const read = await store.inspect(slot);
-      if (activeSlot.current !== slot || live.current.game !== game) return false;
-      if (read.status === 'ready') play(slot, read.revision, read.envelope.payload);
-      else {
-        // The slots screen offers damaged previous generations explicitly.
-        await refresh();
-        if (activeSlot.current !== slot || live.current.game !== game) return false;
-        game.dispose();
-        activeSlot.current = undefined;
-        setGame(undefined);
-        swap('slots');
-      }
-      return true;
-    } catch {
-      return false;
-    }
+    const read = await store.inspect(slot);
+    if (activeSlot.current !== slot || live.current.game !== game) return false;
+    if (read.status !== 'ready' || read.revision !== revision) return false;
+    play(slot, revision, read.envelope.payload);
+    return true;
   };
   const loadSlot = (card: SlotCard) => {
     if ('envelope' in card) play(card.slotId, card.revision, card.envelope.payload);
@@ -286,7 +280,10 @@ export function App({ host }: { host: CanvasHost }) {
         play={game}
         preferences={preferences}
         onChange={change}
-        onLeave={leaveGame}
+        onLeave={() => {
+          leaveGame('menu');
+        }}
+        onSlots={leaveToSlots}
         onReload={reloadCheckpoint}
       />
     );

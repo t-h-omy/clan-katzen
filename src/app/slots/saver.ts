@@ -23,6 +23,8 @@ export interface SaverOptions {
 }
 export interface Saver {
   readonly status: SaverStatus;
+  /** Of the save that this game has loaded or written last. */
+  readonly revision: number;
   /** Requested but not yet written, including those of a failed save. */
   readonly reasons: readonly SaveReason[];
   /** Collects reasons until the next flush. */
@@ -95,6 +97,9 @@ export function createSaver({ store, session, slotId, ...options }: SaverOptions
   return {
     get status() {
       return status;
+    },
+    get revision() {
+      return revision;
     },
     get reasons() {
       return held ? orderReasons([...held.reasons, ...pending]) : pending;

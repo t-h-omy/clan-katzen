@@ -512,6 +512,15 @@ export function createPlay({
         retryWhenSafe = false;
       }
     },
+    async checkpoint() {
+      const read = await setup.store.inspect(setup.slotId);
+      if (read.status !== 'ready') return undefined;
+      const { revision } = read;
+      const { day, minuteOfDay, player, world: saved } = read.envelope.payload;
+      const isOwn = revision === saver.revision;
+      const lostMs = isOwn ? state.world.playedTime - saved.playedTime : undefined;
+      return { revision, day, minuteOfDay, zone: player.pos.zone, lostMs };
+    },
     async exportNow() {
       const result =
         saver.status.kind === 'unsaved'

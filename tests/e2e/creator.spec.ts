@@ -1,9 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-
-const button = (page: Page, name: string | RegExp) =>
-  page.getByRole('button', { name, exact: true });
-const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
+import { button, heading, stored } from './helpers.ts';
 
 async function openCreator(page: Page, slot = 1) {
   await page.goto('./');
@@ -47,35 +44,6 @@ async function leaveWithoutSaving(page: Page) {
   await confirm.getByRole('button', { name: 'Beenden', exact: true }).click();
   await expect(heading(page, 'Clan-Katzen')).toBeVisible();
 }
-/** Everything the slots hold, to prove that nothing was written. */
-const stored = (page: Page) =>
-  page.evaluate(async () => {
-    const all: unknown[] = [];
-    for (const { name } of await indexedDB.databases()) {
-      if (!name) continue;
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(name);
-        request.onsuccess = () => {
-          resolve(request.result);
-        };
-        request.onerror = () => {
-          reject(new Error('open failed'));
-        };
-      });
-      for (const store of db.objectStoreNames) {
-        all.push(
-          await new Promise((resolve) => {
-            const request = db.transaction(store).objectStore(store).getAll();
-            request.onsuccess = () => {
-              resolve(request.result);
-            };
-          }),
-        );
-      }
-      db.close();
-    }
-    return JSON.stringify(all);
-  });
 /** Writes fail with a full disk until the page sets `full` to false. */
 const fillDisk = (page: Page) =>
   page.evaluate(() => {

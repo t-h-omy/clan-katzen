@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { RestMode } from '../../game/core/commands.ts';
+import { clockText } from '../time.ts';
 import { Panel } from './Panel.tsx';
 import type { Play, PlayView, RestAnswer, RestChoices as Choices, WakeReport } from './port.ts';
-import { clockText } from './time.ts';
 
 /** Shortest first, so a tired cat loses no more of its day than needed. */
 const MODES = ['nap', 'gathering', 'night'] as const satisfies readonly RestMode[];

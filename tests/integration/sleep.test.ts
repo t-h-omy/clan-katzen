@@ -15,26 +15,12 @@ import { createSession } from '../../src/game/systems/session.ts';
 import { NORMALS, seatsOf } from '../../src/game/world/portals.ts';
 import { standsAt } from '../../src/game/world/validate-maps.ts';
 import { createWorld } from '../../src/game/world/world.ts';
+import { atDen } from '../fixtures/den.ts';
 import { sliceGame } from '../fixtures/game.ts';
 import { codecFixture } from '../fixtures/saves.ts';
 
 const world = createWorld(content);
 const STEPS_PER_HOUR = 750;
-
-/** Free play after the tutorial, standing at the apprentice den. */
-function atDen(day: number, minute: number): GameState {
-  const state = sliceGame();
-  state.tutorial.stage = 'done';
-  const den = content.pois.find(({ id }) => id === 'apprenticeDen');
-  if (!den) throw new Error('den missing');
-  const [spot] = standsAt(world, den, balance.movement.interactionRange);
-  if (!spot) throw new Error('no place to stand at the den');
-  state.player.pos = { zone: 'camp', ...spot };
-  state.tick = tickAt(day, minute);
-  Object.assign(state, calendarAt(state.tick));
-  state.schedule.lastBoundary = state.tick - (state.tick % STEPS_PER_HOUR);
-  return state;
-}
 
 /** Production rules with every processed boundary written down. */
 function recordingRules() {
@@ -286,6 +272,8 @@ describe('sleeping in the running game', () => {
     await Promise.resolve();
     expect(write).not.toHaveBeenCalled();
     expect((await store.inspect('1')).revision).toBe(1);
+    const back = { revision: 1, day: 9, minuteOfDay: 21 * 60, zone: 'camp', lostMs: 0 };
+    expect(await play.checkpoint()).toEqual(back);
     play.dispose();
   });
 
@@ -412,6 +400,21 @@ describe('SIM-03 and SAVE-03 in the running game', () => {
     play.dispose();
   });
 
+  it('names the save that the way back would load now', async () => {
+    const { play, store } = await setup(atDen(9, 21 * 60));
+    // The time since the save of another tab is unknown.
+    expect((await store.commit('1', 1, beforeDawnOutside())).ok).toBe(true);
+    const back = { revision: 2, day: 1, minuteOfDay: 359, zone: 'sand', lostMs: undefined };
+    expect(await play.checkpoint()).toEqual(back);
+    // An older generation is not promised here. The list of saves offers it with its date.
+    const read = await store.inspect('1');
+    if (read.status !== 'ready') throw new Error('checkpoint unavailable');
+    const older = { ...read, status: 'previous', problem: 'malformed' } as const;
+    vi.spyOn(store, 'inspect').mockResolvedValueOnce(older);
+    expect(await play.checkpoint()).toBeUndefined();
+    play.dispose();
+  });
+
   it('reloads exactly the morning after a later starvation and continues like the first run', async () => {
     const start = atDen(9, 21 * 60);
     start.player.hp = 5;
@@ -442,6 +445,14 @@ describe('SIM-03 and SAVE-03 in the running game', () => {
     expect(first[99]?.cat?.pos).not.toEqual(first[0]?.cat?.pos);
     expect(first.at(0)?.vitals.weather).toBe('rain');
     expect(first.at(-1)?.vitals.weather).toBe('cloudy');
+    // The way back names the morning. Only active play since then is lost.
+    expect(await play.checkpoint()).toEqual({
+      revision: 2,
+      day: 10,
+      minuteOfDay: 360,
+      zone: 'camp',
+      lostMs: first.length * 50,
+    });
     const after = await store.inspect('1');
     if (after.status !== 'ready') throw new Error('checkpoint unavailable');
     expect(after.revision).toBe(2);

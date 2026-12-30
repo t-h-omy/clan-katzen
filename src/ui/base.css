@@ -1171,6 +1171,12 @@ kbd {
   gap: 20px;
 }
 
+/* These open without being asked for, so at first they take no press. See Panel.tsx. */
+.panel.night,
+.panel.death {
+  --settle-ms: 400;
+}
+
 /* Night falls over the world, slowly unless motion is reduced. */
 .panel.night::backdrop {
   background: rgb(6 10 24 / 88%);
@@ -1180,9 +1186,30 @@ kbd {
   animation: nightfall 900ms ease-out;
 }
 
+/* After death the world fades out first, then the words appear. */
+.panel.death::backdrop {
+  background: rgb(6 10 24 / 95%);
+}
+
+:root[data-motion='full'] .panel.death::backdrop {
+  animation: nightfall 1600ms ease-in-out;
+}
+
+/* A press must not reach a button before half of it can be seen. */
+:root[data-motion='full'] .panel.death {
+  --settle-ms: 1300;
+  animation: appear 800ms ease-out 1000ms backwards;
+}
+
 @keyframes nightfall {
   from {
     background: rgb(6 10 24 / 0%);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
   }
 }
 
