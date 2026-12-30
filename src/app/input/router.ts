@@ -23,6 +23,7 @@ export class InputRouter {
   readonly #held = new Map<string, Action>();
   readonly #latched = new Set<Holdable>();
   readonly #modes: () => HoldModes;
+  #lastMode: Holdable | undefined;
   #stick: { source: string; vector: Vec2 } | undefined;
   /** The device that moved last while not neutral steers. */
   #steering: 'keys' | 'stick' = 'keys';
@@ -41,6 +42,7 @@ export class InputRouter {
     if (isHoldable(action) && this.#modes()[action] === 'toggle') {
       if (!this.#latched.delete(action)) this.#latched.add(action);
     }
+    if (isHoldable(action) && this.#requested(action)) this.#lastMode = action;
     return true;
   }
 
@@ -58,13 +60,20 @@ export class InputRouter {
   clear(): void {
     this.#held.clear();
     this.#latched.clear();
+    this.#lastMode = undefined;
     this.#stick = undefined;
     this.#sent = undefined;
   }
 
-  isOn(action: Holdable): boolean {
+  #requested(action: Holdable): boolean {
     if (this.#modes()[action] === 'toggle') return this.#latched.has(action);
     return [...this.#held.values()].includes(action);
+  }
+
+  isOn(action: Holdable): boolean {
+    if (!this.#requested(action)) return false;
+    const other = action === 'sprint' ? 'sneak' : 'sprint';
+    return !this.#requested(other) || this.#lastMode === action;
   }
 
   get move(): Vec2 {

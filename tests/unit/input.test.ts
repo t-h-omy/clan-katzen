@@ -78,6 +78,32 @@ describe('InputRouter', () => {
     input.release('b');
     expect(input.isOn('sneak')).toBe(false);
   });
+
+  it('uses the last activated mode and falls back when it is released', () => {
+    const input = router({ sprint: 'hold', sneak: 'hold' });
+    input.press('c', 'sneak');
+    input.press('shift', 'sprint');
+    expect([input.isOn('sprint'), input.isOn('sneak')]).toEqual([true, false]);
+    input.release('shift');
+    expect([input.isOn('sprint'), input.isOn('sneak')]).toEqual([false, true]);
+    input.press('shift', 'sprint');
+    input.release('c');
+    input.press('c', 'sneak');
+    expect([input.isOn('sprint'), input.isOn('sneak')]).toEqual([false, true]);
+    input.clear();
+    expect([input.isOn('sprint'), input.isOn('sneak')]).toEqual([false, false]);
+  });
+
+  it('falls back to a toggled mode after the other mode is toggled off', () => {
+    const input = router({ sprint: 'toggle', sneak: 'toggle' });
+    input.press('c', 'sneak');
+    input.release('c');
+    input.press('shift', 'sprint');
+    input.release('shift');
+    expect([input.isOn('sprint'), input.isOn('sneak')]).toEqual([true, false]);
+    input.press('shift', 'sprint');
+    expect([input.isOn('sprint'), input.isOn('sneak')]).toEqual([false, true]);
+  });
 });
 
 describe('bindings', () => {

@@ -4,7 +4,7 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 
 | Punkt | Stand |
 |---|---|
-| Zweig | `codex/k07-fortsetzung`, lokal auf Basis von `claude/t-h-omyclan-katzen-planning-docs` |
+| Zweig | `codex/k07-fortsetzung` auf GitHub, auf Basis von `claude/t-h-omyclan-katzen-planning-docs` |
 | Basis | `main` bei `0ac6dba` |
 | Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
 | Abgeschlossen | Planungsimport, Freigaben, K01–K06 |
@@ -22,7 +22,7 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 - `rest-plan.ts` und `rest-advance.ts` planen und simulieren Ruhezeiten einschließlich Versammlungswarnung, Tagesgrenzen und Todesunterbrechung. Sie sind noch nicht mit Session, Benutzeroberfläche oder Questzustand verbunden. Vor Einbindung müssen Kampf, laufende Aktion, Setpieces und Tutorialziele autoritativ geprüft werden; die übergebene Tutorialbereitschaft muss unmittelbar aus dem aktuellen Questzustand stammen. Der Scheduler-Callback muss Ereignisse und Questfolgen an jeder Grenze mit dem jeweiligen Tick genau einmal verarbeiten. Seine zurückgegebenen Facts sind nur ein Protokoll und dürfen nicht nachträglich erneut zugestellt werden. Bei Tod muss der Rollback alle Änderungen seit dem letzten Speicherpunkt verwerfen. Ein verkürztes Nickerchen zählt nur mit seiner tatsächlichen Dauer.
 - Die Unit- und Integrationstests bestanden mit `npx vitest run --maxWorkers=1 --testTimeout=20000` für 429 Tests. Lint, Format, Typprüfung und Inhaltsprüfung bestanden. Beide Produktionsbuilds waren erfolgreich. Ein früherer Lauf mit zwei Workern scheiterte am 5-Sekunden-Zeitlimit eines Kartentests. Eine Browser-Einzelprüfung für Erstellen, Neuladen und Fortsetzen bestand. Ein paralleler Chromium-Gesamtlauf überschritt Zeitlimits und wurde abgebrochen. Tests für Firefox und WebKit konnten nicht installiert werden.
 - Ein weiterer Chromium-Lauf mit einem Worker erreichte mindestens elf Fälle, davon zehn erfolgreich; der Export-/Import-Fall überschritt das 90-Sekunden-Limit. Beim Neustart der Umgebung lag kein Gesamtergebnis vor. Fehlerkontext: Spielbildschirm nach Import bereits sichtbar; der vollständige Fall muss unter geeigneten Laufzeitbedingungen wiederholt werden. Nicht als bestanden werten.
-- Weiterhin offen sind unter anderem die vollständige hybride Pointerprüfung, Kartenmarkierung per Maus, die Regel „zuletzt aktivierter Bewegungsmodus“, HUD- und Screenreader-Abnahme, alle Zielgrößen und der gesamte End-to-End-Weg. Keine K07-Abnahme und kein fertiger erster Spieltag.
+- Sprint und Schleichen verwenden nun den zuletzt aktivierten Modus; nach dessen Freigabe greift ein noch aktiver anderer Modus wieder. Hold und Toggle sind durch Unit-Tests abgedeckt. Weiterhin offen sind unter anderem die vollständige hybride Pointerprüfung, Kartenmarkierung per Maus, HUD- und Screenreader-Abnahme, alle Zielgrößen und der gesamte End-to-End-Weg. Keine K07-Abnahme und kein fertiger erster Spieltag.
 
 ## Bewusste Abweichungen seit K02
 
