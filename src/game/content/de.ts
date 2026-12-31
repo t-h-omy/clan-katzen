@@ -314,6 +314,7 @@ export const de = {
   'hud.low': 'Niedrig',
   'hud.blocked': '{zone} ist noch gesperrt. Bleib in Lager und Sandkuhle.',
   'hud.look': '{place} ansehen',
+  'hud.unknownPlace': 'Unbekannter Ort. Geh näher heran.',
   'hud.goal': '{place}, {tiles} Felder',
   'hud.goalVia': '{place} über {zone}',
   'hud.goalEnd': 'Route beenden',
@@ -390,6 +391,7 @@ export const de = {
   'map.legend.passage': 'Durchgang',
   'map.legend.border': 'Fremdes Gebiet',
   'map.legend.way': 'Route',
+  'map.legend.pin': 'Dein Ziel',
   'map.destinations': 'Ziele',
   'map.exits': 'Durchgänge: {zones}',
   'map.locked': 'Noch gesperrt',
@@ -398,6 +400,12 @@ export const de = {
   'map.end': 'Route beenden',
   'map.set': 'Route nach {place} gesetzt.',
   'map.noWay': 'Dorthin führt kein Weg.',
+  'map.hint':
+    'Mit einem Rechtsklick auf die Karte markierst du einen entdeckten Ort oder ein Gebiet.',
+  'map.there': 'Du bist schon dort.',
+  'map.noPlace': 'Hier kennst du keinen Ort.',
+  'map.unknownZone': 'Dieses Gebiet kennst du noch nicht.',
+  'map.lockedZone': '{zone} ist noch gesperrt.',
   'map.unknownCount': 'Unbekannte Gebiete: {count}. Du lernst sie auf deinen Wegen kennen.',
 
   'zone.camp': 'DonnerClan-Lager',

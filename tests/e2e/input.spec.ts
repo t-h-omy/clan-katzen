@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { atDen } from '../fixtures/den.ts';
 import { button, heading, setScale, settled } from './helpers.ts';
 import {
   atOnce,
@@ -293,7 +294,7 @@ test.describe('with touch', () => {
     await startWalk(page, 'tap');
     await tapDen(page);
     await page.keyboard.press('Escape');
-    await page.setViewportSize({ width: 360, height: 640 });
+    await page.setViewportSize({ width: 360, height: 560 });
     const { x, y, width, height } = await boxOf(button(page, 'Trotzdem spielen'));
     await settled(page);
     // The right end of the button covers the den.
@@ -457,7 +458,9 @@ test.describe('with touch', () => {
       page,
     }) => {
       await page.setViewportSize({ width: 360, height: 640 });
-      await startWalk(page, 'tap');
+      const state = atDen(9, 1260);
+      state.world.discoveries.push('leaderDen');
+      await startWalk(page, 'tap', state);
       const hand = await fingersOn(page);
       const stick = await middle(page.locator('.stick'));
       const tap = (at: { x: number; y: number }, to = at) =>
@@ -517,14 +520,14 @@ test.describe('with touch', () => {
       await expect(page).toHaveTitle('world');
       await page.keyboard.press('Escape');
 
-      // In a menu each finger presses as well, but not what has moved below it by then.
+      // In a menu each finger presses as well, but not what has moved below it by then. Where
+      // the whole map fits, its answer moves the list.
+      await page.setViewportSize({ width: 360, height: 1600 });
       await page.keyboard.press('KeyM');
       const list = page.getByRole('dialog', { name: 'Karte' });
       await expect(list).toBeVisible();
       await settled(page);
-      const den = list.getByRole('button', { name: /Schülerbau/ });
-      await den.scrollIntoViewIfNeeded();
-      const { x: start, y: top } = await boxOf(den);
+      const { x: start, y: top } = await boxOf(list.getByRole('button', { name: /Kriegerbau/ }));
       const edge = { x: start + 20, y: top + 4 };
       const onWood = await middle(list.getByRole('button', { name: /Eichenwald/ }));
       await atOnce(page, async () => {
@@ -534,7 +537,7 @@ test.describe('with touch', () => {
       });
       await settled(page);
       await expect(list.getByRole('status')).toHaveText('Route nach Eichenwald gesetzt.');
-      await spotOn(page, { ...edge, width: 1, height: 1 }, '[aria-label*=Kriegerbau]');
+      await spotOn(page, { ...edge, width: 1, height: 1 }, '[aria-label*=Anführerbau]');
     });
 
     test('a swipe takes nothing from the next press without a finger', async ({ page }) => {

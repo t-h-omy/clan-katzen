@@ -13,6 +13,7 @@ import {
   SIZES,
   unreachable,
 } from './helpers.ts';
+import { boxOf, spotOf, spotOn } from './steering.ts';
 
 test('a double click or a double Enter only opens the den', async ({ page }) => {
   await importSave(page, await saveOf(atDen(9, 21 * 60)));
@@ -89,6 +90,19 @@ test.describe('in the game', () => {
         expect(await overlaps(page), where).toEqual([]);
         expect(await unreachable(page), where).toEqual([]);
       };
+      /** However long a text gets in another font, the controls stay where they are. */
+      const stretch = async (part: string, then?: () => Promise<void>) => {
+        const controls = page.locator('.hud-bottom');
+        const before = await boxOf(controls);
+        const style = await page.addStyleTag({ content: `${part} { min-height: 100vh }` });
+        const stretched = await boxOf(page.locator(part).filter({ visible: true }).first());
+        expect(stretched.height, part).toBeGreaterThanOrEqual(height);
+        expect(await boxOf(controls), part).toEqual(before);
+        await then?.();
+        await style.evaluate((element) => {
+          element.parentNode?.removeChild(element);
+        });
+      };
       const state = atDen(9, 21 * 60);
       const name = 'Schwarzwaldnebelpfote';
       Object.assign(state.player, {
@@ -96,6 +110,10 @@ test.describe('in the game', () => {
         apprenticeName: name,
         currentName: name,
       });
+      // The longest goal: the name of a place and that of the zone on the way.
+      state.world.zones.clearing.visited = true;
+      state.world.discoveries.push('apprenticeDen', 'gatheringRock');
+      state.world.target = { zone: 'clearing', place: 'gatheringRock' };
       await importSave(page, await saveOf(state));
       await expect(page.getByText('Platz 1 wurde importiert.')).toBeVisible();
 
@@ -137,14 +155,35 @@ test.describe('in the game', () => {
           await expect(panel).toBeHidden();
         }
 
-        // The first touch brings the touch controls and in portrait a hint below it.
-        await page.touchscreen.tap(width / 2, height * 0.35);
+        // The first touch brings the touch controls and in portrait a hint. With the largest
+        // text the smallest screen has no room left for a message above it.
+        await expect(page.locator('.banner:visible')).toHaveCount(0);
+        const edge = {
+          x: width * 0.85,
+          y: height * 0.35,
+          width: width * 0.1,
+          height: height * 0.3,
+        };
+        const empty = await spotOn(page, edge, 'canvas');
+        await page.touchscreen.tap(empty.x, empty.y);
         await expect(page.locator('.stick')).toBeVisible();
         await check(`touch at ${String(scale)} %`);
-        if (height > width) await button(page, 'Trotzdem spielen').tap();
+        if (height > width) {
+          // A press on its text is none on the world behind it.
+          await spotOn(page, await boxOf(page.locator('.turn-hint p')), '.turn-hint');
+          await stretch('.turn-hint p', () => button(page, 'Trotzdem spielen').tap());
+        }
         await expect(page.locator('.turn-hint')).toBeHidden();
         await check(`touch without the hint at ${String(scale)} %`);
+        // An answer comes together with the goal.
+        const { x, y } = spotOf(page, state, 'elderDen', 1);
+        const around = { x: x - 40, y: y - 40, width: 80, height: 80 };
+        const far = await spotOn(page, around, 'canvas');
+        await page.touchscreen.tap(far.x, far.y);
+        await expect(page.getByText('Unbekannter Ort. Geh näher heran.')).toBeVisible();
+        await check(`answer at ${String(scale)} %`);
       }
+      await stretch('.goal, .banner');
     });
   }
 });

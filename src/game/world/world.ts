@@ -35,6 +35,19 @@ export function createWorld({ zones, portals }: Pick<ContentPack, 'zones' | 'por
     fields.set(portal.id, field);
     return field;
   };
+  let last: { zone: ZoneId; tile: number; costs: Float64Array } | undefined;
+  /** Costs from here. Kept, because the way to a place is asked for each spot beside it. */
+  const departure = (from: Position) => {
+    const { zone } = from;
+    const grid = grids[zone];
+    const tile = tileAt(grid, from);
+    if (last?.zone !== zone || last.tile !== tile) {
+      // Whoever already stands on foreign land has to cross it to get out.
+      const costs = costsFrom(grid, from, { foreign: grid.foreign[tile] === 1 });
+      last = { zone, tile, costs };
+    }
+    return last.costs;
+  };
   const reachableTiles = new Map<ZoneId, Uint8Array>();
 
   return {
@@ -57,7 +70,7 @@ export function createWorld({ zones, portals }: Pick<ContentPack, 'zones' | 'por
 
     route(from, to) {
       const goal = tileAt(grids[to.zone], to);
-      const start = costsFrom(grids[from.zone], from);
+      const start = departure(from);
       let best = {
         cost: from.zone === to.zone ? (start[goal] ?? Infinity) : Infinity,
         portals: [] as Id[],

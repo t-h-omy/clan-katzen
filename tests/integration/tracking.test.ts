@@ -27,7 +27,15 @@ function setup() {
       command: { type: 'Track', target },
     });
   const open = () => session.setLease({ type: 'acquire', owner: 'map', reason: 'map' });
-  return { session, choose, open };
+  /** As from a click in the running game. */
+  const mark = (target: MapTarget | undefined) =>
+    session.enqueue({
+      generation: 1,
+      step: session.snapshot().world.activeStep,
+      seq: ++seq,
+      command: { type: 'Track', target },
+    });
+  return { session, choose, open, mark };
 }
 
 describe('saved map destination', () => {
@@ -89,6 +97,57 @@ describe('saved map destination', () => {
       { type: 'trackingChanged', payload: { target: undefined } },
     ]);
     expect(session.step().facts).toEqual([]);
+  });
+
+  it('takes a destination on a live step and tells about each change once', () => {
+    const { session, mark } = setup();
+    const changes = () =>
+      session
+        .step()
+        .facts.map(({ type, payload }) => [type, 'target' in payload ? payload.target : payload]);
+    expect(mark(rock).status).toBe('queued');
+    expect(session.snapshot().world).not.toHaveProperty('target');
+    expect(changes()).toEqual([['trackingChanged', rock]]);
+    expect(session.snapshot().world.target).toStrictEqual(rock);
+    mark(rock);
+    expect(changes()).toEqual([]);
+    // Of several commands in one step the last one counts.
+    mark(undefined);
+    mark(hollow);
+    expect(changes()).toEqual([['trackingChanged', hollow]]);
+    mark(rock);
+    mark(undefined);
+    expect(changes()).toEqual([['trackingChanged', undefined]]);
+    expect(session.snapshot().world).not.toHaveProperty('target');
+  });
+
+  it('keeps the previous choice on an illegal live command', () => {
+    const { session, mark } = setup();
+    mark(hollow);
+    session.step();
+    for (const target of [
+      { zone: 'oak' },
+      { zone: 'camp' },
+      { zone: 'camp', place: 'pile' },
+      { zone: 'sand', place: 'highRock' },
+    ] as const) {
+      mark(target);
+      expect(session.step().facts).toEqual([]);
+      expect(session.snapshot().world.target).toEqual(hollow);
+    }
+  });
+
+  it.each([undefined, hollow])('never swaps %o for a place that is already in reach', (goal) => {
+    const state = sliceGame();
+    state.world.discoveries.push(rock.place);
+    if (goal) state.world.target = goal;
+    state.player.pos = { zone: 'camp', x: 24.5, y: 10.75 };
+    const session = createSession(state, tracking, 1);
+    const command = { type: 'Track', target: rock } as const;
+    session.enqueue({ generation: 1, step: 0, seq: 1, command });
+    const frame = session.step();
+    expect(frame.state.world.target).toEqual(goal);
+    expect(frame.facts).toEqual([]);
   });
 
   it.each([rock, hollow])('clears upon arriving at $zone in the movement phase', (goal) => {

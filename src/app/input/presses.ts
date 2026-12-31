@@ -38,12 +38,12 @@ export function guardPresses(): () => void {
   let counted: Press | undefined;
   let key: Pick<Press, 'layer' | 'at'> | undefined;
 
-  /** The first half has changed what lies here, so the second one was not meant for it. */
+  /** Something else has come up where the first half was, so the second was not meant for it. */
   const isSecondHalf = (press: Press) =>
     counted !== undefined &&
-    (counted.layer !== press.layer || !counted.part?.isConnected) &&
     press.at - counted.at < SETTLE_MS &&
-    isSameSpot(counted, press);
+    isSameSpot(counted, press) &&
+    partOf(document.elementFromPoint(counted.x, counted.y)) !== counted.part;
 
   window.addEventListener(
     'pointerdown',
@@ -96,6 +96,19 @@ export function guardPresses(): () => void {
         event.preventDefault();
         event.stopPropagation();
       } else counted = { ...press, at: event.timeStamp };
+    },
+    { signal, capture: true },
+  );
+
+  window.addEventListener(
+    'contextmenu',
+    (event) => {
+      // Some systems ask for the menu while the button is down, others once it is up.
+      const isFresh = event.timeStamp - liftedAt <= REST_MS;
+      const press = [...down.values()].at(-1) ?? (isFresh ? lifted : undefined);
+      if (!press || layerOf(elementOf(event.target)) === press.layer) return;
+      event.preventDefault();
+      event.stopPropagation();
     },
     { signal, capture: true },
   );

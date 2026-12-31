@@ -307,7 +307,9 @@ describe('running game', () => {
     for (let frame = 1; frame <= 760; frame += 1) play.frame(frame * 50);
     expect(play.vitals().dead).toBe(true);
     play.press('map', 'map');
-    expect(play.view().panel).toBeUndefined();
+    // The den of the warriors, still unknown.
+    play.pointAt({ x: 35.5, y: 15.5 });
+    expect(play.view()).toMatchObject({ panel: undefined, unknownPresses: 0 });
     const saved = await store.inspect('1');
     expect(saved.status).toBe('ready');
     if (saved.status !== 'ready') throw new Error('checkpoint unavailable');
@@ -457,6 +459,214 @@ describe('running game', () => {
     away.open('map');
     expect(away.setGoal({ zone: 'camp' })).toBe(true);
     away.dispose();
+  });
+
+  describe('a press on the world', () => {
+    const warriorDen = { zone: 'camp', place: 'warriorDen' };
+    const at = (id: string, dx = 0, dy = 0) => {
+      const place = content.pois.find((poi) => poi.id === id);
+      if (!place) throw new Error(`no place ${id}`);
+      return { x: place.x + dx, y: place.y + dy };
+    };
+    /** Stands in the middle of the camp, more than six tiles from both dens and the rock. */
+    const inCamp = async (...discoveries: string[]) => {
+      const state = sliceGame();
+      state.world.discoveries = discoveries;
+      const { play, files } = await setup(state);
+      play.frame(0);
+      let ms = 0;
+      const press = (pos: { x: number; y: number }) => {
+        play.pointAt(pos);
+        ms += 50;
+        play.frame(ms);
+        return play.view().goal;
+      };
+      return { play, press, files };
+    };
+
+    it('marks a farther place, never walks there and never takes the mark back', async () => {
+      const { play, press, files } = await inCamp('warriorDen', 'leaderDen');
+      const { x, y } = play.view();
+      expect(press(at('warriorDen'))).toEqual(warriorDen);
+      expect(press(at('warriorDen'))).toEqual(warriorDen);
+      expect(play.view()).toMatchObject({ x, y, panel: undefined, unknownPresses: 0 });
+      expect(play.view().distance).toBeGreaterThan(10);
+      // The next one replaces it.
+      expect(press(at('leaderDen'))).toEqual({ zone: 'camp', place: 'leaderDen' });
+      play.open('pause');
+      await play.save();
+      await play.exportNow();
+      const file = files[0];
+      if (!file) throw new Error('export missing');
+      expect(toObject(file).payload.world.target).toEqual({ zone: 'camp', place: 'leaderDen' });
+      play.dispose();
+    });
+
+    it('means the closest place of this zone up to two and a half tiles away', async () => {
+      const { play, press } = await inCamp('warriorDen', 'leaderDen', 'highRock', 'training');
+      // The training ground lies here in the next zone.
+      expect(press(at('training'))).toBeUndefined();
+      expect(press(at('warriorDen', 0, -2.6))).toBeUndefined();
+      expect(press(at('warriorDen', 0, -2.4))).toEqual(warriorDen);
+      // Between two places that are three tiles apart in both directions.
+      expect(press(at('leaderDen', 1.4, -1.4))).toMatchObject({ place: 'leaderDen' });
+      expect(press(at('leaderDen', 1.6, -1.6))).toMatchObject({ place: 'highRock' });
+      play.dispose();
+    });
+
+    it('reports every press on an unknown place and keeps the mark', async () => {
+      const { play, press } = await inCamp('warriorDen');
+      press(at('warriorDen'));
+      expect(press(at('leaderDen'))).toEqual(warriorDen);
+      expect(play.view().unknownPresses).toBe(1);
+      expect(press(at('leaderDen'))).toEqual(warriorDen);
+      expect(play.view().unknownPresses).toBe(2);
+      // Open ground is no place at all.
+      press({ x: 30, y: 20 });
+      expect(play.view().unknownPresses).toBe(2);
+      play.dispose();
+    });
+
+    it('takes the report back with a new goal, in the world and on the map', async () => {
+      const { play, press } = await inCamp('warriorDen');
+      // The first step finds what lies right beside the cat.
+      press({ x: 30, y: 20 });
+      press(at('leaderDen'));
+      expect(play.view().unknownPresses).toBe(1);
+      expect(press(at('warriorDen'))).toEqual(warriorDen);
+      expect(play.view().unknownPresses).toBe(0);
+      press(at('leaderDen'));
+      expect(play.view().unknownPresses).toBe(1);
+      // Also with the goal that was already there.
+      expect(press(at('warriorDen'))).toEqual(warriorDen);
+      expect(play.view().unknownPresses).toBe(0);
+      press(at('leaderDen'));
+      expect(play.view().unknownPresses).toBe(1);
+      play.open('map');
+      expect(play.setGoal({ zone: 'sand' })).toBe(true);
+      expect(play.view().unknownPresses).toBe(0);
+      play.dispose();
+    });
+
+    it('takes the report back with a find', async () => {
+      const state = atDen(9, 540);
+      state.world.discoveries = [];
+      const { play } = await setup(state);
+      play.frame(0);
+      play.pointAt(at('elderDen'));
+      expect(play.view()).toMatchObject({ found: undefined, unknownPresses: 1 });
+      play.frame(50);
+      expect(play.view()).toMatchObject({ found: 'apprenticeDen', unknownPresses: 0 });
+      play.dispose();
+    });
+
+    it('opens a place in reach and does not mark it', async () => {
+      const state = atDen(1, 540);
+      state.world.discoveries = ['warriorDen'];
+      state.world.target = { zone: 'camp', place: 'warriorDen' };
+      const { play } = await setup(state);
+      play.frame(0);
+      play.frame(50);
+      expect(play.view()).toMatchObject({ target: 'apprenticeDen', goal: warriorDen });
+      // Beside it nothing happens, not even to the mark.
+      play.pointAt(at('apprenticeDen', 2));
+      play.frame(100);
+      expect(play.view()).toMatchObject({ panel: undefined, goal: warriorDen, unknownPresses: 0 });
+      play.pointAt(at('apprenticeDen', 1.4));
+      expect(play.view().panel).toBe('place');
+      play.close('place');
+      play.frame(150);
+      expect(play.view().goal).toEqual(warriorDen);
+      play.dispose();
+    });
+
+    it('does nothing under a panel or while the window is left', async () => {
+      const { play, press } = await inCamp('warriorDen');
+      play.open('map');
+      expect(press(at('warriorDen'))).toBeUndefined();
+      expect(press(at('leaderDen'))).toBeUndefined();
+      play.close('map');
+      play.leave();
+      expect(press(at('warriorDen'))).toBeUndefined();
+      expect(press(at('leaderDen'))).toBeUndefined();
+      play.resume();
+      expect(play.view()).toMatchObject({ goal: undefined, unknownPresses: 0 });
+      // The first picture after a pause only starts the clock.
+      press({ x: 30, y: 20 });
+      expect(press(at('warriorDen'))).toEqual(warriorDen);
+      play.dispose();
+    });
+
+    it('also marks from deep inside foreign land', async () => {
+      const state = sliceGame();
+      state.tutorial.stage = 'done';
+      state.player.pos = { zone: 'wind', x: 2.5, y: 14.5 };
+      state.world.zones.wind.visited = true;
+      state.world.discoveries = ['hill', 'highRock'];
+      const { play } = await setup(state);
+      play.frame(0);
+      play.pointAt(at('hill'));
+      play.frame(50);
+      expect(play.view().goal).toEqual({ zone: 'wind', place: 'hill' });
+      expect(play.view().distance).toBeGreaterThan(20);
+      play.open('map');
+      expect(play.setGoal({ zone: 'camp', place: 'highRock' })).toBe(true);
+      expect(play.view().via).toBe('sand');
+      play.dispose();
+    });
+  });
+
+  it('leads on behind a passage', async () => {
+    const world = createWorld(content);
+    const portal = content.portals.find(({ id }) => id === 'sand-camp');
+    if (!portal) throw new Error('camp passage missing');
+    const state = sliceGame();
+    state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
+    state.world.zones.sand.visited = true;
+    state.world.discoveries = ['highRock'];
+    state.world.target = { zone: 'camp', place: 'highRock' };
+    const { play } = await setup(state);
+    play.frame(0);
+    expect(play.view()).toMatchObject({ via: 'camp', way: ['sand-camp'] });
+    play.grip('finger', NORMALS[portal.side]);
+    for (let ms = 50; play.view().zone !== 'camp' && ms < 3000; ms += 50) play.frame(ms);
+    expect(play.view()).toMatchObject({ zone: 'camp', goal: state.world.target, way: [] });
+    expect(play.view().via).toBeUndefined();
+    // From the western passage to the rock in the middle.
+    expect(play.view().distance).toBeGreaterThan(20);
+    play.dispose();
+  });
+
+  it('takes the report about an unknown place back behind a passage', async () => {
+    const world = createWorld(content);
+    const portal = content.portals.find(({ id }) => id === 'sand-camp');
+    const training = content.pois.find(({ id }) => id === 'training');
+    if (!portal || !training) throw new Error('camp passage or training ground missing');
+    const state = sliceGame();
+    state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
+    state.world.zones.sand.visited = true;
+    const { play } = await setup(state);
+    play.frame(0);
+    play.pointAt(training);
+    play.grip('finger', NORMALS[portal.side]);
+    play.frame(50);
+    expect(play.view()).toMatchObject({ zone: 'sand', unknownPresses: 1 });
+    for (let ms = 100; play.view().zone !== 'camp' && ms < 3000; ms += 50) play.frame(ms);
+    expect(play.view()).toMatchObject({ zone: 'camp', found: undefined, unknownPresses: 0 });
+    play.dispose();
+  });
+
+  it('offers no goal that the map does not show', async () => {
+    const { play } = await setup();
+    for (const isMap of [true, false]) {
+      if (isMap) play.open('map');
+      else play.close('map');
+      expect(play.setGoal({ zone: 'camp', place: 'highRock' })).toBe(false);
+      expect(play.setGoal({ zone: 'camp' })).toBe(false);
+      expect(play.setGoal({ zone: 'oak' })).toBe(false);
+      expect(play.setGoal({ zone: 'sand' })).toBe(true);
+    }
+    play.dispose();
   });
 
   it('restores a tracked destination and saves it without losing it to a menu', async () => {

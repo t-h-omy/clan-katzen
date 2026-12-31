@@ -66,6 +66,8 @@ export interface PlayView {
   targets: number;
   /** Zone behind the passage that does not let the player through. */
   blocked: ZoneId | undefined;
+  /** Presses in a row on places that are not discovered yet. A new goal, zone or find ends it. */
+  unknownPresses: number;
   found: Id | undefined;
   warning: readonly { stat: 'hunger' | 'energy'; threshold: number; eventId: Id }[] | undefined;
   zones: GameState['world']['zones'];
@@ -117,7 +119,7 @@ export interface Play {
   close(panel: Panel): void;
   resume: () => void;
   isOpen(zone: ZoneId): boolean;
-  /** False when no way leads there. */
+  /** False for a goal that the map does not offer or where no way leads. */
   setGoal(goal: Goal | undefined): boolean;
   /** Read while the place panel is open. The game stands still then. */
   restOptions(): RestChoices;

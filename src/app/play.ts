@@ -2,11 +2,11 @@ import type { Balance } from '../game/core/balance.ts';
 import { Accumulator } from '../game/core/clock.ts';
 import type { DomainFact, RestMode } from '../game/core/commands.ts';
 import type { ContentPack } from '../game/core/content.ts';
-import type { Id } from '../game/core/ids.ts';
 import type { SlotId } from '../game/core/save.ts';
 import type { Session } from '../game/core/session.ts';
 import type { SceneFrame } from '../game/core/stage.ts';
 import type { GameState, Position, PreyItem, SaveReason, Vec2 } from '../game/core/state.ts';
+import { canTrack } from '../game/core/tracking.ts';
 import type { SaveFile, SlotStore } from '../game/persistence/slot-store.ts';
 import type { Target } from '../game/systems/interaction.ts';
 import { targetsInRange } from '../game/systems/interaction.ts';
@@ -21,11 +21,13 @@ import type { HoldModes } from './input/router.ts';
 import { InputRouter } from './input/router.ts';
 import { createSaver } from './slots/saver.ts';
 
-/** A press this close to a place means the place. */
+/** A press this close to a place in reach opens it. */
 const PRESS_REACH = 1.5;
+/** Farther ones are only marked. A den or a tree is wider than the spot that counts. */
+const MARK_REACH = 2.5;
 const WARNING_MS = 1500;
 const RETURN_STEPS = 1800;
-const NO_WAY: readonly Id[] = [];
+const NO_WAY = { way: [], via: undefined, waypoint: undefined };
 const answer = (option: RestOption): RestAnswer => {
   if (!option.ok) return { ok: false, reason: option.reason };
   const { forecast, meetingDay } = option;
@@ -70,12 +72,17 @@ export interface RunningPlay extends Play {
   configure(options: PlayOptions): void;
   /** Forgets everything held. */
   dropInput: () => void;
-  /** Pressed on the world. Answers only for a place in reach. */
+  /** Pressed on the world. Opens a place in reach and marks a farther one. */
   pointAt(pos: Vec2): void;
   leave: () => void;
   comeBack: () => void;
   setTouch(on: boolean): void;
   dispose(): void;
+}
+
+/** Where the next steps on the way to the goal lead. */
+interface Guide extends Pick<PlayView, 'way' | 'via'> {
+  waypoint: Vec2 | undefined;
 }
 
 const portionsOf = (items: readonly PreyItem[]) =>
@@ -116,9 +123,8 @@ export function createPlay({
   let warningExpires = 0;
   let frameWarnings: NonNullable<PlayView['warning']> = [];
   let goal: Goal | undefined = state.world.target;
-  let waypoint: Vec2 | undefined;
-  let via: PlayView['via'];
-  let way = NO_WAY;
+  let guide: Guide = NO_WAY;
+  let unknownPresses = 0;
   const accumulator = new Accumulator();
   const router = new InputRouter(() => options);
   const listeners = new Set<() => void>();
@@ -143,6 +149,7 @@ export function createPlay({
     const { player, world: known } = state;
     const inReach = targets();
     const blocked = blockedPortal(state, world);
+    const { way, via, waypoint } = guide;
     const [dx, dy] = waypoint
       ? [waypoint.x - player.pos.x, waypoint.y - player.pos.y]
       : ([0, 0] as const);
@@ -160,6 +167,7 @@ export function createPlay({
       target: currentTarget(inReach)?.id,
       targets: inReach.length,
       blocked: blocked && world.portals.find(({ id }) => id === blocked.to)?.zone,
+      unknownPresses,
       found,
       warning,
       zones: known.zones,
@@ -186,79 +194,45 @@ export function createPlay({
     for (const listener of [...listeners]) listener();
   };
 
-  /** Points to the goal or to the next passage on the way. */
-  const findWay = (): boolean => {
-    waypoint = undefined;
-    via = undefined;
-    way = NO_WAY;
-    if (!goal) return true;
-    const { zone, place } = goal;
-    const candidates = content.pois
+  /** Leads to the place or to the next passage on the way. */
+  const wayTo = ({ zone, place }: Goal): Guide | undefined => {
+    const [best] = content.pois
       .filter((poi) => (place ? poi.id === place : poi.zone === zone))
       .flatMap((poi) =>
-        standsAt(world, poi, balance.movement.interactionRange).map((point) => ({
-          point,
-          route: world.route(state.player.pos, { zone: poi.zone, ...point }),
-        })),
+        standsAt(world, poi, balance.movement.interactionRange).flatMap((point) => {
+          const route = world.route(state.player.pos, { zone: poi.zone, ...point });
+          return route ? [{ point, route }] : [];
+        }),
       )
-      .filter((candidate) => candidate.route !== undefined)
-      .sort((a, b) => (a.route?.tiles ?? Infinity) - (b.route?.tiles ?? Infinity));
-    const best = candidates[0];
-    if (!best?.route) return false;
-    const { point: at, route } = best;
-    way = route.portals;
-    const next = world.portals.find(({ id }) => id === route.portals[0]);
-    if (!next) {
-      waypoint = place ? { x: at.x, y: at.y } : undefined;
-      return place !== undefined;
-    }
-    waypoint = exitOf(next, world.grids[next.zone]);
-    via = world.portals.find(({ id }) => id === next.to)?.zone;
-    return true;
+      .sort((a, b) => a.route.tiles - b.route.tiles);
+    if (!best) return undefined;
+    const way = best.route.portals;
+    const next = world.portals.find(({ id }) => id === way[0]);
+    if (!next) return place ? { way, via: undefined, waypoint: best.point } : undefined;
+    const via = world.portals.find(({ id }) => id === next.to)?.zone;
+    return { way, via, waypoint: exitOf(next, world.grids[next.zone]) };
+  };
+  /** The simulation owns the goal. */
+  const followGoal = () => {
+    goal = state.world.target;
+    guide = (goal && wayTo(goal)) ?? NO_WAY;
+    unknownPresses = 0;
   };
   const setGoal = (next: Goal | undefined): boolean => {
-    goal = next;
-    const isFound = findWay();
-    if (!isFound) {
-      goal = state.world.target;
-      findWay();
-      return false;
-    }
+    if (next && !(canTrack(state, next, content) && wayTo(next))) return false;
     seq += 1;
-    if (panels.at(-1) === 'map') {
-      const result = session.transact({
-        generation: session.generation,
-        lease: 'map',
-        expectedRevision: session.revision,
-        seq,
-        command: { type: 'Track', target: next },
-      });
-      if (result.status !== 'applied') {
-        goal = state.world.target;
-        findWay();
-        return false;
-      }
-      state = session.snapshot();
-    } else if (next === undefined) {
-      const result = session.enqueue({
-        generation: session.generation,
-        step: state.world.activeStep,
-        seq,
-        command: { type: 'Track', target: undefined },
-      });
-      if (result.status !== 'queued') {
-        goal = state.world.target;
-        findWay();
-        return false;
-      }
-      // Keep showing the marker until the simulation has processed the command.
-      goal = state.world.target;
-      findWay();
-    } else {
-      goal = state.world.target;
-      findWay();
-      return false;
+    const { generation } = session;
+    const command = { type: 'Track', target: next } as const;
+    if (panels.at(-1) !== 'map') {
+      // The next step takes it, and only then does the marker change.
+      const step = state.world.activeStep;
+      return session.enqueue({ generation, step, seq, command }).status === 'queued';
     }
+    const expectedRevision = session.revision;
+    const intent = { generation, lease: 'map', expectedRevision, seq, command };
+    if (session.transact(intent).status !== 'applied') return false;
+    state = session.snapshot();
+    followGoal();
     publish();
     return true;
   };
@@ -286,14 +260,14 @@ export function createPlay({
   /** The same for a step and a rest. Only the way to show warnings differs. */
   const takeFacts = (facts: readonly DomainFact[]) => {
     for (const fact of facts) {
-      if (fact.type === 'placeFound') found = fact.payload.place;
+      if (fact.type === 'placeFound') {
+        found = fact.payload.place;
+        unknownPresses = 0;
+      }
       // GDD §18.1: after the day's tasks and states exist, outside as well once safe.
       if (fact.type === 'dayOpened' && state.player.hp > 0) requestSave('day');
     }
-    if (state.world.target !== goal) {
-      goal = state.world.target;
-      findWay();
-    }
+    if (state.world.target !== goal) followGoal();
   };
 
   const runStep = (): boolean => {
@@ -325,7 +299,7 @@ export function createPlay({
         frameWarnings = [...frameWarnings, { ...fact.payload, eventId: fact.eventId }];
     }
     takeFacts(facts);
-    if (before.zone !== state.player.pos.zone && goal) findWay();
+    if (before.zone !== state.player.pos.zone) followGoal();
     if (advanced && !session.view().paused && panels.length === 0 && !isAway && flushWhenSafe()) {
       return false;
     }
@@ -415,7 +389,7 @@ export function createPlay({
   };
 
   if (goal) {
-    findWay();
+    followGoal();
     publish();
   }
 
@@ -457,11 +431,23 @@ export function createPlay({
     },
     pointAt(pos) {
       if (!canSteer()) return;
-      const isNear = ({ pos: at }: Target) => Math.hypot(at.x - pos.x, at.y - pos.y) <= PRESS_REACH;
-      const target = targets().find(isNear);
-      if (!target) return;
-      chosen = target.id;
-      open('place');
+      const { zone } = state.player.pos;
+      const near = (range: number) => targetsInRange({ zone, ...pos }, places, range);
+      const inReach = targets();
+      const pressed = near(PRESS_REACH).find((place) => inReach.includes(place));
+      if (pressed) {
+        chosen = pressed.id;
+        open('place');
+        return;
+      }
+      const farther = near(MARK_REACH).find((place) => !inReach.includes(place));
+      if (!farther) return;
+      if (state.world.discoveries.includes(farther.id)) {
+        // Marking the same place again changes nothing else.
+        unknownPresses = 0;
+        setGoal({ zone, place: farther.id });
+      } else unknownPresses += 1;
+      publish();
     },
     grip: (source, vector) => canSteer() && router.grip(source, beyondDeadzone(vector)),
     steer: (source, vector) => canSteer() && router.steer(source, beyondDeadzone(vector)),
@@ -577,7 +563,7 @@ export function createPlay({
         motion: options.motion,
         outline: options.outline,
         target: currentTarget()?.pos,
-        waypoint,
+        waypoint: guide.waypoint,
       };
     },
     dispose() {

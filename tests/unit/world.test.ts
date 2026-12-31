@@ -25,13 +25,13 @@ const socket = (id: string) => {
 /** Seconds at walking speed. Water is part of the length. */
 const seconds = (to: Position) => (world.route(start, to)?.tiles ?? Infinity) / walk;
 
-/** `#` rock, `~` shallow, `t` thorns, `f` foreign. */
-function sketch(...rows: string[]) {
+/** `#` rock, `~` shallow, `t` thorns. */
+function sketchZone(...rows: string[]): ZoneDef {
   const width = rows[0]?.length ?? 0;
   const tiles = rows.join('');
   const ground = (name: Ground) => GROUNDS.indexOf(name);
   const detail = (name: Detail) => DETAILS.indexOf(name);
-  const zone: ZoneDef = {
+  return {
     id: 'camp',
     labelKey: '',
     width,
@@ -47,8 +47,8 @@ function sketch(...rows: string[]) {
       ),
     },
   };
-  return compileGrid(zone);
 }
+const sketch = (...rows: string[]) => compileGrid(sketchZone(...rows));
 
 describe('grid and paths', () => {
   it('never cuts a corner', () => {
@@ -65,6 +65,15 @@ describe('grid and paths', () => {
     const to = { x: 4.5, y: 0.5 };
     expect(findPath(sketch('..t..', '.....', '.....'), from, to, radius)?.cost).toBeLessThan(100);
     expect(findPath(sketch('..t..'), from, to, radius)?.cost).toBe(630);
+  });
+
+  it('crosses foreign land only from within', () => {
+    const foreign = { clan: 'wind', x: 1, y: 0, width: 3, height: 2 } as const;
+    const zones = [{ ...sketchZone('.....', '.....', '.....'), foreign }];
+    const field = createWorld({ zones, portals: [] });
+    const to: Position = { zone: 'camp', x: 4.5, y: 0.5 };
+    expect(field.route({ ...to, x: 0.5 }, to)?.tiles).toBeGreaterThan(5);
+    expect(field.route({ ...to, x: 1.5 }, to)?.tiles).toBe(3);
   });
 
   it('lets a circle touch a wall but not overlap it', () => {
@@ -131,6 +140,43 @@ describe('MAP-02 authored maps', () => {
         }
       }
     }
+  });
+
+  it('leads home from every depth of foreign land', () => {
+    const home = { ...start };
+    for (const { id: zone, foreign } of content.zones) {
+      if (!foreign) continue;
+      const grid = world.grids[zone];
+      const deep: Position[] = [];
+      world.reachable(zone).forEach((isReachable, tile) => {
+        const at = { x: (tile % grid.width) + 0.5, y: Math.floor(tile / grid.width) + 0.5 };
+        // Every seventh tile, which leaves out no row and no column of the strip.
+        if (isReachable === 1 && grid.foreign[tile] === 1 && tile % 7 === 0)
+          deep.push({ zone, ...at });
+      });
+      expect(deep.length, zone).toBeGreaterThan(20);
+      const lost = deep.filter((from) => !world.route(from, home));
+      expect(lost, zone).toEqual([]);
+    }
+  });
+
+  it('answers for each start on its own, however often it is asked', () => {
+    const goal = socket('highRock');
+    const [stand] = standsAt(world, goal, reach);
+    if (!stand) throw new Error('no place to stand');
+    const to = { zone: goal.zone, ...stand };
+    // The first two share the number of their tile in different zones.
+    const starts: Position[] = [
+      { zone: 'camp', x: 24.5, y: 20.5 },
+      { zone: 'sand', x: 24.5, y: 15.5 },
+      { zone: 'camp', x: 30.5, y: 20.5 },
+      { zone: 'camp', x: 24.5, y: 20.5 },
+    ];
+    const [first, second] = starts.map(({ zone, ...at }) => tileAt(world.grids[zone], at));
+    expect(first).toBe(second);
+    const answers = starts.map((from) => createWorld(content).route(from, to));
+    expect(new Set(answers.map((route) => route?.tiles)).size).toBe(3);
+    expect(starts.map((from) => world.route(from, to))).toEqual(answers);
   });
 
   it('keeps the first hunt within 20 s and the farthest border within 65 s', () => {

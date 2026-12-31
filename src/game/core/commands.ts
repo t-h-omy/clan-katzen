@@ -18,7 +18,7 @@ export type Command =
   | { type: 'Dodge'; direction: Vec2 }
   | { type: 'Interact'; target: Id; verb: string }
   | { type: 'Mark'; marker: Id }
-  | { type: 'Track'; target: undefined }
+  | { type: 'Track'; target: MapTarget | undefined }
   | { type: 'Drink' }
   | { type: 'Collect'; item: Id };
 

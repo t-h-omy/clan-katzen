@@ -38,6 +38,8 @@ export async function importSave(page: Page, file: Awaited<ReturnType<typeof sav
   const chooser = page.waitForEvent('filechooser');
   await button(page, 'Importieren, Platz 1').click();
   await (await chooser).setFiles(file);
+  // The next press may hit the same spot. This soon it would count as half of a double press.
+  await settled(page);
 }
 /** Starts the game at its den and chooses the night with this key. */
 export async function sleepTillMorning(page: Page, state: GameState, key: 'Enter' | 'Space') {

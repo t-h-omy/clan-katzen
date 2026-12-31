@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { PortalDef, ZoneDef } from '../../game/core/content.ts';
+import type { Id } from '../../game/core/ids.ts';
 import type { Vec2, ZoneId } from '../../game/core/state.ts';
 import { Panel } from './Panel.tsx';
 import { goalName, knownZones, placeOf, zoneName } from './places.ts';
@@ -24,6 +25,8 @@ const TILE = 1.75;
 const CELL = { width: 208, height: 168 };
 const LABEL = 28;
 const PICTURE = { width: CELL.width * 4, height: CELL.height * 3 };
+/** A press this close to a place means the place. */
+const PLACE_REACH = 16;
 
 const cornerOf = ({ id, width, height }: ZoneDef): Vec2 => {
   const [column, row] = CELLS[id];
@@ -33,7 +36,37 @@ const cornerOf = ({ id, width, height }: ZoneDef): Vec2 => {
   };
 };
 
-function Picture({ atlas, view }: { atlas: Atlas; view: PlayView }) {
+const locate = ({ zones }: Atlas, zone: ZoneId, { x, y }: Vec2): Vec2 => {
+  const def = zones.find(({ id }) => id === zone);
+  const corner = def ? cornerOf(def) : { x: 0, y: 0 };
+  return { x: corner.x + x * TILE, y: corner.y + y * TILE };
+};
+
+/** The closest discovered place, or else the zone in whose cell the point lies. */
+function goalAt(atlas: Atlas, discoveries: readonly Id[], { x, y }: Vec2): Goal | undefined {
+  const [closest] = atlas.pois
+    .filter(({ id }) => discoveries.includes(id))
+    .map((poi) => {
+      const at = locate(atlas, poi.zone, poi);
+      return { goal: { zone: poi.zone, place: poi.id }, away: Math.hypot(at.x - x, at.y - y) };
+    })
+    .filter(({ away }) => away <= PLACE_REACH)
+    .sort((a, b) => a.away - b.away);
+  if (closest) return closest.goal;
+  const [column, row] = [Math.floor(x / CELL.width), Math.floor(y / CELL.height)];
+  const zone = atlas.zones.find(({ id }) => CELLS[id][0] === column && CELLS[id][1] === row);
+  return zone && { zone: zone.id };
+}
+
+function Picture({
+  atlas,
+  view,
+  onMark,
+}: {
+  atlas: Atlas;
+  view: PlayView;
+  onMark: (goal: Goal | undefined) => void;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   const { zone: here, zones, way, goal } = view;
   const known = useMemo(() => knownZones(atlas, zones), [atlas, zones]);
@@ -56,29 +89,26 @@ function Picture({ atlas, view }: { atlas: Atlas; view: PlayView }) {
     );
   }, [here]);
 
-  const locate = (zone: ZoneId, { x, y }: Vec2): Vec2 => {
-    const def = atlas.zones.find(({ id }) => id === zone);
-    const corner = def ? cornerOf(def) : { x: 0, y: 0 };
-    return { x: corner.x + x * TILE, y: corner.y + y * TILE };
-  };
   const exit = ({ zone, side, offset, width }: PortalDef): Vec2 => {
     const def = atlas.zones.find(({ id }) => id === zone);
     const middle = offset + width / 2;
-    if (side === 'north') return locate(zone, { x: middle, y: 0 });
-    if (side === 'south') return locate(zone, { x: middle, y: def?.height ?? 0 });
-    if (side === 'west') return locate(zone, { x: 0, y: middle });
-    return locate(zone, { x: def?.width ?? 0, y: middle });
+    if (side === 'north') return locate(atlas, zone, { x: middle, y: 0 });
+    if (side === 'south') return locate(atlas, zone, { x: middle, y: def?.height ?? 0 });
+    if (side === 'west') return locate(atlas, zone, { x: 0, y: middle });
+    return locate(atlas, zone, { x: def?.width ?? 0, y: middle });
   };
   const partner = ({ to }: PortalDef) => atlas.portals.find(({ id }) => id === to);
 
-  const cat = locate(here, view);
+  const cat = locate(atlas, here, view);
   const trail = way.flatMap((id) => {
     const portal = atlas.portals.find((entry) => entry.id === id);
     const landing = portal && partner(portal);
     return portal && landing ? [exit(portal), exit(landing)] : [];
   });
-  const end = goal?.place && placeOf(atlas, goal.place);
-  const route = goal ? [cat, ...trail, ...(end ? [locate(end.zone, end)] : [])] : [];
+  const place = goal?.place && placeOf(atlas, goal.place);
+  /** A zone is marked where the way enters it. */
+  const end = place ? locate(atlas, place.zone, place) : trail.at(-1);
+  const route = goal ? [cat, ...trail, ...(place && end ? [end] : [])] : [];
 
   return (
     <div
@@ -92,6 +122,14 @@ function Picture({ atlas, view }: { atlas: Atlas; view: PlayView }) {
         className="map-picture"
         viewBox={`0 0 ${String(PICTURE.width)} ${String(PICTURE.height)}`}
         aria-hidden="true"
+        // Only a pointer gets here. The menu key acts on what has the focus.
+        onContextMenu={(event) => {
+          event.preventDefault();
+          const { left, top, width } = event.currentTarget.getBoundingClientRect();
+          const scale = PICTURE.width / width;
+          const at = { x: (event.clientX - left) * scale, y: (event.clientY - top) * scale };
+          onMark(goalAt(atlas, view.discoveries, at));
+        }}
       >
         {atlas.portals.map((portal) => {
           const landing = partner(portal);
@@ -133,7 +171,7 @@ function Picture({ atlas, view }: { atlas: Atlas; view: PlayView }) {
         {atlas.pois
           .filter(({ id }) => view.discoveries.includes(id))
           .map((poi) => {
-            const { x, y } = locate(poi.zone, poi);
+            const { x, y } = locate(atlas, poi.zone, poi);
             return <circle key={poi.id} className="map-place" cx={x} cy={y} r="4" />;
           })}
         {route.length > 1 && (
@@ -141,6 +179,12 @@ function Picture({ atlas, view }: { atlas: Atlas; view: PlayView }) {
             className="map-way"
             points={route.map(({ x, y }) => `${String(x)},${String(y)}`).join(' ')}
           />
+        )}
+        {goal && end && (
+          <g className="map-pin">
+            <circle cx={end.x} cy={end.y} r="9" />
+            <circle cx={end.x} cy={end.y} r="9" />
+          </g>
         )}
         <path
           className="map-cat"
@@ -152,7 +196,7 @@ function Picture({ atlas, view }: { atlas: Atlas; view: PlayView }) {
   );
 }
 
-const LEGEND = ['cat', 'place', 'passage', 'border', 'way'] as const;
+const LEGEND = ['cat', 'place', 'passage', 'border', 'way', 'pin'] as const;
 
 export function WorldMap({ play, view }: { play: Play; view: PlayView }) {
   const { atlas } = play;
@@ -161,6 +205,19 @@ export function WorldMap({ play, view }: { play: Play; view: PlayView }) {
   const known = knownZones(atlas, zones);
   const close = () => {
     play.close('map');
+  };
+
+  const choose = (to: Goal) => {
+    const isSet = play.setGoal(to);
+    setMessage(text(isSet ? 'map.set' : 'map.noWay', { place: goalName(atlas, to) }));
+  };
+  const mark = (to: Goal | undefined) => {
+    if (!to || (to.zone === here && !to.place)) setMessage(text('map.noPlace'));
+    else if (to.place && to.place === view.target) setMessage(text('map.there'));
+    else if (!known.has(to.zone)) setMessage(text('map.unknownZone'));
+    else if (!play.isOpen(to.zone)) {
+      setMessage(text('map.lockedZone', { zone: zoneName(to.zone) }));
+    } else choose(to);
   };
 
   const destination = (to: Goal) => {
@@ -175,7 +232,7 @@ export function WorldMap({ play, view }: { play: Play; view: PlayView }) {
           if (isSet) {
             play.setGoal(undefined);
             setMessage('');
-          } else setMessage(text(play.setGoal(to) ? 'map.set' : 'map.noWay', { place: name }));
+          } else choose(to);
         }}
       >
         {isSet ? text('map.end') : text('map.show')}
@@ -194,7 +251,11 @@ export function WorldMap({ play, view }: { play: Play; view: PlayView }) {
         </button>
       }
     >
-      <Picture atlas={atlas} view={view} />
+      <Picture atlas={atlas} view={view} onMark={mark} />
+      <p role="status" className="message">
+        {message}
+      </p>
+      {message === '' && !view.touch && <p className="note">{text('map.hint')}</p>}
       <ul className="map-legend" aria-label={text('map.legend')}>
         {LEGEND.map((entry) => (
           <li key={entry}>
@@ -204,9 +265,6 @@ export function WorldMap({ play, view }: { play: Play; view: PlayView }) {
         ))}
       </ul>
       <h3>{text('map.destinations')}</h3>
-      <p role="status" className="message">
-        {message}
-      </p>
       <ul className="destinations">
         {atlas.zones
           .filter(({ id }) => known.has(id))
@@ -231,7 +289,11 @@ export function WorldMap({ play, view }: { play: Play; view: PlayView }) {
                   .map((poi) => (
                     <li key={poi.id} className="destination">
                       <span>{placeOf(atlas, poi.id).name}</span>
-                      {play.isOpen(id) && destination({ zone: id, place: poi.id })}
+                      {poi.id === view.target ? (
+                        <span className="note">{text('map.here')}</span>
+                      ) : (
+                        play.isOpen(id) && destination({ zone: id, place: poi.id })
+                      )}
                     </li>
                   ))}
               </ul>

@@ -1,7 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { content } from '../../src/game/content/index.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { DATABASE } from '../../src/game/persistence/indexed-db.ts';
+import { Camera } from '../../src/game/presentation/world/camera.ts';
 import { atDen } from '../fixtures/den.ts';
 import { button, importSave, saveOf, settled } from './helpers.ts';
 
@@ -66,6 +68,19 @@ export async function boxOf(locator: Locator) {
 export async function middle(locator: Locator): Promise<Spot> {
   const { x, y, width, height } = await boxOf(locator);
   return { x: x + width / 2, y: y + height / 2 };
+}
+/** Where a place, or a spot so many tiles above it, is on the screen while the cat stands. */
+export function spotOf(page: Page, { player }: GameState, id: string, above = 0): Spot {
+  const screen = page.viewportSize();
+  const place = content.pois.find((poi) => poi.id === id);
+  const map = content.zones.find((zone) => zone.id === player.pos.zone);
+  if (!screen || !place || !map) throw new Error(`${id} is not on the screen`);
+  const still = { heading: undefined, nowMs: 0, motion: false, zoom: 1 };
+  const view = new Camera().update({ zone: map.id, map, screen, player: player.pos, ...still });
+  return {
+    x: screen.width / 2 + (place.x - view.x) * view.tile,
+    y: screen.height / 2 + (place.y - above - view.y) * view.tile,
+  };
 }
 /** A spot within the box where such a part lies now. */
 export const spotOn = (page: Page, box: Awaited<ReturnType<typeof boxOf>>, part: string) =>

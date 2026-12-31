@@ -34,7 +34,21 @@ export function GameScreen({
   const { panel, target } = view;
 
   const hud = (
-    <Hud play={play} view={view} bindings={preferences.bindings} minimap={preferences.minimap} />
+    <Hud play={play} view={view} bindings={preferences.bindings} minimap={preferences.minimap}>
+      {view.touch && !portraitSeen && (
+        <div className="turn-hint notice">
+          <p>{text('hud.portrait')}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setPortraitSeen(true);
+            }}
+          >
+            {text('hud.playAnyway')}
+          </button>
+        </div>
+      )}
+    </Hud>
   );
 
   // The HUD stays, so that everything fades out together.
@@ -60,19 +74,6 @@ export function GameScreen({
   return (
     <>
       {hud}
-      {view.touch && !portraitSeen && (
-        <div className="turn-hint notice">
-          <p>{text('hud.portrait')}</p>
-          <button
-            type="button"
-            onClick={() => {
-              setPortraitSeen(true);
-            }}
-          >
-            {text('hud.playAnyway')}
-          </button>
-        </div>
-      )}
       {panel === 'pause' && <PauseMenu play={play} view={view} onLeave={onLeave} />}
       {panel === 'map' && <WorldMap play={play} view={view} />}
       {panel === 'place' && target && <PlacePanel play={play} id={target} />}

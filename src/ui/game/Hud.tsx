@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useLayoutEffect, useRef } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Bindings } from '../bindings.ts';
@@ -11,6 +12,8 @@ import { TouchControls } from './TouchControls.tsx';
 import { useBrief, useVitals } from './use-play.ts';
 
 const BRIEF_MS = 1500;
+/** A whole sentence takes longer to read. */
+const REFUSAL_MS = 3000;
 const BAG_PIECES = 4;
 const VITALS = [
   ['hp', 'heart'],
@@ -27,16 +30,20 @@ export function Hud({
   view,
   bindings,
   minimap,
+  children,
 }: {
   play: Play;
   view: PlayView;
   bindings: Bindings;
   minimap: boolean;
+  /** Lies right above the controls. */
+  children?: ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
   const vitals = useVitals(play);
   const arrived = useBrief(view.zone, BRIEF_MS, true);
   const found = useBrief(view.found, BRIEF_MS);
+  const unknown = useBrief(view.unknownPresses, REFUSAL_MS);
   const saved = useBrief(view.save === 'saved' ? view.save : undefined, 1000);
   const warning = view.warning;
   const { atlas } = play;
@@ -54,7 +61,9 @@ export function Hud({
       )
       .join(' ');
   } else if (view.blocked) banner = text('hud.blocked', { zone: zoneName(view.blocked) });
+  // A discovery is told only once, so the answer to a press waits for it.
   else if (found) banner = text('hud.found', { place: placeOf(atlas, found).name });
+  else if (unknown) banner = text('hud.unknownPlace');
   else if (arrived) banner = zoneName(arrived);
 
   const goalText =
@@ -172,6 +181,7 @@ export function Hud({
           {banner}
         </p>
       </div>
+      {children}
 
       <div className="hud-bottom">
         {target && (

@@ -9,10 +9,10 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 | Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
 | Abgeschlossen | Planungsimport, Freigaben, K01–K06 |
 | Offen | K07–K12 |
-| Unfertige Arbeit | Von K07 fehlen zwei Mausfunktionen aus GDD §5.1: Ein Klick auf einen entfernten Ort in der Welt markiert ihn, und ein Rechtsklick auf der Karte setzt den Marker. Ziele wählt man bisher nur in der Liste unter der Karte. Dazu fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. In K08 sind Kalender, Wetter, Bedürfnisse, Schlaf am eigenen Bau, der Tages-Speicherpunkt und der Todesbildschirm angebunden. Was noch fehlt, hängt an späteren Paketen: Tagesbericht und 80-Tage-Lauf (K09), Tutorialnächte aus dem Questzustand (K10/K11) und die übrigen Speicheranlässe. |
-| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue K07- und K08-Teilergebnisse stehen unten, zuletzt der Abschnitt „K07 Eingaben und Pausen im Browser“. |
+| Unfertige Arbeit | K07 ist umgesetzt. Es fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. In K08 sind Kalender, Wetter, Bedürfnisse, Schlaf am eigenen Bau, der Tages-Speicherpunkt und der Todesbildschirm angebunden. Was noch fehlt, hängt an späteren Paketen: Tagesbericht und 80-Tage-Lauf (K09), Tutorialnächte aus dem Questzustand (K10/K11) und die übrigen Speicheranlässe. |
+| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue K07- und K08-Teilergebnisse stehen unten, zuletzt der Abschnitt „K07 Ziele mit der Maus markieren“. |
 | Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 und K08 liefen deshalb nur das installierte Chrome und am 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft, die Abnahme offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
-| Nächster Schritt | Die beiden fehlenden Mausfunktionen von K07. Der Befehl `Track` nimmt im laufenden Spiel bisher nur das Löschen eines Ziels an. Danach K09 mit Fressen, Abgeben und Haufen. UI-01, UI-02 und SIM-04 bestehen lokal in Chrome und Firefox. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen und legt mehrere Finger auf. |
+| Nächster Schritt | K09 mit Fressen, Abgeben und Haufen. UI-01, UI-02 und SIM-04 bestehen lokal in Chrome und Firefox. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen und legt mehrere Finger auf. |
 
 ## Fortsetzung nach Commit 8231909
 
@@ -138,13 +138,54 @@ Nachweise
 
 Bekannte Grenzen
 
-- Zwei Mausfunktionen aus GDD §5.1 fehlen, siehe „Unfertige Arbeit“ oben.
 - „Sprinten“ steht anfangs auf „Halten“, und ein Klick ohne Finger kann nichts halten. Mit Tastatur oder Screenreader wirkt der Touch-Knopf erst, wenn in den Einstellungen „Umschalten“ gewählt ist.
 - Ein Klick ohne Finger kann einmal verloren gehen: innerhalb einer Sekunde nach einem Wischen, oder auf einem Touch-Knopf, den davor ein Finger lange gehalten hat. Der nächste zählt.
 - „Weiter“ oder „Zurück“ zweimal an derselben Stelle innerhalb von 0,4 Sekunden zählt einmal.
 - Firefox öffnet sein Menü bei Umschalt und Rechtsklick immer.
 - Nach dem Drehen bleibt der Knopf des Sticks ausgelenkt, bis der alte Finger sich bewegt oder loslässt. Die Katze steht dabei.
 - Auf echten Geräten und mit Screenreader ungeprüft: der selbst erzeugte Klick und die Klicks ohne Finger.
+
+## K07 Ziele mit der Maus markieren (2026-12-31)
+
+Verhalten nach GDD §5.1
+
+- Ein Klick oder Tipp auf einen Ort in Reichweite öffnet ihn wie bisher, bis 1,5 Felder neben dem Ort. Sonst wird der nächste entdeckte Ort dieses Gebiets zum Ziel, der höchstens 2,5 Felder vom Zeiger entfernt liegt. Der größere Abstand ist nötig, weil Baue und Bäume breiter gezeichnet sind. Die Katze läuft nie von selbst los.
+- Es gibt weiter nur ein Ziel. Ein neues ersetzt das alte. Dasselbe noch einmal zu wählen ändert nichts, damit ein Doppelklick es nicht wieder löscht. Beendet wird es am Zielfeld im HUD, in der Liste oder durch die Ankunft.
+- Einen unbekannten Ort markiert ein Klick nicht. Das HUD sagt dann drei Sekunden lang „Unbekannter Ort. Geh näher heran.“ Ein neues Ziel, eine Entdeckung oder ein anderes Gebiet beendet diese Meldung.
+- Ein Rechtsklick setzt nur auf dem Kartenbild ein Ziel: den nächsten entdeckten Ort bis 16 Pixel neben dem Zeiger (bei 100 % Textgröße), sonst das Gebiet. In der Welt und mit der Menütaste setzt er nichts. Die Antwort steht direkt unter der Karte, auch die Ablehnung: unbekannt, gesperrt, kein Ort oder schon dort. Vor der ersten Antwort steht dort ein Hinweis auf den Rechtsklick, bei Touch-Bedienung nicht.
+- Ein Ring auf der Karte zeigt das Ziel, bei einem Gebiet am Eingang. Bei dem Ort, an dem die Katze steht, zeigt die Liste „Du bist hier“ statt eines Knopfs.
+
+Entscheidungen
+
+- Freie Stellen lassen sich nicht markieren. Datenvertrag und Speicherstand kennen als Ziel nur entdeckte Orte und bekannte Gebiete, und das GDD nennt nichts anderes.
+- Linksklick und Tipp auf das Kartenbild setzen nichts. Im Lager liegen die Punkte nur etwa 7 Pixel auseinander, für Finger und Tastatur ist die Liste da.
+- `Track` gilt jetzt auch in einem laufenden Schritt. Es zählt der letzte Befehl des Schritts. Ein unzulässiger ändert nichts, ebenso einer auf einen Ort, der schon in Reichweite ist.
+- Ein Rechtsklick zählt nach derselben Regel wie jeder Druck nur auf dem Bildschirm, auf dem er begonnen hat. Unter Windows kommt er erst beim Loslassen und hätte sonst eine Karte getroffen, die inzwischen offen ist.
+
+Dabei gefundene und behobene Fehler
+
+- Von den meisten Feldern fremden Gebiets fand die Wegsuche kein Ziel (gemessen: Fluss 106 von 176, Wind 157 von 228, Schatten 255 von 352 Feldern). Jede Markierung wäre dort abgelehnt worden. Wer auf fremdem Gebiet steht, darf es jetzt auf dem Weg durchqueren, von außen führt weiter kein Weg hindurch.
+- Bei 800 × 600 und großer Schrift ragte das ✕ aus dem Zielfeld. Mit einer breiten Schrift wie Verdana zerfiel der Text in einzelne Silben, und eine zweite Meldung schob die Touch-Knöpfe aus dem Bild. Die Uhrzeit hat jetzt eine eigene Zeile, das Zielfeld steht darunter zwischen Status und kleiner Karte, und Meldungen verschieben die Bedienung nie. Das ist für die CI wichtig, weil Linux oft eine solche Schrift verwendet.
+- Bei 360 × 640 verdeckte der Hinweis zum Querformat das Zielfeld und Meldungen. Er liegt jetzt im Raster der Anzeige direkt über dem Handeln-Hinweis. Auf noch kleineren Bildschirmen lässt er sich scrollen, statt die Bedienung aus dem Bild zu schieben (gemessen bei 320 × 568 und 360 × 560 mit Verdana und 150 %).
+- Ein Doppelklick auf einen Ort am oberen Rand setzte das Ziel und beendete es gleich wieder, weil das Zielfeld unter dem Zeiger erschien. Der zweite Druck zählt jetzt allgemein nicht, wenn an der Stelle des ersten inzwischen etwas anderes liegt.
+
+Nachweise
+
+- `tests/e2e/marking.spec.ts` prüft in acht Fällen Klick, Doppelklick, Rechtsklick und Tipp in der Welt, Speichern und Neuladen, unbekannte Orte, die Reihenfolge von Fund und Antwort, die Karte bei 125 % Textgröße mit jeder Antwort, gesperrte Gebiete und den Rechtsklick, der in der Welt beginnt. `tests/integration/tracking.test.ts` und `tests/integration/play.test.ts` prüfen die Regeln schrittgenau, `tests/unit/world.test.ts` die Wege aus fremdem Gebiet.
+- Die Größenprüfung in `tests/e2e/panels.spec.ts` läuft jetzt mit dem längsten Ziel und der neuen Meldung und prüft, dass weder eine beliebig lange Meldung noch der Hinweis zum Querformat die Bedienung verschiebt.
+- Gegenproben: Die Tests bemerkten 56 von 57 absichtlich eingebauten Fehlern in Eingabe und Darstellung, 22 von 24 in den Regeln und alle 32 aus früheren Abschnitten. Unbemerkt blieben drei: Der Umbruch im Zielfeld ist nur eine zusätzliche Absicherung, die Größenprüfung besteht auch ohne ihn. Die Regel „schon in Reichweite“ ist doppelt abgesichert. „Kein Weg“ kommt auf den heutigen Karten nicht vor.
+- Ein getrennter Review-Agent prüfte Regeln, Eingabe, Darstellung und Barrierefreiheit. Seine sechs Befunde und drei kleinere Reste sind behoben. Für jeden behobenen Fehler im Spiel gibt es einen Test, der ohne die Korrektur scheitert.
+- Am 2026-12-31 bestanden 600 Unit- und Integrationstests, Typprüfung, Lint, Format, Inhaltsprüfung und beide Produktionsbuilds. In Chrome bestanden alle 66 Browserfälle. Mit reinem Software-Rendering bestanden Eingabe, Markierung und Größen in 38 von 38 Fällen, noch ohne die letzten beiden kleinen Korrekturen. In Firefox 162 bestehen dieselben Dateien bis auf einen Fall, der auf einen Klick nach langem Druck wartet, den nur Chrome sendet. Nicht geprüft sind WebKit, die Browser der CI, echte Geräte und Screenreader.
+
+Bekannte Grenzen
+
+- Bei 360 × 640 und 150 % Textgröße bleibt neben Zielfeld und Querformat-Hinweis kein Platz für eine Meldung. Der Hinweis verdeckt sie, bis man ihn schließt.
+- Bei 1024 × 500 und 150 % Textgröße verdeckt die Statusanzeige den Steuerknüppel, weil dort noch das große Layout gilt. Das war schon vor dieser Änderung so.
+- Ein Doppelklick auf „Route anzeigen“ in der Kartenliste setzt die Route und beendet sie gleich wieder, weil beide Male derselbe Knopf gemeint ist. Auch das war schon so.
+- `importSave` in den Browsertests wartet nach der Dateiauswahl eine halbe Sekunde. Sonst gilt der nächste Klick auf dieselbe Stelle als zweite Hälfte eines Doppelklicks. Ein Mensch kann in dieser Zeit keine Datei wählen.
+- Ein Ziel geht verloren, wenn im selben Augenblick (bis 50 Millisekunden nach dem Klick) ein Fenster aufgeht. Der Klick muss dann wiederholt werden.
+- Ein langer Druck auf die Karte löst auf Android ebenfalls das Kontextmenü aus und müsste das Ziel setzen. Geprüft ist das nicht.
+- Die Regel für Orte ohne Weg („Dorthin führt kein Weg.“) ist mit den heutigen Karten nicht auslösbar, weil jeder Ort erreichbar ist.
 
 ## Bewusste Abweichungen seit K02
 

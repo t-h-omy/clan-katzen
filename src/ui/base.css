@@ -717,10 +717,12 @@ dialog[open] {
   z-index: 1;
   inset: 0;
   display: grid;
-  grid-template: auto 1fr auto / auto 1fr auto;
+  /* Messages take the free room and never push the controls away, however long they are. */
+  grid-template: auto minmax(0, 1fr) auto auto / auto minmax(0, 1fr) auto;
   grid-template-areas:
-    'status messages side'
-    'status . side'
+    'status time time'
+    'status messages buttons'
+    'hint hint hint'
     'bottom bottom bottom';
   gap: 8px;
   padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
@@ -740,8 +742,7 @@ dialog[open] {
   pointer-events: auto;
 }
 
-.hud button,
-.turn-hint button {
+.hud button {
   --target: 56px;
 }
 
@@ -842,14 +843,12 @@ dialog[open] {
 }
 
 .hud-side {
-  grid-area: side;
-  align-self: start;
-  display: grid;
-  justify-items: end;
-  gap: 8px;
+  display: contents;
 }
 
 .hud-time {
+  grid-area: time;
+  justify-self: end;
   padding: 4px 8px;
   border-radius: 8px;
   background: var(--veil);
@@ -862,6 +861,8 @@ dialog[open] {
 }
 
 .hud-buttons {
+  grid-area: buttons;
+  align-self: start;
   display: flex;
   align-items: start;
   gap: 8px;
@@ -899,6 +900,8 @@ dialog[open] {
   align-items: center;
   gap: 8px;
   max-width: 100%;
+  padding-inline: 8px;
+  overflow-wrap: anywhere;
   text-align: start;
 }
 
@@ -907,6 +910,7 @@ dialog[open] {
   padding: 4px 12px;
   border-radius: 8px;
   background: var(--veil);
+  overflow-wrap: anywhere;
   text-align: center;
 }
 
@@ -993,12 +997,14 @@ kbd {
   }
 }
 
+/* Right above the prompt and the touch buttons, which leaves room for the messages. */
 .turn-hint {
-  position: fixed;
-  z-index: 2;
-  inset: 40% 16px auto;
-  width: min(100% - 32px, 24rem);
-  margin-inline: auto;
+  grid-area: hint;
+  justify-self: center;
+  width: min(100%, 24rem);
+  /* On the smallest screens it scrolls before it pushes the controls away. */
+  overflow: auto;
+  pointer-events: auto;
 }
 
 @media (orientation: landscape) {
@@ -1010,12 +1016,13 @@ kbd {
 /* Below this the world needs the space of the side groups. */
 @media (max-width: 799px), (max-height: 480px) {
   .hud {
-    grid-template: auto auto auto 1fr auto / minmax(0, 1fr) auto;
+    /* The left column keeps its longest word. The time on the right wraps first. */
+    grid-template: auto auto minmax(0, 1fr) auto auto / 1fr auto;
     grid-template-areas:
       'status status'
       'supply side'
       'messages messages'
-      '. .'
+      'hint hint'
       'bottom bottom';
     gap: 4px;
   }
@@ -1064,6 +1071,8 @@ kbd {
   }
 
   .hud-side {
+    grid-area: side;
+    align-self: start;
     display: flex;
     flex-wrap: wrap;
     justify-content: end;
@@ -1086,6 +1095,12 @@ kbd {
 @media (max-width: 599px) {
   .hud-side {
     display: grid;
+    justify-items: end;
+  }
+
+  .hud-time,
+  .hud-buttons {
+    grid-area: auto;
   }
 }
 
@@ -1111,6 +1126,12 @@ kbd {
     padding: 4px 8px;
     line-height: 1.15;
     overflow-wrap: anywhere;
+  }
+
+  .turn-hint {
+    gap: 4px;
+    padding: 8px 12px;
+    line-height: 1.15;
   }
 }
 
@@ -1341,6 +1362,17 @@ kbd {
   stroke-width: 5;
 }
 
+.map-pin circle {
+  fill: none;
+  stroke: #17241e;
+  stroke-width: 7;
+}
+
+.map-pin circle:last-child {
+  stroke: #ffd56b;
+  stroke-width: 3;
+}
+
 .map-cat {
   fill: #fff;
   stroke: #17241e;
@@ -1396,6 +1428,11 @@ kbd {
 .mark.way {
   height: 0;
   border-top: 4px dotted #fff;
+}
+
+.mark.pin {
+  border: 3px solid #ffd56b;
+  border-radius: 50%;
 }
 
 .destinations {
