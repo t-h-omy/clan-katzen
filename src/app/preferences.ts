@@ -12,6 +12,8 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
   introSeen: false,
   zoom: 1,
   minimap: true,
+  awards: true,
+  taskFolded: false,
   sprint: 'hold',
   sneak: 'toggle',
   bindings: DEFAULT_BINDINGS,
@@ -28,7 +30,7 @@ export function readPreferences(stored: string | null): Preferences {
   const found = (typeof value === 'object' && value !== null ? value : {}) as Partial<
     Record<keyof Preferences, unknown>
   >;
-  const flag = (key: 'contrast' | 'outline' | 'introSeen' | 'minimap') =>
+  const flag = (key: 'contrast' | 'outline' | 'introSeen' | 'minimap' | 'awards' | 'taskFolded') =>
     typeof found[key] === 'boolean' ? found[key] : DEFAULT_PREFERENCES[key];
   return {
     scale: SCALES.find((scale) => scale === found.scale) ?? DEFAULT_PREFERENCES.scale,
@@ -38,6 +40,8 @@ export function readPreferences(stored: string | null): Preferences {
     introSeen: flag('introSeen'),
     zoom: ZOOMS.find((zoom) => zoom === found.zoom) ?? DEFAULT_PREFERENCES.zoom,
     minimap: flag('minimap'),
+    awards: flag('awards'),
+    taskFolded: flag('taskFolded'),
     sprint: HOLDS.find((hold) => hold === found.sprint) ?? DEFAULT_PREFERENCES.sprint,
     sneak: HOLDS.find((hold) => hold === found.sneak) ?? DEFAULT_PREFERENCES.sneak,
     bindings: readBindings(found.bindings),

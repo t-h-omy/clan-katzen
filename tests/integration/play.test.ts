@@ -3,7 +3,7 @@ import { content } from '../../src/game/content/index.ts';
 import { NORMALS, seatsOf } from '../../src/game/world/portals.ts';
 import { createWorld } from '../../src/game/world/world.ts';
 import { atDen } from '../fixtures/den.ts';
-import { sliceGame, stock } from '../fixtures/game.ts';
+import { finishTraining, sliceGame, stock } from '../fixtures/game.ts';
 import { pressAt, setup } from '../fixtures/play.ts';
 import { toObject } from '../fixtures/saves.ts';
 
@@ -17,7 +17,7 @@ describe('running game', () => {
     );
     if (!portal) throw new Error('camp passage missing');
     const state = sliceGame();
-    state.tutorial.stage = 'done';
+    finishTraining(state);
     state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
     state.world.zones.sand.visited = true;
     state.world.outsideSinceStep = 0;
@@ -50,7 +50,7 @@ describe('running game', () => {
     );
     if (!portal) throw new Error('camp passage missing');
     const state = sliceGame();
-    state.tutorial.stage = 'done';
+    finishTraining(state);
     state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
     state.world.zones.sand.visited = true;
     state.world.outsideSinceStep = 0;
@@ -81,7 +81,7 @@ describe('running game', () => {
     if (!portal) throw new Error('camp passage missing');
     const outside = () => {
       const state = sliceGame();
-      state.tutorial.stage = 'done';
+      finishTraining(state);
       state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
       state.world.zones.sand.visited = true;
       state.world.outsideSinceStep = 0;
@@ -121,7 +121,7 @@ describe('running game', () => {
     );
     if (!portal) throw new Error('camp passage missing');
     const state = sliceGame();
-    state.tutorial.stage = 'done';
+    finishTraining(state);
     state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
     state.world.zones.sand.visited = true;
     state.world.activeStep = 1800;
@@ -173,7 +173,7 @@ describe('running game', () => {
     const back = content.portals.find((entry) => entry.id === portal.to);
     if (!back) throw new Error('return passage missing');
     const state = sliceGame();
-    state.tutorial.stage = 'done';
+    finishTraining(state);
     state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
     state.world.zones.sand.visited = true;
     state.world.activeStep = 1800;
@@ -217,7 +217,7 @@ describe('running game', () => {
     );
     if (!portal) throw new Error('camp passage missing');
     const state = sliceGame();
-    state.tutorial.stage = 'done';
+    finishTraining(state);
     state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
     state.player.hunger = 0.001;
     state.player.hp = 2;
@@ -249,7 +249,7 @@ describe('running game', () => {
     );
     if (!portal) throw new Error('camp passage missing');
     const state = sliceGame();
-    state.tutorial.stage = 'done';
+    finishTraining(state);
     state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
     state.player.hp = 24;
     // Food in the pile would help sooner.
@@ -283,7 +283,7 @@ describe('running game', () => {
   });
   it('freezes after starvation and leaves the checkpoint intact', async () => {
     const state = sliceGame();
-    state.tutorial.stage = 'done';
+    finishTraining(state);
     state.player.hunger = 0.001;
     state.player.hp = 2;
     const { play, store } = await setup(state);
@@ -361,6 +361,8 @@ describe('running game', () => {
     play.close('pause');
     expect(play.view().panel).toBe('settings');
     play.close('settings');
+    // The one below knows whose button gets the focus, but only until it closes as well.
+    expect(play.view()).toMatchObject({ panel: 'pause', closed: 'settings' });
     play.frame(120_549);
     play.frame(120_599);
     expect(play.view()).toMatchObject({ panel: 'pause', sprint: false });
@@ -373,6 +375,7 @@ describe('running game', () => {
     // With the rest from before the pause, this would be one more step.
     play.frame(122_001);
     play.open('pause');
+    expect(play.view().closed).toBeUndefined();
     const after = await saved();
     expect(after.player.pos).toEqual(before.player.pos);
     expect(after.world.activeStep - before.world.activeStep).toBe(20);
@@ -493,8 +496,8 @@ describe('running game', () => {
       const { play, press } = await inCamp('warriorDen', 'leaderDen', 'highRock', 'training');
       // The training ground lies here in the next zone.
       expect(press(at('training'))).toBeUndefined();
-      expect(press(at('warriorDen', 0, -2.6))).toBeUndefined();
-      expect(press(at('warriorDen', 0, -2.4))).toEqual(warriorDen);
+      expect(press(at('warriorDen', -2.6))).toBeUndefined();
+      expect(press(at('warriorDen', -2.4))).toEqual(warriorDen);
       // Between two places that are three tiles apart in both directions.
       expect(press(at('leaderDen', 1.4, -1.4))).toMatchObject({ place: 'leaderDen' });
       expect(press(at('leaderDen', 1.6, -1.6))).toMatchObject({ place: 'highRock' });
@@ -594,7 +597,7 @@ describe('running game', () => {
 
     it('also marks from deep inside foreign land', async () => {
       const state = sliceGame();
-      state.tutorial.stage = 'done';
+      finishTraining(state);
       state.player.pos = { zone: 'wind', x: 2.5, y: 14.5 };
       state.world.zones.wind.visited = true;
       state.world.discoveries = ['hill', 'highRock'];

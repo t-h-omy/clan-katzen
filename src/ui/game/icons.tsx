@@ -19,6 +19,10 @@ const PATHS = {
   act: 'M12 11c4 0 7 4 6 7s-4 2-6 2-5 1-6-2 2-7 6-7zM4 8a2 3 0 1 0 .1 0zM9 3a2 3 0 1 0 .1 0zm6 0a2 3 0 1 0 .1 0zm5 5a2 3 0 1 0 .1 0z',
   cycle: 'M12 4a8 8 0 0 1 8 7h3l-5 6-5-6h4a5 5 0 1 0-1 5l2 2A8 8 0 1 1 12 4z',
   arrow: 'm12 2 8 18-8-4-8 4z',
+  fold: 'm12 6 9 9-3 3-6-6-6 6-3-3z',
+  apprentice: 'M20 3c1 9-3 15-10 15-1 0-3 0-4-1l-2 4-2-1C4 12 9 9 14 8 7 8 4 11 3 14 2 7 9 3 20 3z',
+  warrior:
+    'M4 2c3 5 4 12 2 20h3C11 14 9 7 4 2zm6 0c3 5 4 12 2 20h3c2-8 0-15-5-20zm6 0c3 5 4 12 2 20h3c2-8 0-15-5-20z',
 } as const;
 export type IconName = keyof typeof PATHS;
 

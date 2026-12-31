@@ -901,6 +901,87 @@ dialog[open] {
   justify-items: center;
   gap: 8px;
   min-width: 0;
+  /* Its size is the room that is left, so what it holds can tell how much fits. */
+  container: messages / size;
+}
+
+.task {
+  display: flex;
+  max-width: min(100%, 26rem);
+  border-radius: 8px;
+  background: var(--veil);
+}
+
+.task button {
+  border-color: transparent;
+  background: none;
+}
+
+.task-open {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px 6px 12px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.task-title,
+.task-count,
+.task-met {
+  color: var(--amber);
+}
+
+.task-aim {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-aim .bar {
+  --vital: var(--amber);
+
+  flex: 1;
+}
+
+.task-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.task-aim .task-count {
+  margin-inline-start: auto;
+}
+
+/* Folded the count stands beside the title. */
+.short .task-open {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.short .task-aim {
+  grid-column: 1 / -1;
+}
+
+.short .task-aim:has(> .task-count:first-child) {
+  grid-column: 2;
+}
+
+.task-lead {
+  min-width: 0;
+}
+
+.task-fold {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
 }
 
 .goal {
@@ -926,6 +1007,96 @@ dialog[open] {
   display: none;
 }
 
+.banner .icon {
+  margin-inline-end: 6px;
+  vertical-align: -4px;
+}
+
+.saving ~ .banner .icon {
+  display: none;
+}
+
+.award {
+  display: grid;
+  border: 2px solid var(--amber);
+}
+
+/*
+ * Little room for the size of the text. What to do and where matters most, and neither may
+ * the task hide the own cat nor may other messages end up behind the buttons. The questbook,
+ * one tap away, holds the rest.
+ */
+@container messages (height < 18rem) or ((height < 24rem) and (width < 16rem)) {
+  .task:not(.short) .task-title,
+  .task-hint:has(~ .task-held) {
+    display: none;
+  }
+
+  .task-hint {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+}
+
+/* On narrow screens the own cat is closer to the task. */
+@media (max-width: 599px) {
+  @container messages (height < 24rem) and (width < 18rem) {
+    .task:not(.short) .task-title {
+      display: none;
+    }
+  }
+}
+
+@container messages (height < 14rem) and (width < 36rem) {
+  .award span {
+    display: none;
+  }
+}
+
+/* No five lines. */
+@container messages (height < 6rem) {
+  .task-lead,
+  .short .task-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* No four lines. */
+@container messages (height < 4.6rem) {
+  .task-hint {
+    -webkit-line-clamp: 2;
+  }
+}
+
+/*
+ * Only one message, and a short one. While there is another, a disk in it stands for the one
+ * about saving. For the moment of many words the task gives way.
+ */
+@container messages (height < 6rem) or ((height < 11rem) and (width < 24rem)) or ((height < 18rem) and (width < 14rem)) {
+  .saving:has(~ .banner:not(:empty)) {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+
+  .saving ~ .banner .icon {
+    display: inline;
+  }
+
+  .award span,
+  .task:has(~ .long),
+  .goal:has(~ .long) {
+    display: none;
+  }
+}
+
 .hud-bottom {
   grid-area: bottom;
   display: grid;
@@ -936,6 +1107,14 @@ dialog[open] {
 
 .prompt {
   max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* With large text the group on the left reaches down to here. */
+@media (min-width: 800px) and (min-height: 481px) {
+  .prompt {
+    max-width: calc(100% - 496px);
+  }
 }
 
 kbd {
@@ -1008,11 +1187,18 @@ kbd {
 /* Right above the prompt and the touch buttons, which leaves room for the messages. */
 .turn-hint {
   grid-area: hint;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-self: center;
   width: min(100%, 24rem);
   /* On the smallest screens it scrolls before it pushes the controls away. */
   overflow: auto;
   pointer-events: auto;
+}
+
+.turn-hint p {
+  flex: 1 1 9rem;
 }
 
 @media (orientation: landscape) {
@@ -1136,6 +1322,11 @@ kbd {
     overflow-wrap: anywhere;
   }
 
+  .task-open {
+    padding: 2px 2px 2px 8px;
+    line-height: 1.15;
+  }
+
   .turn-hint {
     gap: 4px;
     padding: 8px 12px;
@@ -1155,22 +1346,62 @@ kbd {
     column-gap: 3px;
   }
 
+  /*
+   * The task on the left, everything else below each other on the right. The own cat, which
+   * is in the middle of the screen, stays in sight between them.
+   */
   .hud-messages {
-    display: flex;
-    align-items: start;
-    justify-content: space-between;
-    gap: 4px;
+    grid-template: repeat(3, max-content) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    justify-items: end;
+    gap: 0 48px;
+  }
+
+  .goal,
+  .banner {
+    margin-block-end: 4px;
+  }
+
+  .task {
+    grid-area: 1 / 1 / -1 / 2;
+    place-self: start;
+  }
+
+  .task-open {
+    gap: 0;
+    padding-block: 0;
   }
 
   .goal {
-    flex-shrink: 0;
-    max-width: calc(50% - 16px);
+    grid-area: 1 / 2;
+    align-self: start;
     gap: 4px;
     padding-inline: 4px;
   }
 
   .banner {
-    padding-inline: 2px;
+    grid-column: 2;
+    padding-inline: 4px;
+  }
+
+  /* Task and own mark share the first row. The rest keeps between the two thumbs below. */
+  .task:has(~ .goal) {
+    grid-row: 1;
+  }
+
+  .goal ~ .banner {
+    grid-column: 1 / -1;
+    justify-self: center;
+    margin-inline: 120px 184px;
+    max-width: calc(100% - 304px);
+  }
+
+  @container messages (height < 6rem) {
+    .banner.long {
+      grid-column: 1 / -1;
+      justify-self: center;
+      margin-inline: 0;
+      max-width: 100%;
+    }
   }
 
   .touch {
@@ -1198,6 +1429,185 @@ kbd {
 .panel.wide {
   width: min(100% - 16px, 62rem);
   max-height: calc(100dvh - 16px);
+}
+
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.panel-title > div {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A talk leaves the cats in sight. Its words never get smaller than 16 px. */
+.panel.talk {
+  width: min(100% - 16px, 44rem);
+  margin-bottom: max(8px, env(safe-area-inset-bottom));
+  gap: 8px;
+}
+
+.panel.talk::backdrop {
+  background: linear-gradient(transparent 45%, rgb(0 0 0 / 60%));
+}
+
+.talk-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.talk-words {
+  font-size: max(16px, 1.125rem);
+}
+
+.panel.talk .actions {
+  justify-content: end;
+}
+
+.name-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 2px solid var(--amber);
+  border-radius: 8px;
+}
+
+.name-card p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name-card p,
+.name-card span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.name-card strong {
+  font:
+    600 1.25rem / 1.25 Georgia,
+    serif;
+}
+
+.name-card .icon {
+  color: var(--amber);
+}
+
+.gains {
+  color: var(--amber);
+}
+
+.done-quest {
+  font-size: 1.125rem;
+}
+
+/* The room above the words belongs to those who talk, on small screens all of it. */
+.hud:has(~ .talk) .hud-messages {
+  visibility: hidden;
+}
+
+@media (max-width: 599px), (max-height: 480px) {
+  .hud:has(~ .talk) :is(.vitals, .supply, .hud-side) {
+    visibility: hidden;
+  }
+}
+
+@media (max-height: 480px) {
+  .panel.talk {
+    gap: 4px;
+    padding-block: 8px;
+  }
+
+  /* The new name stands beside the words if both fit. */
+  .panel.talk .panel-content:has(.name-card) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    align-items: center;
+  }
+}
+
+/* Quests and help */
+
+.quests,
+.quests ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quest {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+}
+
+.quest > ul {
+  width: 100%;
+  gap: 4px;
+}
+
+.quest li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.quest li:has(button) {
+  min-height: 48px;
+}
+
+.met {
+  color: var(--quiet);
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 8px 12px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: var(--bark-raised);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+summary::before {
+  flex: none;
+  width: 0;
+  margin-inline-end: 12px;
+  border: 6px solid transparent;
+  border-inline-start: 9px solid var(--amber);
+  border-inline-end: 0;
+  content: '';
+}
+
+[open] > summary::before {
+  rotate: 90deg;
+}
+
+summary:hover {
+  border-color: var(--parchment);
+}
+
+details p {
+  padding: 8px 12px;
+}
+
+details p + p {
+  padding-top: 0;
 }
 
 /* Space between the rests, so each keeps its own warning and hint. */
@@ -1362,7 +1772,8 @@ kbd {
   }
 
   /* No room to spare, so the line comes only when needed. */
-  .outcome:empty {
+  .outcome:empty,
+  .gains:empty {
     min-height: 0;
     margin-bottom: -8px;
   }
@@ -1395,6 +1806,16 @@ kbd {
 .stack {
   display: grid;
   gap: 8px;
+}
+
+@media (min-width: 480px) and (max-height: 480px) {
+  .choices {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .choices > :is(.primary, .note) {
+    grid-column: 1 / -1;
+  }
 }
 
 .map-scroller {

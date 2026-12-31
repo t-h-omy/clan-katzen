@@ -68,6 +68,12 @@ test('the pause menu starts on its first choice and gives the focus back to the 
   await pause.getByRole('button', { name: 'Einstellungen' }).click();
   await settled(page);
   await button(page, 'Zurück').click();
+  // From another panel the way leads back to its button.
+  await expect(pause.getByRole('button', { name: 'Einstellungen' })).toBeFocused();
+  await settled(page);
+  await page.keyboard.press('Escape');
+  await expect(pause).toBeHidden();
+  await page.keyboard.press('Escape');
   await expect(resume).toBeFocused();
   await settled(page);
   await page.keyboard.press('Enter');

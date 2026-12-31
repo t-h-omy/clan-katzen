@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { startPlay } from '../../src/app/game.ts';
-import { gameRules } from '../../src/app/rules.ts';
+import { campLife, gameRules } from '../../src/app/rules.ts';
+import { isSettled } from '../../src/game/ai/camp.ts';
 import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
@@ -17,7 +18,7 @@ import { NORMALS, seatsOf } from '../../src/game/world/portals.ts';
 import { standsAt } from '../../src/game/world/validate-maps.ts';
 import { createWorld } from '../../src/game/world/world.ts';
 import { atDen } from '../fixtures/den.ts';
-import { sliceGame } from '../fixtures/game.ts';
+import { finishTraining, sliceGame } from '../fixtures/game.ts';
 import { codecFixture } from '../fixtures/saves.ts';
 
 const world = createWorld(content);
@@ -39,10 +40,12 @@ function recordingRules() {
 function stayAwake(state: GameState, steps: number) {
   const session = createSession(state, gameRules, 1);
   const seen: number[] = [];
+  let before = state.schedule.lastBoundary;
   for (let step = 0; step < steps; step += 1) {
-    const before = session.snapshot().schedule.lastBoundary;
+    // A copy of the whole game for each of these steps would take most of the time.
     const after = session.step().state.schedule.lastBoundary;
     if (after !== before) seen.push(after);
+    before = after;
   }
   return { state: session.snapshot(), seen };
 }
@@ -125,6 +128,29 @@ describe('SIM-02 sleep against staying awake', () => {
     expect(calendarPart(asleep.state)).toEqual(calendarPart(awake.state));
     expect(asleep.facts.map(({ type, tick }) => [type, tick])).toEqual([['dayOpened', dawn]]);
   });
+
+  it.each([
+    ['a night from the evening on', 20 * 60, 'night', 50],
+    ['a night of a few minutes', 5 * 60 + 50, 'night', 50],
+    ['a nap at noon', 13 * 60, 'nap', 10],
+    ['a nap while the hunters come and go', 8 * 60, 'nap', 10],
+  ] as const)('finds the whole clan where the hour puts it after %s', (_, minute, mode, energy) => {
+    const start = atDen(6, minute);
+    start.player.energy = energy;
+    const { birch } = start.npcs;
+    if (!birch) throw new Error('no mentor');
+    // Who goes along with the player stays there.
+    birch.binding = { kind: 'companion', id: 'walk' };
+    birch.pos = { ...start.player.pos };
+    const { state } = rest(start, mode);
+    const { goalOf } = campLife(state);
+    const lost = Object.values(state.npcs).filter((cat) => {
+      const goal = goalOf(cat);
+      return cat.id !== 'birch' && goal && !isSettled(cat, goal);
+    });
+    expect(lost.map(({ id }) => id)).toEqual([]);
+    expect(state.npcs['birch']?.pos).toEqual(start.player.pos);
+  });
 });
 
 async function setup(state: GameState) {
@@ -135,7 +161,14 @@ async function setup(state: GameState) {
     store,
     slotId: '1',
     revision: created.revision,
-    options: { zoom: 1, motion: true, outline: false, sprint: 'hold', sneak: 'toggle' },
+    options: {
+      zoom: 1,
+      motion: true,
+      outline: false,
+      awards: true,
+      sprint: 'hold',
+      sneak: 'toggle',
+    },
     touch: false,
     download: () => undefined,
   });
@@ -318,7 +351,7 @@ describe('SIM-03 and SAVE-03 in the running game', () => {
   /** Outside, one tick before the first dawn after the tutorial. */
   function beforeDawnOutside(): GameState {
     const state = sliceGame();
-    state.tutorial.stage = 'done';
+    finishTraining(state);
     const sand = content.pois.find(({ zone }) => zone === 'sand');
     if (!sand) throw new Error('sand place missing');
     const [spot] = standsAt(world, sand, 2);
@@ -462,7 +495,12 @@ describe('SIM-03 and SAVE-03 in the running game', () => {
     // The loaded game sees the same frames, weather and needs up to the same step.
     const restored = await setup(after.envelope.payload);
     expect(restored.play.look).toEqual(play.look);
-    expect(restored.play.vitals()).toMatchObject({ name, day: 10, minuteOfDay: 360, dead: false });
+    expect(restored.play.vitals()).toMatchObject({
+      name,
+      day: 10,
+      minuteOfDay: 360,
+      dead: false,
+    });
     expect(playToDeath(restored.play)).toEqual(first);
     play.dispose();
     restored.play.dispose();

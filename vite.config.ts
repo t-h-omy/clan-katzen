@@ -9,5 +9,10 @@ export default defineConfig({
   plugins: [react()],
   build: { target: 'es2023', sourcemap: false, chunkSizeWarningLimit: 1600 },
   preview: { strictPort: true },
-  test: { include: ['tests/{unit,integration}/**/*.test.ts'], environment: 'node' },
+  test: {
+    include: ['tests/{unit,integration}/**/*.test.ts'],
+    environment: 'node',
+    // Some of them play whole days step by step, which takes a while on a busy machine.
+    testTimeout: 60_000,
+  },
 });

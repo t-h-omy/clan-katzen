@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { offsetOf } from '../../core/ids.ts';
 import type { SceneCat, SceneFrame } from '../../core/stage.ts';
 import type { Vec2 } from '../../core/state.ts';
 import { DETAIL_RULES } from '../../core/terrain.ts';
@@ -15,12 +16,16 @@ import { paintThing, THING_KINDS } from './things.ts';
 
 const ATLAS = 'props';
 const ATLAS_WIDTH = 1024;
-const CAT_FRAMES = 200;
+/** Enough for a camp full of cats that walk about. */
+const CAT_FRAMES = 420;
 const CANOPY_ALPHA = 0.3;
 const EASE_MS = 80;
 /** Tiles covered by one round of paws. */
 const STRIDE = { walk: 1.1, run: 1.9, crouch: 0.7 };
-const IDLE_MS = 420;
+/** Time per picture while a cat holds still. */
+const BEAT_MS = { idle: 420, sit: 900, groom: 260, sleep: 1300, eat: 230 };
+/** Size of a shadow, and how much of it a kit has. */
+const [SHADOW, SMALL] = [{ width: 24, height: 10 }, 0.62];
 /** Tiles a prop may reach beyond its place. */
 const REACH = 4;
 const [AMBER, INK] = [0xffd56b, 0x17241e];
@@ -31,6 +36,8 @@ const MARK_DEPTH = -2;
 const SHADOW_DEPTH = -1;
 /** A thing rests in the middle of its mark. */
 const THING_DROP = 4;
+/** Above crowns and rocks, and this far above the paws of a cat or a kit. */
+const [BADGE_DEPTH, BADGE_HEIGHT, LOW_BADGE_HEIGHT] = [1e6, 46, 34];
 
 interface Standing {
   image: Phaser.GameObjects.Image;
@@ -42,6 +49,8 @@ interface Walker {
   key: string;
   pos: Vec2;
   walked: number;
+  /** Own time, so that the cats do not breathe in step. */
+  lateMs: number;
 }
 
 const thingName = (kind: ThingKind, isOld: boolean) => `thing/${kind}${isOld ? '/old' : ''}`;
@@ -61,6 +70,7 @@ export class WorldScene extends Phaser.Scene {
   readonly #cats = new Map<string, Walker>();
   readonly #things = new Map<string, Phaser.GameObjects.Image>();
   #marks: Phaser.GameObjects.Graphics | undefined;
+  #badge: Phaser.GameObjects.Graphics | undefined;
   #anchors = new Map<string, Vec2>();
   #frames: FrameCache<string> | undefined;
   #lastMs = 0;
@@ -90,6 +100,7 @@ export class WorldScene extends Phaser.Scene {
       this.textures.remove(key);
     });
     this.#marks = this.add.graphics().setDepth(MARK_DEPTH);
+    this.#badge = this.add.graphics().setDepth(BADGE_DEPTH);
     this.scene.setVisible(false);
   }
 
@@ -115,15 +126,17 @@ export class WorldScene extends Phaser.Scene {
       zoom: frame.zoom,
       player: player.pos,
       heading: player.moving ? player.facing : undefined,
+      focus: frame.focus,
       nowMs: frame.nowMs,
       motion: frame.motion,
     });
     this.#shown = view;
     this.cameras.main.setZoom(view.tile / TILE).centerOn(view.x * TILE, view.y * TILE);
     this.#drawThings(frame);
-    this.#drawCats(frame, view.tile);
+    this.#drawCats(frame, view);
     this.#drawProps(frame, view, share);
     this.#drawMarks(frame);
+    this.#drawBadge(frame);
   }
 
   #enter({ zone, motion }: SceneFrame): void {
@@ -209,8 +222,17 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  #drawCats(frame: SceneFrame, tile: number): void {
+  #isNear({ x, y }: Vec2, view: Vec2 & { tile: number }): boolean {
+    const [halfWidth, halfHeight] = [this.scale.width, this.scale.height].map(
+      (size) => size / view.tile / 2 + 2,
+    ) as [number, number];
+    return Math.abs(x - view.x) < halfWidth && Math.abs(y - view.y) < halfHeight;
+  }
+
+  #drawCats(frame: SceneFrame, view: Vec2 & { tile: number }): void {
+    const { tile } = view;
     const present = new Set(frame.cats.map(({ id }) => id));
+    const order = [...present].sort();
     for (const [id, { image, shadow, key }] of this.#cats) {
       if (present.has(id)) continue;
       image.destroy();
@@ -222,35 +244,53 @@ export class WorldScene extends Phaser.Scene {
       const known = this.#cats.get(cat.id);
       const walker = known ?? {
         image: this.add.image(0, 0, ATLAS).setOrigin(ANCHOR.x / CELL, ANCHOR.y / CELL),
-        shadow: this.add.ellipse(0, 0, 24, 10, INK, 0.28).setDepth(SHADOW_DEPTH),
+        shadow: this.add
+          .ellipse(0, 0, SHADOW.width, SHADOW.height, INK, 0.28)
+          .setScale(cat.young ? SMALL : 1)
+          .setDepth(SHADOW_DEPTH),
         key: '',
         pos: cat.pos,
         walked: 0,
+        lateMs: offsetOf(cat.id, 4000),
       };
       this.#cats.set(cat.id, walker);
       const step = Math.hypot(cat.pos.x - walker.pos.x, cat.pos.y - walker.pos.y);
       walker.walked += step < 1 ? step : 0;
       walker.pos = cat.pos;
+      // Pictures are drawn when somebody can see them.
+      const isNear = this.#isNear(cat.pos, view);
+      walker.image.setVisible(isNear);
+      walker.shadow.setVisible(isNear);
+      if (!isNear) return;
       this.#dress(walker, cat, frame, index === 0 && frame.outline);
       const snap = (value: number) => (Math.round(value * tile) / tile) * TILE;
       const [x, y] = [snap(cat.pos.x), snap(cat.pos.y)];
       // IDs decide between cats at the same height, so they never flicker.
-      const order = [...present].sort().indexOf(cat.id) / 1000;
-      walker.image.setPosition(x, y).setDepth(cat.pos.y * TILE + order);
+      walker.image.setPosition(x, y).setDepth(cat.pos.y * TILE + order.indexOf(cat.id) / 1000);
       walker.shadow.setPosition(x, y + 1);
     });
   }
 
   #dress(walker: Walker, cat: SceneCat, frame: SceneFrame, rim: boolean): void {
     let pose: Pose = 'idle';
-    if (cat.gait === 'crouch') pose = 'crouch';
-    else if (cat.moving) pose = cat.gait === 'sprint' ? 'run' : 'walk';
-    const count = POSE_FRAMES[pose];
     let phase = 0;
-    if (pose !== 'idle' && cat.moving) {
-      phase = Math.floor((walker.walked / STRIDE[pose]) * count);
-    } else if (pose === 'idle' && frame.motion) phase = Math.floor(frame.nowMs / IDLE_MS);
-    const picture = { pose, frame: phase % count, direction: directionOf(cat.facing), rim };
+    if (cat.moving || cat.gait === 'crouch') {
+      const gait = cat.gait === 'crouch' ? 'crouch' : cat.gait === 'sprint' ? 'run' : 'walk';
+      pose = gait;
+      if (cat.moving) phase = Math.floor((walker.walked / STRIDE[gait]) * POSE_FRAMES[gait]);
+    } else {
+      // Without motion a raised paw would stay in the air.
+      const rest = cat.rest === 'groom' && !frame.motion ? 'sit' : (cat.rest ?? 'idle');
+      pose = rest;
+      if (frame.motion) phase = Math.floor((frame.nowMs + walker.lateMs) / BEAT_MS[rest]);
+    }
+    const picture = {
+      pose,
+      frame: phase % POSE_FRAMES[pose],
+      direction: directionOf(cat.facing),
+      rim,
+      young: cat.young === true,
+    };
     const key = catKey(cat.look, picture);
     if (key === walker.key) return;
     this.#frames?.acquire(key, () => {
@@ -282,6 +322,26 @@ export class WorldScene extends Phaser.Scene {
       const goal = covers ? CANOPY_ALPHA : 1;
       const alpha = image.alpha + (goal - image.alpha) * share;
       image.setAlpha(Math.abs(goal - alpha) < 0.02 ? goal : alpha);
+    }
+  }
+
+  /** Points down at the cat with whom the quest goes on. */
+  #drawBadge({ cats, nowMs, motion }: SceneFrame): void {
+    const badge = this.#badge;
+    if (!badge) return;
+    badge.clear();
+    const cat = cats.find(({ isSought }) => isSought);
+    if (!cat) return;
+    const float = motion ? Math.sin(nowMs / 320) * 2 : 0;
+    const x = cat.pos.x * TILE;
+    const y = cat.pos.y * TILE - (cat.young ? LOW_BADGE_HEIGHT : BADGE_HEIGHT) + float;
+    for (const [color, grow] of [
+      [INK, 3],
+      [AMBER, 0],
+    ] as const) {
+      badge.fillStyle(color, 1);
+      badge.fillTriangle(x - 8 - grow, y - 5 - grow, x + 8 + grow, y - 5 - grow, x, y + 7 + grow);
+      badge.fillCircle(x, y - 11, 3 + grow);
     }
   }
 

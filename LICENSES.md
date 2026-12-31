@@ -6,20 +6,20 @@ One row per asset or generated family, required before import by the [asset mani
 
 | Field | Value |
 |---|---|
-| Revision | 1 |
+| Revision | 2: kits added, grown cats unchanged |
 | Creator | Drawn by code written for this project by Claude, commissioned by @t-h-omy |
 | Source | `src/game/presentation/cat/{palette,pose,render}.ts`, no imported pictures or third-party material |
-| Created | 2026-12-29 |
+| Created | 2026-12-29, kits 2026-12-31 |
 | License | None granted yet. The repository has no license, the owner decides |
 | Redistribution and derivatives | Original work for this repository. Release needs the owner's clearance |
 | Transformations | Rendered at runtime from code. Review sheets: `node scripts/assets/contact-sheets.ts` |
 | Attribution | None required |
-| Review | Self-review by the creating agent on 2026-12-29. Owner review open |
+| Review | Self-review by the creating agent on 2026-12-31. Owner review open |
 | Approval scope | Development only, no publication |
-| Source checksum | `39c924d5217adac5e9c6ecaa439b497535775cb56c8ae35dbf7df8a76b3de656` |
-| Output checksum | `e64f27dbaf2691cd4802175656783d0af98a67b134837fe091aba1571d7f6350` |
+| Source checksum | `cc79868766457e705cd75963e5aea7aff0a2bfd8a9bbaf34da04685d153e417b` |
+| Output checksum | `5df244b3463488fe58e25021b9504519cf8bf9dfefc6d3b68542eff5abbbb8a7` |
 
-`node scripts/assets/cat-checksums.ts` prints both checksums. The output covers the default cat in all poses and directions and one portrait per option.
+`node scripts/assets/cat-checksums.ts` prints both checksums. The output covers the default cat as a grown cat and as a kit in all poses and directions, one portrait per option and one of a kit. The sheets `cast-1` and `cast-2` show all 16 cats of the clan.
 
 ## WORLD: ground, scenery, prey and herbs
 
@@ -44,10 +44,10 @@ One row per asset or generated family, required before import by the [asset mani
 
 | Field | Value |
 |---|---|
-| Revision | 2: symbols for the bag and for prey that spoils soon |
+| Revision | 3: symbols for both ranks and for folding the task |
 | Creator | Written as vector paths for this project by Claude, commissioned by @t-h-omy |
 | Source | `src/ui/game/icons.tsx`, no icon set or third-party material |
 | Created | 2026-12-29, extended 2026-12-31 |
 | License, rights and scope | As for the world pictures |
 | Review | Self-review by the creating agent on 2026-12-31. Owner review open |
-| Source checksum | `6a4f8676646e132b38b5fc1f2e65fe0128f20f2d4ff7bc1014e31b13736723a4` |
+| Source checksum | `26bdab93432449c5a56c87a89143177b4910660cffb8dbcca81636ac53e99c23` |

@@ -22,6 +22,7 @@ import { ZONE_IDS } from '../../src/game/core/state.ts';
 import { oldestFresh } from '../../src/game/systems/food-items.ts';
 import { hunterOrder } from '../../src/game/systems/hunters.ts';
 import { newGame, stateRules } from '../../src/game/systems/new-game.ts';
+import { joinLessons } from '../../src/game/systems/quests.ts';
 import { calendarIntervals } from '../../src/game/world/calendar.ts';
 import { standsAt } from '../../src/game/world/validate-maps.ts';
 
@@ -108,7 +109,8 @@ function begin(seed: number): GameState {
   const draft = { ...emptyDraft(), name: 'Mond' };
   const start = { zone: 'camp' as const, ...spot };
   const state = newGame({ draft, seed, start, takenNames: [] }, balance, content);
-  return { ...state, tutorial: { ...state.tutorial, stage: 'done' } };
+  const free = { ...state, tutorial: { ...state.tutorial, stage: 'done' as const } };
+  return { ...free, ...joinLessons(free, content.quests) };
 }
 
 export function runEconomy(policy: Policy, seed: number, days = 80): DayRecord[] {

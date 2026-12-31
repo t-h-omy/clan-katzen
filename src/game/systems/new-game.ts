@@ -20,6 +20,7 @@ import type {
 import { calendarIntervals } from '../world/calendar.ts';
 import { createCats } from './clan.ts';
 import { separateSpoiled } from './food-items.ts';
+import { bindCats, openQuests } from './quests.ts';
 import type { BoundaryRule } from './session.ts';
 import { openDay } from './supply.ts';
 
@@ -42,8 +43,11 @@ export function stateRules(balance: Balance, content: ContentPack): StateRules {
     spoilDays: balance.food.spoilDays,
     npcs: content.npcs,
     clanIds: content.npcs.filter(({ clan }) => clan === 'thunder').map(({ id }) => id),
-    markerIds: content.markers.map(({ id }) => id),
-    questIds: content.quests.map(({ id }) => id),
+    bondPerDay: balance.progress.bondPerDay,
+    helpPerDay: balance.progress.helpPerDay,
+    markers: content.markers,
+    quests: content.quests,
+    achievements: content.achievements,
     pois: content.pois,
     catalogVersion: content.version,
     balanceVersion: balance.version,
@@ -83,7 +87,7 @@ export function beginSupply(
 ): GameState {
   const { tick, day, player, tutorial } = state;
   const world = { ...state.world };
-  const npcs = createCats(content, balance);
+  const npcs = bindCats(createCats(content, balance), state.quests, content.quests);
   const { fresh } = separateSpoiled(state.freshKill, tick);
   const freshKill = fresh.length > 0 ? fresh : startPile(world, day, balance, content);
   const today = openDay({ npcs, freshKill, player, tutorial }, day, balance, content);
@@ -94,13 +98,25 @@ export function beginSupply(
     world,
     freshKill,
     schedule: { due, lastBoundary, ...today },
-    chronicle: { reports: [] },
+    chronicle: { ...state.chronicle, reports: [] },
   };
   for (const { boundary } of calendarIntervals((day - 1) * TICKS_PER_DAY, tick)) {
     if (boundary) next = { ...next, ...handle(next, boundary)?.patch };
   }
   return { ...next, schedule: { ...next.schedule, lastBoundary } };
 }
+
+/** All borders of the clan, freshly marked. */
+export const createMarkers = (
+  { markers }: Pick<ContentPack, 'markers'>,
+  { borders }: Pick<Balance, 'borders'>,
+): GameState['markers'] =>
+  Object.fromEntries(
+    markers.map(({ id, clan, zone, x, y }) => [
+      id,
+      { id, clan, pos: { zone, x, y }, freshness: borders.startFreshness },
+    ]),
+  );
 
 /** Day 1 at 06:00. Throws on an invalid name, because the creator checks it first. */
 export function newGame(
@@ -146,7 +162,7 @@ export function newGame(
   };
   const tutorial: TutorialState = { stage: 'T01', clockHeld: false, misses: 0 };
 
-  return {
+  const state: GameState = {
     version: 1,
     tick: 0,
     ...calendarAt(0),
@@ -155,7 +171,7 @@ export function newGame(
     rng: seedStreams(seed),
     player,
     npcs,
-    markers: {},
+    markers: createMarkers(content, balance),
     clanRelations: { ...borders.relations },
     freshKill,
     herbStock: herbs.startStock,
@@ -174,7 +190,7 @@ export function newGame(
       lastBoundary: 0,
       ...openDay({ npcs, freshKill, player, tutorial }, 1, balance, content),
     },
-    chronicle: { reports: [] },
+    chronicle: { reports: [], achievements: [] },
     settings: { ...draft.settings },
     checkpoint: {
       reasons: ['creation'],
@@ -182,4 +198,5 @@ export function newGame(
       balanceVersion: balance.version,
     },
   };
+  return { ...state, ...openQuests(state, content.quests)?.patch };
 }

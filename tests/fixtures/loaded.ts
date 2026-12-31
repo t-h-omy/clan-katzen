@@ -11,6 +11,13 @@ export const ofYesterday = ({ day, tick }: GameState): Partial<PreyItem> => ({
   spoilAtTick: day * TICKS_PER_DAY,
 });
 
+/** The last minute of a day, with prey in the bag that spoils in the morning. */
+export function beforeDawn(): GameState {
+  const state = atDen(9, 5 * 60 + 59);
+  state.player.prey = [caught(state, 'mouse', ofYesterday(state))];
+  return state;
+}
+
 /** At this place with a full bag: four pieces with seven portions, and two herbs. */
 export function loaded(place: string, day: number, minute: number): GameState {
   const state = atDen(day, minute, place);

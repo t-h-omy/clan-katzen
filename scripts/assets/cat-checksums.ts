@@ -27,7 +27,9 @@ export function catChecksums(): { source: string; output: string } {
   for (const pose of Object.keys(POSE_FRAMES) as Pose[]) {
     for (const direction of DIRECTIONS) {
       for (let frame = 0; frame < POSE_FRAMES[pose]; frame += 1) {
-        output.update(renderCat(DEFAULT_APPEARANCE, { pose, frame, direction }).data);
+        for (const young of [false, true]) {
+          output.update(renderCat(DEFAULT_APPEARANCE, { pose, frame, direction, young }).data);
+        }
       }
     }
   }
@@ -37,6 +39,7 @@ export function catChecksums(): { source: string; output: string } {
       output.update(renderPortrait(look).data);
     }
   }
+  output.update(renderPortrait(DEFAULT_APPEARANCE, true).data);
   return { source, output: output.digest('hex') };
 }
 

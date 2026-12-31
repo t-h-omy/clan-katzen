@@ -1,40 +1,22 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { button, heading, misfits, SCALES, setScale, settled, SIZES, stored } from './helpers.ts';
+import {
+  button,
+  createCat,
+  expectGame,
+  fillDisk,
+  heading,
+  misfits,
+  openCreator,
+  SCALES,
+  setScale,
+  settled,
+  SIZES,
+  stored,
+  toReview,
+} from './helpers.ts';
 import { atOnce, middle } from './steering.ts';
 
-async function openCreator(page: Page, slot = 1) {
-  await page.goto('./');
-  await button(page, 'Neues Spiel').click();
-  await button(page, `Hier beginnen, Platz ${String(slot)}`).click();
-  await expect(heading(page, 'Deine Katze')).toBeVisible();
-}
-async function toReview(page: Page, name: string) {
-  await page.getByRole('tab', { name: 'Name' }).click();
-  await page.getByLabel('Vorsilbe').fill(name);
-  await button(page, 'Weiter').click();
-  await expect(heading(page, 'Schwierigkeit')).toBeVisible();
-  // At the same spot, a quicker press would be the second half of a double click.
-  await settled(page);
-  await button(page, 'Weiter').click();
-  await expect(heading(page, 'Übersicht')).toBeVisible();
-  await settled(page);
-}
-async function expectGame(page: Page, name: string) {
-  const hud = page.getByRole('main', { name, exact: true });
-  await expect(hud).toBeVisible();
-  await expect(hud.getByRole('meter', { name: 'Gesundheit' })).toHaveAttribute(
-    'aria-valuenow',
-    '100',
-  );
-  await expect(button(page, 'Pause')).toBeEnabled();
-}
-async function createCat(page: Page, name: string) {
-  await openCreator(page);
-  await toReview(page, name);
-  await button(page, 'Ausbildung beginnen').click();
-  await expectGame(page, `${name}pfote`);
-}
 async function leaveWithoutSaving(page: Page) {
   // Let the clock advance so there is always unsaved progress to confirm.
   await expect(page.getByText(/^06:(?!00)\d\d$/)).toBeVisible();
@@ -49,19 +31,6 @@ async function leaveWithoutSaving(page: Page) {
   await confirm.getByRole('button', { name: 'Beenden', exact: true }).click();
   await expect(heading(page, 'Clan-Katzen')).toBeVisible();
 }
-/** Writes fail with a full disk until the page sets `full` to false. */
-const fillDisk = (page: Page) =>
-  page.evaluate(() => {
-    const scope = window as unknown as { full: boolean };
-    scope.full = true;
-    // eslint-disable-next-line @typescript-eslint/unbound-method
-    const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (...args) {
-      if (scope.full) throw new DOMException('full', 'QuotaExceededError');
-      return put.apply(this, args);
-    };
-  });
-
 test('a new cat is saved once, survives a reload and can be continued', async ({ page }) => {
   await createCat(page, 'Mond');
   await page.reload();

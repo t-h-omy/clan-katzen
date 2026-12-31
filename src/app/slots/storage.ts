@@ -12,6 +12,7 @@ import { stateRules } from '../../game/systems/new-game.ts';
 import { world } from '../rules.ts';
 import { GAME_VERSION } from '../version.ts';
 import { creationDefaults } from './creation-defaults.ts';
+import { questDefaults } from './quest-defaults.ts';
 import { supplyDefaults } from './supply-defaults.ts';
 
 export const SCHEMA_VERSION = 1;
@@ -22,7 +23,10 @@ function gameCodec(): Codec {
     schemaVersion: SCHEMA_VERSION,
     gameVersion: GAME_VERSION,
     migrations: [],
-    readDefaults: (save) => supplyDefaults({ ...save, payload: creationDefaults(save) }, rules),
+    readDefaults: (save) => {
+      const lessons = questDefaults({ ...save, payload: creationDefaults(save) });
+      return supplyDefaults({ ...save, payload: lessons }, rules);
+    },
     check: (payload) => checkState(payload, rules),
     settle: (state) => recoverPositions(state, world, content.markers, balance.movement.radius),
     newId: () => crypto.randomUUID(),

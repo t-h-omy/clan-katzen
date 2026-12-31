@@ -11,6 +11,8 @@ export interface Stage {
   toWorld(clientX: number, clientY: number): Vec2 | undefined;
 }
 
+/** What a cat does while it holds still. */
+export type Rest = 'sit' | 'groom' | 'sleep' | 'eat';
 export interface SceneCat {
   id: string;
   look: Appearance;
@@ -19,6 +21,12 @@ export interface SceneCat {
   gait: Gait;
   /** False while the cat holds still, although it may crouch. */
   moving: boolean;
+  /** Without it a cat that holds still just stands. */
+  rest?: Rest | undefined;
+  /** A kit. Smaller, with a big head. */
+  young?: boolean;
+  /** The quest goes on with this cat. */
+  isSought?: boolean;
 }
 /** Prey that lies on the ground or a herb to gather. */
 export interface SceneThing {
@@ -43,6 +51,11 @@ export interface SceneFrame {
   /** What would answer to the interaction. */
   target: Vec2 | undefined;
   waypoint: Vec2 | undefined;
+  /**
+   * Those who talk with each other, and the share of the screen that lies above their words.
+   * There the camera shows them, although the player may stand elsewhere.
+   */
+  focus: { cats: readonly Vec2[]; room: number } | undefined;
 }
 
 /** `onFrame` receives a monotonic timestamp in ms. The stage owns the only frame loop. */

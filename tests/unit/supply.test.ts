@@ -208,6 +208,8 @@ describe('the end of a day', () => {
     state.player.reputation = 24;
     state.schedule.daily.reputation = 20;
     state.player.skills.hunt = { xp: 30, earnedToday: 30 };
+    Object.assign(cat(state, 'reed'), { talksToday: 3, bondToday: 8 });
+    state.schedule.daily.helped = 2;
     const { state: next, facts } = until(state, 7, 360);
     const report = next.chronicle.reports.at(-1);
     expect(next.chronicle.reports).toHaveLength(1);
@@ -233,6 +235,8 @@ describe('the end of a day', () => {
     expect(Object.values(next.schedule.needs).every(({ meal }) => meal === undefined)).toBe(true);
     expect(fedCats(next)).toEqual([]);
     expect(next.player.skills.hunt).toEqual({ xp: 30, earnedToday: 0 });
+    expect(cat(next, 'reed')).toMatchObject({ talksToday: 0, bondToday: 0 });
+    expect(next.schedule.daily.helped).toBe(0);
     expect(valid(next)).toEqual([]);
   });
 

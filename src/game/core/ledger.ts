@@ -27,6 +27,7 @@ export const openLedger = (opening: number, reputation: number): DailyLedger => 
   refused: 0,
   reputation,
   breach: false,
+  helped: 0,
 });
 
 /** Books on the account of the running day. */

@@ -27,6 +27,10 @@ describe('readPreferences', () => {
     expect(readPreferences(stored)).toEqual(DEFAULT_PREFERENCES);
   });
 
+  it('shows everything until the player decides otherwise', () => {
+    expect(DEFAULT_PREFERENCES).toMatchObject({ awards: true, minimap: true, taskFolded: false });
+  });
+
   it('keeps good values next to damaged ones', () => {
     const stored = JSON.stringify({ scale: 150, motion: 'fast', contrast: 1, outline: true });
     expect(readPreferences(stored)).toEqual({ ...DEFAULT_PREFERENCES, scale: 150, outline: true });

@@ -1,5 +1,5 @@
 import type { ModalCommand, RestMode } from '../../game/core/commands.ts';
-import type { ContentPack } from '../../game/core/content.ts';
+import type { ContentPack, DialogOption } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
 import type { HudView } from '../../game/core/session.ts';
 import type {
@@ -11,6 +11,7 @@ import type {
   MapTarget,
   PreyItem,
   PreyKind,
+  Rank,
   Vec2,
   ZoneId,
 } from '../../game/core/state.ts';
@@ -19,11 +20,53 @@ import type { Problem } from '../ports.ts';
 
 /** What the game screen needs from the running game. */
 
-export type Panel = 'pause' | 'settings' | 'report' | 'map' | 'bag' | 'place' | 'rest';
+export type Panel =
+  'pause' | 'settings' | 'help' | 'report' | 'map' | 'bag' | 'quests' | 'place' | 'rest' | 'talk';
 /** Panels whose own key closes them again. */
-export const TOGGLED: readonly Panel[] = ['map', 'bag'];
-export type Atlas = Pick<ContentPack, 'zones' | 'portals' | 'pois'>;
+export const TOGGLED: readonly Panel[] = ['map', 'bag', 'quests'];
+export type Atlas = Pick<
+  ContentPack,
+  'zones' | 'portals' | 'pois' | 'npcs' | 'quests' | 'achievements'
+>;
 export type Goal = MapTarget;
+/** Where the arrow leads: to the player's own mark, or else to the next aim of the quest. */
+export interface Lead extends Goal {
+  /** A cat instead of a place, and where it is. */
+  npc?: Id;
+  pos?: Vec2;
+}
+
+/** One page of a talk. */
+export interface TalkPage {
+  kind: 'page';
+  /** Rises with every page, so that one press never turns two. */
+  turn: number;
+  /** Whom the player has spoken to, and who speaks now. */
+  npc: Id;
+  speaker: Id;
+  /** Text key. */
+  text: string;
+  /** Counted over everything that follows without a question. */
+  page: number;
+  pages: number;
+  /** Shows the name that the cat has just been given. */
+  card: 'name' | undefined;
+  /** Answers to the question, once everything before it has been said. */
+  options: readonly DialogOption[];
+  /** Whether the player could share a meal with this cat now. */
+  meal: 'possible' | 'over' | undefined;
+  /** What this everyday talk has changed. */
+  bond: number;
+  reputation: number;
+}
+/** After the report of a quest. The game goes on once the save is written. */
+export interface TalkEnd {
+  kind: 'end';
+  turn: number;
+  speaker: Id;
+  quest: Id;
+}
+export type Talk = TalkPage | TalkEnd;
 
 /** What a rest would bring now, or why it is not possible. */
 export type RestAnswer =
@@ -103,9 +146,13 @@ export type HandCommand = Extract<
 
 /** Answer to the last thing the player did out in the world. */
 export type Note =
+  | { kind: 'aim'; lead: Lead }
   | { kind: 'prey'; prey: PreyKind; portions: number }
   | { kind: 'herb'; herb: Herb }
-  | { kind: 'refused'; reason: 'bagFull' | 'herbsFull' | 'tooFar' | 'unknownPlace' };
+  | {
+      kind: 'refused';
+      reason: 'bagFull' | 'herbsFull' | 'tooFar' | 'unknownPlace' | 'noQuest' | 'noAim';
+    };
 /** What happens in the clan while the world moves on. */
 export type News =
   | { kind: 'day'; day: number }
@@ -117,6 +164,8 @@ export type News =
 export interface PlayView {
   /** Top panel. Those below it stay open. */
   panel: Panel | undefined;
+  /** What has just been closed above it, so that its button gets the focus back. */
+  closed: Panel | undefined;
   /** The page lost its focus and nothing else covers the game. */
   away: boolean;
   zone: ZoneId;
@@ -135,8 +184,10 @@ export interface PlayView {
   /** What would answer now, and how many things are in reach. */
   target: Id | undefined;
   targets: number;
-  /** Kind of the target if it is something to pick up. Places have none. */
+  /** Kind of the target if it is something to pick up. */
   thing: PreyKind | Herb | undefined;
+  /** The place in reach, also while a cat there is the target. */
+  place: Id | undefined;
   /** Zone behind the passage that does not let the player through. */
   blocked: ZoneId | undefined;
   found: Id | undefined;
@@ -146,17 +197,21 @@ export interface PlayView {
   warning: readonly { stat: 'hunger' | 'energy'; threshold: number; eventId: Id }[] | undefined;
   zones: GameState['world']['zones'];
   discoveries: readonly Id[];
+  /** Chosen on the map or in the world. */
   goal: Goal | undefined;
-  /** Zone behind the next passage of the route. Undefined within the goal's zone. */
+  lead: Lead | undefined;
+  /** Zone behind the next passage of the route. Undefined within the zone of the lead. */
   via: ZoneId | undefined;
   /** Passages still ahead on the route. */
   way: readonly Id[];
+  /** Where the route goes on in this zone. */
+  waypoint: Vec2 | undefined;
   /** Eighths of a turn from north, clockwise, and tiles as the crow flies. */
   bearing: number;
   distance: number;
   sprint: boolean;
   sneak: boolean;
-  /** The last input came from a finger. */
+  /** The last input came from a finger, not from a mouse or a key. */
   touch: boolean;
   save: 'idle' | 'pending' | 'saving' | 'saved' | 'unsaved';
   problem: Problem | undefined;
@@ -165,6 +220,22 @@ export interface PlayView {
   wake: WakeReport | undefined;
   /** The last finished day of the clan. */
   report: DailyReport | undefined;
+  talk: Talk | undefined;
+  /** The talk stays open until its save is written. */
+  mustSave: boolean;
+  rank: Rank;
+  /** Time that an objective counts moves on in the steps of its bar, not all the time. */
+  quests: GameState['quests'];
+  /** The quest in the banner, and which of its objectives the arrow leads to. */
+  followed: Id | undefined;
+  aim: Id | undefined;
+  /** The newest objective that has been met. New objects each time. */
+  progress: { quest: Id; objective: Id } | undefined;
+  /** The clock stands until the lessons of the day are done. */
+  isHeld: boolean;
+  achievements: GameState['chronicle']['achievements'];
+  /** An achievement to announce now. The next one waits until this one is dismissed. */
+  award: Id | undefined;
 }
 
 /** The last save, as the way back after death. */
@@ -191,6 +262,8 @@ export interface Limits {
 
 export interface Play {
   readonly look: Appearance;
+  /** The name before the player becomes a warrior. */
+  readonly apprenticeName: string;
   readonly atlas: Atlas;
   readonly limits: Limits;
   view: () => PlayView;
@@ -219,6 +292,21 @@ export interface Play {
   supply(): Supply;
   /** From the open bag or place panel. False when that is not possible now. */
   handle(command: HandCommand): boolean;
+  /** The share of the screen above the words of a talk. The world shows the cats there. */
+  leaveRoom: (share: number) => void;
+  /** Goes on to the next page, or back to the game after the last one. A question stays. */
+  turnPage: () => void;
+  /** Goes straight to the question or to the last page. */
+  skipTalk: () => void;
+  answer(option: Id): void;
+  /** Gives the cat in the talk one portion of the oldest prey. */
+  share: () => void;
+  /** Open objectives of a quest that have a place or a cat to go to. Read under a panel. */
+  aims(quest: Id): readonly Id[];
+  /** From the open questbook. Lets the arrow lead to this quest, or to one of its objectives. */
+  follow(quest: Id, objective?: Id): boolean;
+  dismissAward(id: Id): void;
+  /** By hand, or once more after a save that had to succeed. */
   save(): Promise<void>;
   /** Reads the last save again. Undefined if it cannot be loaded as it is. */
   checkpoint(): Promise<Checkpoint | undefined>;

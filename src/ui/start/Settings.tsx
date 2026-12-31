@@ -76,6 +76,14 @@ export function Settings({
             onChange({ minimap });
           }}
         />
+        <Toggle
+          label={text('settings.awards')}
+          hint={text('settings.awards.text')}
+          checked={preferences.awards}
+          onChange={(awards) => {
+            onChange({ awards });
+          }}
+        />
       </div>
       <h2>{text('settings.controls')}</h2>
       {(['sprint', 'sneak'] as const).map((action) => (

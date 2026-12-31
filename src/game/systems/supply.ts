@@ -161,7 +161,9 @@ export function createSupply(balance: Balance, catalog: HuntCatalog): TaskRules 
       const { schedule, chronicle, player } = state;
       const npcs = { ...state.npcs };
       const cats = clanCats(npcs);
-      for (const cat of cats) npcs[cat.id] = { ...cat, fedToday: false };
+      for (const cat of cats) {
+        npcs[cat.id] = { ...cat, fedToday: false, talksToday: 0, bondToday: 0 };
+      }
       const skills = { ...player.skills };
       for (const skill of SKILLS) skills[skill] = { ...skills[skill], earnedToday: 0 };
 

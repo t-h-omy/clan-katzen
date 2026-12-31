@@ -5,7 +5,7 @@ import type { Direction, Pose, PoseShape } from './pose.ts';
 import { poseShape } from './pose.ts';
 
 /** Raise with every visible change. Part of all texture keys. */
-export const RIG_REVISION = 1;
+export const RIG_REVISION = 2;
 export const CELL = 64;
 /** Ground point below the body, for depth sorting and collision. */
 export const ANCHOR = { x: 32, y: 43 } as const;
@@ -58,7 +58,12 @@ const TAIL = {
   bushy: { segments: 5, length: 3, radius: 2.6 },
 } as const;
 
+/** Parts of the full size. A kit has a big head on a small body. */
+const YOUNG = { body: 0.62, head: 0.8, eyes: 1.3 } as const;
+const HEAD_PARTS: readonly PartName[] = ['head', 'muzzle', 'earRight', 'earLeft'];
+
 const add = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sized = (a: Point, by: number): Point => [a[0] * by, a[1] * by, a[2] * by];
 
 function headPoint(shape: PoseShape): Point {
   const chest = 4.6 * shape.stretch;
@@ -162,6 +167,24 @@ function buildCat(shape: PoseShape, look: Appearance): Part[] {
     end = placed;
   }
   return parts;
+}
+
+/** The same cat as a kit. Its head sits where the small body carries it. */
+function asKit(parts: readonly Part[], head: Point): Part[] {
+  return parts.map((part) => {
+    const isHead = HEAD_PARTS.includes(part.name);
+    const by = isHead ? YOUNG.head : YOUNG.body;
+    const place = (point: Point): Point =>
+      isHead
+        ? add(sized(head, YOUNG.body), sized(add(point, sized(head, -1)), by))
+        : sized(point, by);
+    return {
+      ...part,
+      from: place(part.from),
+      to: place(part.to),
+      radii: [part.radii[0] * by, part.radii[1] * by],
+    };
+  });
 }
 
 /** Stable value noise, 0 to 1. */
@@ -407,17 +430,21 @@ function draw(parts: Part[], look: Appearance, view: View, eyes: EyeStyle, rim: 
 interface EyeStyle {
   head: Point;
   closed: boolean;
+  /** Size of the head and, apart from it, of the eyes. */
+  size: number;
+  eyes: number;
 }
 
 function drawFace(
   look: Appearance,
   view: View,
-  { head, closed }: EyeStyle,
+  { head, closed, size, eyes }: EyeStyle,
   paint: (x: number, y: number, color: number) => void,
 ): void {
   if (view.direction === 'north') return;
   const { scale } = view;
   const isSide = view.direction !== 'south';
+  const onFace = (point: Point) => project(add(head, sized(point, size)), view);
   const fill = (center: Projection, w: number, h: number, value: number) => {
     const [columns, rows] = [
       Math.max(1, Math.round(w * scale)),
@@ -441,18 +468,19 @@ function drawFace(
   ] as const) {
     // Seen from the side only the near eye shows. East shows the right one.
     if (isSide && side !== (view.direction === 'east' ? 1 : -1)) continue;
-    const eye = project(add(head, [isSide ? 2.7 : 4, side * (isSide ? 3 : 2.7), 0.4]), view);
+    const eye = onFace([isSide ? 2.7 : 4, side * (isSide ? 3 : 2.7), 0.4]);
     if (closed) {
       fill({ ...eye, y: eye.y + 0.5 * scale }, 2, scale > 1.5 ? 0.45 : 1, EYELID);
       continue;
     }
-    if (scale > 1.5) fill(eye, 2.6, 2.6, EYELID);
-    fill(eye, 2, 2, tint);
+    if (scale > 1.5) fill(eye, 2.6 * eyes, 2.6 * eyes, EYELID);
+    fill(eye, 2 * eyes, 2 * eyes, tint);
     const inward = view.direction === 'south' ? side : view.direction === 'east' ? 1 : -1;
     const shift = scale > 1.5 ? 0.15 : 0.5;
-    fill({ ...eye, x: eye.x + inward * shift * scale }, scale > 1.5 ? 0.7 : 1, 1.8, PUPIL);
+    const pupil = { ...eye, x: eye.x + inward * shift * scale };
+    fill(pupil, (scale > 1.5 ? 0.7 : 1) * eyes, 1.8 * eyes, PUPIL);
   }
-  fill(project(add(head, [5.6, 0, -1.1]), view), scale > 1.5 ? 1.5 : 1.2, 0.9, NOSE);
+  fill(onFace([5.6, 0, -1.1]), scale > 1.5 ? 1.5 : 1.2, 0.9, NOSE);
 }
 
 function addRim(color: Int32Array, width: number, height: number): void {
@@ -476,9 +504,13 @@ export interface CatFrame {
   direction: Direction;
   /** Accessibility outline. */
   rim?: boolean;
+  young?: boolean;
 }
 
-export function renderCat(look: Appearance, { pose, frame, direction, rim }: CatFrame): Raster {
+export function renderCat(
+  look: Appearance,
+  { pose, frame, direction, rim, young }: CatFrame,
+): Raster {
   const shape = poseShape(pose, frame);
   const view: View = {
     direction,
@@ -488,12 +520,15 @@ export function renderCat(look: Appearance, { pose, frame, direction, rim }: Cat
     origin: [0, 0, 0],
     scale: 1,
   };
-  const eyes = { head: headPoint(shape), closed: shape.eyesClosed };
-  return draw(buildCat(shape, look), look, view, eyes, rim ?? false);
+  const [head, parts] = [headPoint(shape), buildCat(shape, look)];
+  const eyes = { head, closed: shape.eyesClosed, size: 1, eyes: 1 };
+  if (!young) return draw(parts, look, view, eyes, rim ?? false);
+  const small = { ...eyes, head: sized(head, YOUNG.body), size: YOUNG.head };
+  return draw(asKit(parts, head), look, view, small, rim ?? false);
 }
 
-/** Head and chest of the same rig, seen from the front and enlarged. */
-export function renderPortrait(look: Appearance): Raster {
+/** Head and chest of the same rig, seen from the front and enlarged. A kit has big eyes. */
+export function renderPortrait(look: Appearance, isYoung = false): Raster {
   const shape = poseShape('sit', 0);
   const head = headPoint(shape);
   const names: PartName[] = ['head', 'muzzle', 'earLeft', 'earRight', 'chest', 'body'];
@@ -507,14 +542,14 @@ export function renderPortrait(look: Appearance): Raster {
     origin: head,
     scale: 4,
   };
-  return draw(parts, look, view, { head, closed: false }, false);
+  const eyes = { head, closed: false, size: 1, eyes: isYoung ? YOUNG.eyes : 1 };
+  return draw(parts, look, view, eyes, false);
 }
 
 /** Identifies one finished frame in every texture cache. */
-export function catKey(look: Appearance, { pose, frame, direction, rim }: CatFrame): string {
-  return ['cat', RIG_REVISION, ...lookParts(look), direction, pose, frame, rim ? 'rim' : ''].join(
-    '/',
-  );
+export function catKey(look: Appearance, { pose, frame, direction, rim, young }: CatFrame): string {
+  const kind = [rim && 'rim', young && 'young'].filter(Boolean).join('+');
+  return ['cat', RIG_REVISION, ...lookParts(look), direction, pose, frame, kind].join('/');
 }
 export const portraitKey = (look: Appearance) =>
   ['portrait', RIG_REVISION, ...lookParts(look)].join('/');

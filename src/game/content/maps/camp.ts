@@ -79,11 +79,27 @@ nests('sleepApprentice', [38, 28], [36, 28], [37, 26]);
 nests('sleepNursery', [16, 30], [18, 30], [15, 28]);
 nests('sleepElder', [28, 32], [30, 32]);
 
-map.sockets('waypoint', 'campMeeting', [22, 13], [25, 13], [27, 13], [24, 15], [27, 16]);
+// The way from the middle of the camp to the speaker stays free.
+map.sockets('waypoint', 'campSpeaker', [24, 10]);
+map.sockets('waypoint', 'campMeeting', [22, 13], [26, 13], [28, 13], [22, 15], [27, 15]);
 map.sockets('waypoint', 'campRest', [21, 22], [26, 23], [31, 22], [24, 27]);
 map.sockets('gate', 'gate', [12, 23]);
 map.sockets('gate', 'gateApron', [5, 24]);
 map.sockets('waypoint', 'gateWatch', [13, 20]);
 map.sockets('quest', 'kitSafe', [16, 28], [18, 29]);
+// Out of reach of the pile and the dens, so that a cat never hides what a place offers.
+map.sockets('waypoint', 'postLeader', [27, 10]);
+map.sockets('waypoint', 'postHealer', [13, 17]);
+map.sockets('waypoint', 'postAmber', [36, 18]);
+map.sockets('waypoint', 'postThorn', [33, 9]);
+map.sockets('waypoint', 'postFern', [37, 22]);
+map.sockets('waypoint', 'postHazel', [39, 22]);
+map.sockets('waypoint', 'postAsh', [24, 29]);
+map.sockets('waypoint', 'postRain', [23, 31]);
+map.sockets('waypoint', 'postQueen', [16, 29]);
+map.sockets('waypoint', 'postPebble', [21, 29]);
+map.sockets('waypoint', 'postFlake', [17, 30]);
+map.sockets('waypoint', 'postRoot', [32, 26]);
+map.sockets('waypoint', 'postLinden', [26, 27]);
 
 export const camp = map.content;

@@ -1,3 +1,4 @@
+import type { CampLife } from '../game/ai/camp.ts';
 import type { Balance } from '../game/core/balance.ts';
 import { Accumulator, calendarAt } from '../game/core/clock.ts';
 import type { Command, DomainFact, ModalCommand } from '../game/core/commands.ts';
@@ -9,7 +10,7 @@ import { portionsOf } from '../game/core/ledger.ts';
 import type { SlotId } from '../game/core/save.ts';
 import type { Session } from '../game/core/session.ts';
 import type { SceneFrame, SceneThing } from '../game/core/stage.ts';
-import type { GameState, Position, PreyItem, SaveReason, Vec2 } from '../game/core/state.ts';
+import type { GameState, PreyItem, SaveReason, Vec2 } from '../game/core/state.ts';
 import { canTrack } from '../game/core/tracking.ts';
 import type { SaveFile, SlotStore } from '../game/persistence/slot-store.ts';
 import type { Collecting } from '../game/systems/collecting.ts';
@@ -22,11 +23,11 @@ import { isInRange, nearestTo, targetsInRange } from '../game/systems/interactio
 import { blockedPortal, isOpenZone, maxStamina } from '../game/systems/motion.ts';
 import type { Resting, RestOption } from '../game/systems/rest.ts';
 import { canCheckpoint, canSaveByHand } from '../game/systems/saving.ts';
-import { exitOf } from '../game/world/portals.ts';
-import { standsAt } from '../game/world/validate-maps.ts';
+import type { Talks } from '../game/systems/talk.ts';
 import type { World } from '../game/world/world.ts';
 import type {
   Goal,
+  Lead,
   News,
   Note,
   Panel,
@@ -36,26 +37,34 @@ import type {
   WakeReport,
 } from '../ui/game/port.ts';
 import { PILE_STATES, TOGGLED } from '../ui/game/port.ts';
+import { createCast, facingTo } from './cast.ts';
+import type { Way } from './guide.ts';
+import { createGuide } from './guide.ts';
 import { heapOf } from './heap.ts';
 import type { HoldModes } from './input/router.ts';
 import { InputRouter } from './input/router.ts';
 import { newsFrom } from './news.ts';
 import { createSaver } from './slots/saver.ts';
+import { createTalking } from './talking.ts';
 
 /** A press this close to something in reach uses it. */
 const PRESS_REACH = 1.5;
-/** A press this close to a thing out of reach means that thing. */
+/** A press this close to a thing out of reach means that one. A cat is as big as it looks. */
 const THING_REACH = 1;
+const CAT_REACH = 0.75;
+/** The middle of a cat is higher than its paws. */
+const BODY = 0.4;
 /** Farther ones are only marked. A den or a tree is wider than the spot that counts. */
 const MARK_REACH = 2.5;
 const WARNING_MS = 1500;
 const RETURN_STEPS = 1800;
-const NO_WAY = { way: [], via: undefined, waypoint: undefined };
+const NO_WAY: Way = { way: [], via: undefined, waypoint: undefined };
 /** Why the world stands still. All other panels are the player's own pause. */
 const REASONS: Partial<Record<Panel, PauseReason>> = {
   map: 'map',
   bag: 'inventory',
   place: 'dialog',
+  talk: 'dialog',
 };
 const answer = (option: RestOption): RestAnswer => {
   if (!option.ok) return { ok: false, reason: option.reason };
@@ -78,6 +87,8 @@ export interface PlayOptions extends HoldModes {
   zoom: number;
   motion: boolean;
   outline: boolean;
+  /** Announces new achievements. */
+  awards: boolean;
 }
 export interface PlaySetup {
   session: Session;
@@ -93,6 +104,8 @@ export interface PlaySetup {
   food: Pick<Food, 'isAt' | 'doubts' | 'ration'>;
   collecting: Pick<Collecting, 'spots' | 'refusal'>;
   forecast: (state: Readonly<GameState>) => MealForecast;
+  campLife: CampLife;
+  talks: Pick<Talks, 'offer' | 'thanks' | 'speaker'>;
   options: PlayOptions;
   touch: boolean;
   download: (file: SaveFile) => void;
@@ -110,13 +123,10 @@ export interface RunningPlay extends Play {
   pointAt(target: Id): void;
   leave: () => void;
   comeBack: () => void;
+  /** The way back of the browser or the phone: out of a talk, otherwise into the pause menu. */
+  back(): void;
   setTouch(on: boolean): void;
   dispose(): void;
-}
-
-/** Where the next steps on the way to the goal lead. */
-interface Guide extends Pick<PlayView, 'way' | 'via'> {
-  waypoint: Vec2 | undefined;
 }
 
 type Refusal = Extract<Note, { kind: 'refused' }>['reason'];
@@ -127,6 +137,14 @@ interface Thing extends Target {
   look: SceneThing;
 }
 const isThing = (target: Target): target is Thing => target.kind === 'collectible';
+const isCat = ({ kind }: Target) => kind === 'npc' || kind === 'quest';
+/** The same thing to walk to, as long as a cat stays on its tile. */
+const isSameLead = (a: Lead | undefined, b: Lead | undefined) =>
+  a?.zone === b?.zone &&
+  a?.place === b?.place &&
+  a?.npc === b?.npc &&
+  Math.floor(a?.pos?.x ?? 0) === Math.floor(b?.pos?.x ?? 0) &&
+  Math.floor(a?.pos?.y ?? 0) === Math.floor(b?.pos?.y ?? 0);
 /** Eighths of a turn from north, clockwise. */
 const eighths = (x: number, y: number) => (Math.round((Math.atan2(x, -y) / Math.PI) * 4) + 8) % 8;
 const mix = (from: number, to: number, share: number) => from + (to - from) * share;
@@ -140,12 +158,14 @@ export function createPlay({
   food,
   collecting,
   forecast,
+  campLife,
+  talks,
   ...setup
 }: PlaySetup): RunningPlay {
   let { options, touch } = setup;
   let state: Readonly<GameState> = session.snapshot();
-  /** Where the player stood one step ago. */
-  let before: Position = state.player.pos;
+  /** One step ago. What is seen lies between the two. */
+  let was = state;
   let lastMs: number | undefined;
   let seq = 0;
   let savedRevision = session.revision;
@@ -159,6 +179,9 @@ export function createPlay({
   let retryWhenSafe = false;
   let wake: WakeReport | undefined;
   let panels: Panel[] = [];
+  let closed: Panel | undefined;
+  /** Share of the screen above the words of the talk. Unknown until they are shown. */
+  let room: number | undefined;
   let isAway = false;
   let chosen: string | undefined;
   let found: string | undefined;
@@ -170,11 +193,28 @@ export function createPlay({
   let warningExpires = 0;
   let frameWarnings: NonNullable<PlayView['warning']> = [];
   let goal: Goal | undefined = state.world.target;
-  let guide: Guide = NO_WAY;
+  let lead: Lead | undefined;
+  let way: Way = NO_WAY;
+  let followed: Id | undefined;
+  let aim: Id | undefined;
+  /** The cat with whom the quest goes on, also while the arrow leads to the own mark. */
+  let sought: Id | undefined;
+  let progress: PlayView['progress'];
+  /** Still to be announced. Nothing has been before the naming, which may lie in this save. */
+  let awards: readonly Id[] =
+    options.awards && talks.speaker(state) !== undefined
+      ? state.chronicle.achievements.map(({ id }) => id)
+      : [];
+  /** The report of a lesson holds the game until it is on disk. */
+  let mustSave = false;
   const accumulator = new Accumulator();
   const router = new InputRouter(() => options);
   const listeners = new Set<() => void>();
+  const cast = createCast(campLife, content.npcs);
   const reach = balance.movement.interactionRange;
+  const guide = createGuide(world, content, reach);
+  /** As they are on the screen. */
+  let quests = state.quests;
   const places = content.pois.map(({ id, zone, x, y }): Target => {
     const isSupply = id === PILE || id === HEALER_DEN;
     return { id, kind: isSupply ? 'supply' : 'place', pos: { zone, x, y } };
@@ -185,6 +225,7 @@ export function createPlay({
     slotId: setup.slotId,
     revision: setup.revision,
     onChange: () => {
+      if (saver.status.kind !== 'saving') talking.catchUp();
       publish();
     },
   });
@@ -213,9 +254,24 @@ export function createPlay({
         .map(({ id, herb, x, y }) => asThing({ id, kind: herb, pos: { x, y }, isOld: false })),
     ];
   };
-  const targets = () => targetsInRange(state.player.pos, [...places, ...things()], reach);
+  const cats = (): Target[] =>
+    Object.values(state.npcs)
+      .filter(({ pos }) => pos.zone === state.player.pos.zone)
+      .map(({ id, pos }) => ({ id, kind: 'npc', pos }));
+  /** One that waits with a question or for a report comes before all others. */
+  const asAsker = (cat: Target): Target =>
+    talks.offer(state, cat.id)?.isDue ? { ...cat, kind: 'quest' } : cat;
+  const isInReach = (target: Target) => isInRange(state.player.pos, target, reach);
+  const targets = () =>
+    targetsInRange(
+      state.player.pos,
+      [...cats().filter(isInReach).map(asAsker), ...places, ...things()],
+      reach,
+    );
   const currentTarget = (inReach = targets()) =>
     inReach.find(({ id }) => id === chosen) ?? inReach[0];
+  /** An open question is not a moment to keep. */
+  const canKeep = () => canSaveByHand(state) && !panels.includes('talk');
 
   const buildView = (): PlayView => {
     const { player, world: known } = state;
@@ -223,13 +279,17 @@ export function createPlay({
     const target = currentTarget(inReach);
     const pile = portionsOf(state.freshKill);
     const blocked = blockedPortal(state, world);
-    const { way, via, waypoint } = guide;
+    const { waypoint } = way;
     const [dx, dy] = waypoint
       ? [waypoint.x - player.pos.x, waypoint.y - player.pos.y]
       : ([0, 0] as const);
     const { status } = saver;
+    // Nothing may get ahead of the ceremony.
+    const isFree = panels.length === 0 && !isAway && talks.speaker(state) === undefined;
+    if (!guide.looksAlike(quests, state.quests)) quests = state.quests;
     return {
       panel: panels.at(-1),
+      closed,
       away: isAway && panels.length === 0,
       zone: player.pos.zone,
       x: Math.floor(player.pos.x),
@@ -243,6 +303,7 @@ export function createPlay({
       target: target?.id,
       targets: inReach.length,
       thing: target && isThing(target) ? target.look.kind : undefined,
+      place: inReach.find((one) => !isThing(one) && !isCat(one))?.id,
       blocked: blocked && world.portals.find(({ id }) => id === blocked.to)?.zone,
       found,
       note,
@@ -251,8 +312,10 @@ export function createPlay({
       zones: known.zones,
       discoveries: known.discoveries,
       goal,
-      via,
-      way,
+      lead,
+      via: way.via,
+      way: way.way,
+      waypoint,
       bearing: eighths(dx, dy),
       distance: Math.round(Math.hypot(dx, dy)),
       sprint: router.isOn('sprint'),
@@ -260,12 +323,21 @@ export function createPlay({
       touch,
       save: status.kind,
       problem: status.kind === 'unsaved' ? status.problem : undefined,
-      canSave: canSaveByHand(state),
+      canSave: canKeep(),
       wake,
       report: state.chronicle.reports.at(-1),
+      talk: talking.view(),
+      mustSave,
+      rank: player.rank,
+      quests,
+      followed,
+      aim,
+      progress,
+      isHeld: state.tutorial.clockHeld,
+      achievements: state.chronicle.achievements,
+      award: isFree ? awards[0] : undefined,
     };
   };
-  let view = buildView();
   const publish = () => {
     const next = buildView();
     if ((Object.keys(next) as (keyof PlayView)[]).every((key) => next[key] === view[key])) return;
@@ -273,23 +345,17 @@ export function createPlay({
     for (const listener of [...listeners]) listener();
   };
 
-  /** Leads to the place or to the next passage on the way. */
-  const wayTo = ({ zone, place }: Goal): Guide | undefined => {
-    const [best] = content.pois
-      .filter((poi) => (place ? poi.id === place : poi.zone === zone))
-      .flatMap((poi) =>
-        standsAt(world, poi, reach).flatMap((point) => {
-          const route = world.route(state.player.pos, { zone: poi.zone, ...point });
-          return route ? [{ point, route }] : [];
-        }),
-      )
-      .sort((a, b) => a.route.tiles - b.route.tiles);
-    if (!best) return undefined;
-    const way = best.route.portals;
-    const next = world.portals.find(({ id }) => id === way[0]);
-    if (!next) return place ? { way, via: undefined, waypoint: best.point } : undefined;
-    const via = world.portals.find(({ id }) => id === next.to)?.zone;
-    return { way, via, waypoint: exitOf(next, world.grids[next.zone]) };
+  /** The own mark leads, or else the quest. The way is only searched again if that changes. */
+  const findLead = () => {
+    followed = guide.followed(state);
+    const aims = followed === undefined ? [] : guide.aimsOf(state, followed);
+    const next = aims.find(({ objective }) => objective === aim) ?? aims[0];
+    aim = next?.objective;
+    sought = next?.lead.npc;
+    const wanted = goal ?? next?.lead;
+    if (isSameLead(wanted, lead)) return;
+    lead = wanted;
+    way = (wanted && guide.wayTo(state, wanted)) ?? NO_WAY;
   };
   const refuse = (reason: Refusal) => {
     note = { kind: 'refused', reason };
@@ -301,7 +367,9 @@ export function createPlay({
   /** The simulation owns the goal. */
   const followGoal = () => {
     goal = state.world.target;
-    guide = (goal && wayTo(goal)) ?? NO_WAY;
+    lead = undefined;
+    way = NO_WAY;
+    findLead();
     forget('unknownPlace', 'tooFar');
   };
   /** For the next step. False if the session does not take it. */
@@ -319,11 +387,11 @@ export function createPlay({
     const outcome = session.transact({ generation, lease: panel, expectedRevision, seq, command });
     if (outcome.status !== 'applied') return undefined;
     state = session.snapshot();
-    before = state.player.pos;
+    was = state;
     return outcome.facts;
   };
   const setGoal = (next: Goal | undefined): boolean => {
-    if (next && !(canTrack(state, next, content) && wayTo(next))) return false;
+    if (next && !(canTrack(state, next, content) && guide.wayTo(state, next))) return false;
     const command = { type: 'Track', target: next } as const;
     // The next step takes it, and only then does the marker change.
     if (panels.at(-1) !== 'map') return enqueue(command);
@@ -357,7 +425,7 @@ export function createPlay({
     const heard = newsFrom(facts, state.player.pos.zone === 'camp');
     if (heard.length > 0) news = heard;
   };
-  /** The same for a step and a rest. Only the way to show warnings differs. */
+  /** Whatever a step, a rest or a panel has done. Only the way to show warnings differs. */
   const takeFacts = (facts: readonly DomainFact[]) => {
     for (const fact of facts) {
       if (fact.type === 'placeFound') {
@@ -366,26 +434,64 @@ export function createPlay({
       }
       // GDD §18.1: after the day's tasks and states exist, outside as well once safe.
       if (fact.type === 'dayOpened' && state.player.hp > 0) requestSave('day');
+      if (fact.type === 'checkpointRequested') requestSave(fact.payload.reason);
+      if (fact.type === 'objectiveMet') {
+        const { instanceId, objectiveId } = fact.payload;
+        progress = { quest: instanceId, objective: objectiveId };
+      }
+      if (fact.type === 'achievementUnlocked' && options.awards) {
+        awards = [...awards, fact.payload.id];
+      }
       if (fact.type === 'herbPicked') note = { kind: 'herb', herb: fact.payload.kind };
       if (fact.type === 'preyCollected') {
         const { itemId, portions } = fact.payload;
         const item = state.player.prey.find(({ id }) => id === itemId);
         if (item) note = { kind: 'prey', prey: item.kind, portions };
       }
+      if (fact.type === 'fed') cast.feed(fact.payload.npc, state.world.activeStep);
     }
     if (state.world.target !== goal) followGoal();
+    else findLead();
   };
+
+  /** Keeps the state right after a report before the game goes on, or lets the player try again. */
+  const saveNow = () => {
+    mustSave = true;
+    const { revision } = session;
+    void saver.flush(true).then((saved) => {
+      if (!saved) return;
+      savedRevision = revision;
+      mustSave = false;
+      retryWhenSafe = false;
+      publish();
+    });
+  };
+  const talking = createTalking({
+    dialogs: content.dialogs,
+    talks,
+    state: () => state,
+    transact: (command) => {
+      const facts = transact('talk', command);
+      if (!facts) return undefined;
+      takeFacts(facts);
+      const isKept = facts.some(({ type }) => type === 'checkpointRequested');
+      if (isKept && canCheckpoint(state, saver.reasons)) saveNow();
+      return facts;
+    },
+  });
+  let view = buildView();
 
   const runStep = (): boolean => {
     if (saveQueued) return false;
     for (const command of router.commands()) enqueue(command);
-    before = state.player.pos;
+    was = state;
     const { state: next, facts, advanced } = session.step();
     state = next;
-    if (advanced && before.zone === 'camp' && state.player.pos.zone !== 'camp') {
+    const from = was.player.pos.zone;
+    if (advanced && from === 'camp' && state.player.pos.zone !== 'camp') {
       outsideSince = state.world.outsideSinceStep ?? state.world.activeStep;
     }
-    if (advanced && before.zone !== 'camp' && state.player.pos.zone === 'camp') {
+    if (advanced && from !== 'camp' && state.player.pos.zone === 'camp') {
       if (
         state.player.hp > 0 &&
         outsideSince !== undefined &&
@@ -402,7 +508,7 @@ export function createPlay({
     }
     takeFacts(facts);
     hear(facts);
-    if (before.zone !== state.player.pos.zone) followGoal();
+    if (from !== state.player.pos.zone) followGoal();
     if (advanced && asked !== undefined) {
       // The cat may have walked on in the same moment.
       canTake(asked);
@@ -421,7 +527,7 @@ export function createPlay({
   const resetFrameClock = () => {
     lastMs = undefined;
     accumulator.reset();
-    before = state.player.pos;
+    was = state;
   };
   const hold = (owner: string, reason: PauseReason) => {
     session.setLease({ type: 'acquire', owner, reason });
@@ -434,10 +540,20 @@ export function createPlay({
     resetFrameClock();
   };
 
+  const push = (panel: Panel) => {
+    panels = [...panels, panel];
+    closed = undefined;
+    room = undefined;
+    hold(panel, REASONS[panel] ?? 'user');
+  };
+  const pop = (panel: Panel) => {
+    panels = panels.slice(0, -1);
+    closed = panels.length > 0 ? panel : undefined;
+    letGo(panel);
+  };
   const open = (panel: Panel) => {
     if (panels.includes(panel)) return;
-    panels = [...panels, panel];
-    hold(panel, REASONS[panel] ?? 'user');
+    push(panel);
     publish();
   };
   /** Says why not, unless an earlier press has already taken it. */
@@ -450,7 +566,10 @@ export function createPlay({
   const act = (target: Target) => {
     const { id } = target;
     chosen = id;
-    if (!isThing(target)) open('place');
+    if (isCat(target)) {
+      push('talk');
+      if (!talking.begin(id)) pop('talk');
+    } else if (!isThing(target)) open('place');
     else if (canTake(id)) {
       asked = id;
       const isHerb = content.herbSpots.some((spot) => spot.id === id);
@@ -459,15 +578,34 @@ export function createPlay({
       );
     }
   };
-  const isInReach = (target: Target) => isInRange(state.player.pos, target, reach);
   /** Undefined once it has been taken, or behind a passage. */
   const targetOf = (id: Id): Target | undefined =>
-    [...places, ...things()].find((target) => target.id === id);
+    [...cats(), ...places, ...things()].find((target) => target.id === id);
+  /** The result of a report stays until it is on disk, and only there it says so. */
+  const isHeldBack = () => mustSave && talking.view()?.kind === 'end';
   const close = (panel: Panel) => {
     if (panels.at(-1) !== panel) return;
-    panels = panels.slice(0, -1);
-    letGo(panel);
+    if (panel !== 'talk' || (!isHeldBack() && talking.leave())) pop(panel);
     publish();
+  };
+  const turnPage = () => {
+    if (panels.at(-1) !== 'talk') return;
+    if (talking.turn()) publish();
+    else close('talk');
+  };
+  /** From the own mark back to the quest, then from one of its aims to the next. */
+  const nextAim = () => {
+    const aims = followed === undefined ? [] : guide.aimsOf(state, followed);
+    const index = aims.findIndex(({ objective }) => objective === aim);
+    const next = aims[goal ? index : (index + 1) % aims.length];
+    if (!next) {
+      refuse(followed === undefined ? 'noQuest' : 'noAim');
+      return;
+    }
+    aim = next.objective;
+    note = { kind: 'aim', lead: next.lead };
+    if (goal) enqueue({ type: 'Track', target: undefined });
+    else findLead();
   };
   const resume = () => {
     isAway = false;
@@ -488,10 +626,10 @@ export function createPlay({
     return hunger <= Math.max(...hungerWarnings) ? 'hungry' : undefined;
   };
   const rest: Play['rest'] = (mode) => {
-    const was = state;
+    const evening = state;
     const facts = transact('place', { type: 'Sleep', mode });
     if (!facts) return false;
-    const [from, to] = [shown(was.player), shown(state.player)];
+    const [from, to] = [shown(evening.player), shown(state.player)];
     wake = {
       mode,
       day: state.day,
@@ -512,13 +650,12 @@ export function createPlay({
     return true;
   };
 
-  if (goal) {
-    followGoal();
-    publish();
-  }
+  followGoal();
+  publish();
 
   return {
     look: state.player.appearance,
+    apprenticeName: state.player.apprenticeName,
     atlas: content,
     limits: {
       prey: balance.food.preySlots,
@@ -543,10 +680,13 @@ export function createPlay({
       const top = panels.at(-1);
       if (top) {
         if (action === top && TOGGLED.includes(top)) close(top);
+        else if (top === 'talk' && action === 'interact') turnPage();
         return;
       }
       if (!router.press(source, action)) return;
-      if (action === 'pause' || action === 'map' || action === 'bag') open(action);
+      if (action === 'pause' || action === 'map' || action === 'bag' || action === 'quests') {
+        open(action);
+      } else if (action === 'track') nextAim();
       else if (action === 'interact') {
         const target = currentTarget();
         if (target) act(target);
@@ -567,14 +707,17 @@ export function createPlay({
     aimAt(pos) {
       if (!canSteer()) return undefined;
       const point = { zone: state.player.pos.zone, ...pos };
-      const near = nearestTo(point, targets(), PRESS_REACH);
+      const asSeen = (target: Target): Target =>
+        isCat(target) ? { ...target, pos: { ...target.pos, y: target.pos.y - BODY } } : target;
+      const near = nearestTo(point, targets().map(asSeen), PRESS_REACH);
       const around = [
         ...places.filter((place) => isInRange(point, place, MARK_REACH)),
         ...things().filter((thing) => isInRange(point, thing, THING_REACH)),
+        ...cats().filter((cat) => isInRange(point, asSeen(cat), CAT_REACH)),
       ].filter((target) => !isInReach(target));
-      const farther = nearestTo(point, around, MARK_REACH);
-      // Things are small. Whoever points right at one does not mean the den beside it.
-      if (near && farther && isThing(farther)) {
+      const farther = nearestTo(point, around.map(asSeen), MARK_REACH);
+      // These are small. Whoever points right at one does not mean the den beside it.
+      if (near && farther && (isThing(farther) || isCat(farther))) {
         return nearestTo(point, [near, farther], PRESS_REACH)?.id;
       }
       return (near ?? farther)?.id;
@@ -583,7 +726,7 @@ export function createPlay({
       const target = targetOf(id);
       if (!canSteer() || !target) return;
       if (isInReach(target)) act(target);
-      else if (isThing(target)) refuse('tooFar');
+      else if (isThing(target) || isCat(target)) refuse('tooFar');
       else if (state.world.discoveries.includes(id)) {
         // Marking the same place again changes nothing else.
         forget('unknownPlace', 'tooFar');
@@ -614,6 +757,11 @@ export function createPlay({
       isAway = true;
       hold('background', 'background');
       publish();
+    },
+    back() {
+      // A talk has its own way out. Everything else can wait below the pause menu.
+      if (panels.at(-1) === 'talk') close('talk');
+      else open('pause');
     },
     comeBack() {
       // Without a panel the player continues by choice.
@@ -655,8 +803,44 @@ export function createPlay({
       publish();
       return true;
     },
+    leaveRoom(share) {
+      room = share;
+    },
+    turnPage,
+    skipTalk() {
+      if (panels.at(-1) !== 'talk') return;
+      talking.skip();
+      publish();
+    },
+    answer(option) {
+      if (panels.at(-1) !== 'talk') return;
+      if (talking.answer(option)) publish();
+      else close('talk');
+    },
+    share() {
+      if (panels.at(-1) !== 'talk') return;
+      talking.share();
+      publish();
+    },
+    aims: (quest) => guide.aimsOf(state, quest).map(({ objective }) => objective),
+    follow(quest, objective) {
+      const facts = transact('quests', { type: 'Pin', quest });
+      if (!facts) return false;
+      aim = objective;
+      takeFacts(facts);
+      publish();
+      return true;
+    },
+    dismissAward(id) {
+      awards = awards.filter((other) => other !== id);
+      publish();
+    },
     async save() {
-      if (!canSaveByHand(state)) return;
+      if (mustSave) {
+        saveNow();
+        return;
+      }
+      if (!canKeep()) return;
       const { revision } = session;
       saver.request('manual');
       if (await saver.flush()) {
@@ -686,6 +870,7 @@ export function createPlay({
 
     configure(next) {
       options = next;
+      if (!options.awards) awards = [];
       publish();
     },
     frame(nowMs) {
@@ -709,8 +894,16 @@ export function createPlay({
       const { zone, x, y } = player.pos;
       const zoneDef = content.zones.find(({ id }) => id === zone);
       if (!zoneDef) throw new Error(`Missing zone ${zone}`);
+      const before = was.player.pos;
       const share = before.zone === zone ? accumulator.fraction : 1;
-      const isPaused = session.view().paused;
+      const { paused, dead } = session.view();
+      const isStill = paused || dead;
+      const target = currentTarget();
+      const partner = talking.view()?.speaker;
+      const clan = cast.show({ state, was, share, isStill, partner });
+      const shownAt = (id: Id | undefined) => clan.find((cat) => cat.id === id)?.pos;
+      const pos = { x: mix(before.x, x, share), y: mix(before.y, y, share) };
+      const speaker = shownAt(partner);
       return {
         nowMs,
         zone: zoneDef,
@@ -718,18 +911,20 @@ export function createPlay({
           {
             id: player.id,
             look: player.appearance,
-            pos: { x: mix(before.x, x, share), y: mix(before.y, y, share) },
-            facing: player.facing,
+            pos,
+            facing: speaker ? facingTo(pos, speaker) : player.facing,
             gait: player.gait,
-            moving: !isPaused && before.zone === zone && (before.x !== x || before.y !== y),
+            moving: !isStill && before.zone === zone && (before.x !== x || before.y !== y),
           },
+          ...clan.map((cat) => ({ ...cat, isSought: cat.id === sought && !partner })),
         ],
         things: [...heap(), ...things().map(({ look }) => look)],
         zoom: options.zoom,
         motion: options.motion,
         outline: options.outline,
-        target: currentTarget()?.pos,
-        waypoint: guide.waypoint,
+        target: shownAt(target?.id) ?? target?.pos,
+        waypoint: shownAt(lead?.npc) ? undefined : way.waypoint,
+        focus: speaker && room !== undefined ? { cats: [pos, speaker], room } : undefined,
       };
     },
     dispose() {

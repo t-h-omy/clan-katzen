@@ -18,6 +18,8 @@ Cache composited frames by appearance hash, rig revision, direction, pose and fr
 
 K04 implements this contract with one rig drawn by code instead of authored pose sheets. Depth comes from the rig, so no occlusion masks are baked, and west is rendered rather than mirrored. The reviewed table is `COAT_PAIRS` in `src/game/core/creator.ts`: identical colors, black with brown, and white, silver and cream among each other are disallowed as too close. Tortoiseshell also excludes black, brown and ginger, which merge with one of its two tones.
 
+K10 adds the cats of the clan to the same rig: 16 fixed looks in `src/game/content/npcs.ts`, all distinct at native size, elders and warriors from the same options as the creator. Kits use a smaller body with a large head and short legs. Resting poses are sitting, washing, sleeping and eating. A triangle in amber with an ink border floats above the cat with whom the quest goes on, a shape of its own beside the ring of the current target.
+
 ## Interface tokens
 
 System sans-serif, body 16/24 CSS px, dialogue desktop 18/26, titles 24/30. Space scale 4/8/12/16/24, radius 8, 2 px icon strokes on 24 grid, two-layer 3 px focus rim. Opaque bark #20271F, parchment #FFF4DC, amber focus #FFD56B on bark, ink #17241E on parchment. HP heart, stamina bolt, hunger prey, energy moon each have icon, number and label. Bar colors on bark with explicit text outside. Separate high-contrast variants. Scent dots for prey, triangles for foreign, leaves for herbs, star for quest. Check text contrast and outline against real scenery, including snow.

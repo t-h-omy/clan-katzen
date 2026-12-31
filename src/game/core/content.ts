@@ -1,5 +1,16 @@
 import type { Id } from './ids.ts';
-import type { ClanId, ForeignClan, Herb, PreyKind, Role, Skill, Vec2, ZoneId } from './state.ts';
+import type {
+  Appearance,
+  ClanId,
+  ForeignClan,
+  Herb,
+  PreyKind,
+  Role,
+  Skill,
+  Vec2,
+  Weather,
+  ZoneId,
+} from './state.ts';
 
 export type ActivityWindow = 'always' | 'day' | 'twilight' | 'rainOrEvening';
 
@@ -118,15 +129,74 @@ export interface PreyDef {
   /** Stays hidden while snow falls. */
   hidesFromSnow: boolean;
 }
+/** What a cat does where it stays. One that sleeps notices nobody. */
+export const HABITS = ['idle', 'sit', 'groom', 'sleep'] as const;
+export type Habit = (typeof HABITS)[number];
 /** Listed by rank. The warriors of the clan take turns hunting in this order. */
 export interface NpcDef {
   id: Id;
   nameKey: string;
+  /** Rank in words, as shown beside the name. */
+  roleKey: string;
   role: Role;
   clan: ClanId;
+  look: Appearance;
   mentorOf: Id[];
-  /** Sleeping place, where a new game finds this cat. */
+  /** Sleeping place. */
   nest: Id;
+  /** Where this cat spends the day while nothing calls it away. */
+  post: Id;
+  habit: Habit;
+  /** Its place when the clan comes together. The others stay where they are. */
+  seat?: Id;
+}
+
+/** When a line fits. Everything named must hold. */
+export interface Occasion {
+  /** Dialog node of a decision that is still ahead, or already made. */
+  before?: Id;
+  after?: Id;
+  fromDay?: number;
+  untilDay?: number;
+  /** Minutes of the day, the second one not included. */
+  from?: number;
+  until?: number;
+  weather?: Weather[];
+  /** Achievement that the player has earned. */
+  earned?: Id;
+  stock?: 'critical' | 'good';
+  herbs?: 'low';
+  borders?: 'weak';
+  /** The player is hurt or hungry. */
+  player?: 'hurt' | 'hungry';
+  /** This cat has not eaten today, and the player carries prey. */
+  canShare?: true;
+  /** What this cat remembers from the last days. */
+  remembers?: Id;
+}
+/** The first group with a fitting line speaks. Lines without one belong to a quest. */
+export const LINE_TIERS = ['now', 'memory', 'moment', 'always'] as const;
+export type LineTier = (typeof LINE_TIERS)[number];
+export interface DialogOption {
+  id: Id;
+  labelKey: string;
+  /** Node that follows. Without one the talk is over. */
+  next?: Id;
+}
+export interface DialogNode {
+  id: Id;
+  speaker: Id;
+  /** Up to three short pages, in a ceremony six with everything that follows. */
+  pages: string[];
+  ceremony?: boolean;
+  /** Shows the player with name and rank. */
+  card?: 'name';
+  /** Two to four answers, only where the player decides. */
+  options?: DialogOption[];
+  /** What is said right after it when nothing has to be decided. */
+  next?: Id;
+  tier?: LineTier;
+  when?: Occasion;
 }
 
 export type Proof =
@@ -159,11 +229,16 @@ export type Effect =
   | { kind: 'reputation'; amount: number }
   | { kind: 'bond'; npc: Id; amount: number }
   | { kind: 'unlock'; quest: Id };
+/** What cats say about the quest at this point, by cat. */
+export type QuestLines = Record<Id, Id>;
 export interface Step {
   id: Id;
   hintKey: string;
+  /** Instead of the hint on a touch screen, where the controls differ. */
+  touchHintKey?: string;
   mode: 'all' | 'any' | 'ordered';
   objectives: Objective[];
+  lines: QuestLines;
   success: Effect[];
   /** Missing on the last step. */
   next?: Id;
@@ -173,7 +248,18 @@ export interface QuestDef {
   titleKey: string;
   giver: Id;
   requires: Id[];
+  /** Cats that wait for the player until the report, by the part they play. */
+  binds: Record<string, Id>;
   steps: Step[];
+  /** Ends the quest once every step is done. */
+  report: { npc: Id; node: Id; hintKey: string; labelKey: string; lines: QuestLines };
+  rewards: Effect[];
+}
+/** Earned once and for show. The rule for each is part of the game. */
+export interface AchievementDef {
+  id: Id;
+  titleKey: string;
+  textKey: string;
 }
 
 /** Encounters are listed by ID until their package owns them. */
@@ -191,6 +277,7 @@ export interface ContentPack {
   herbSpots: HerbSpotDef[];
   spawns: SpawnDef[];
   encounters: Id[];
-  dialogNodes: Record<Id, Id[]>;
+  achievements: AchievementDef[];
+  dialogs: DialogNode[];
   texts: Readonly<Record<string, string>>;
 }

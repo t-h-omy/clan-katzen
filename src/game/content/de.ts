@@ -1,3 +1,5 @@
+import { talk } from './de-talk.ts';
+
 /** All player-facing German text. Keys are stable, values are plain text. */
 export const de = {
   'app.title': 'Clan-Katzen',
@@ -16,6 +18,7 @@ export const de = {
 
   'common.back': 'Zurück',
   'common.next': 'Weiter',
+  'key.enter': 'Enter',
   'common.cancel': 'Abbrechen',
   'common.retry': 'Erneut versuchen',
   'common.understood': 'Verstanden',
@@ -242,6 +245,9 @@ export const de = {
   'settings.zoom.1.2': 'Nah',
   'settings.minimap': 'Kleine Karte',
   'settings.minimap.text': 'Zeigt die Umgebung auf großen Bildschirmen.',
+  'settings.awards': 'Erfolge melden',
+  'settings.awards.text':
+    'Neue Erfolge erscheinen kurz im Spiel. Unter „Aufgaben“ stehen sie immer.',
   'settings.sprint': 'Sprinten',
   'settings.sneak': 'Schleichen',
   'settings.hold.hold': 'Halten',
@@ -266,6 +272,8 @@ export const de = {
   'action.cycle': 'Ziel wechseln',
   'action.map': 'Karte',
   'action.bag': 'Beutel',
+  'action.quests': 'Aufgaben',
+  'action.track': 'Nächstes Ziel',
   'action.pause': 'Pause',
 
   'credits.title': 'Mitwirkende',
@@ -314,15 +322,26 @@ export const de = {
   'hud.energyWarning': 'Deine Energie ist auf {value} gesunken.',
   'hud.low': 'Niedrig',
   'hud.blocked': '{zone} ist noch gesperrt. Bleib in Lager und Sandkuhle.',
+  'hud.talk': 'Mit {name} sprechen',
   'hud.look': '{place} ansehen',
   'hud.take': '{thing} aufnehmen',
   'hud.gather': '{thing} sammeln',
   'hud.deliver': 'Beute abgeben',
   'hud.deliverHerbs': 'Kräuter abgeben',
   'hud.openBag': 'Beutel',
-  'hud.goal': '{place}, {tiles} Felder',
+  // The number stays with its word when the line breaks.
+  'hud.goal': '{place}, {tiles}\u00a0Felder',
+  'hud.goalNear': '{place}, ganz nah',
+  'hud.goalIn': '{place}, {zone}',
   'hud.goalVia': '{place} über {zone}',
   'hud.goalEnd': 'Route beenden',
+  'hud.openQuests': 'Aufgaben öffnen',
+  'hud.foldTask': 'Aufgabe einklappen',
+  'hud.unfoldTask': 'Aufgabe ausklappen',
+  'hud.met': '✓ {goal}',
+  'hud.metOf': '✓ {goal} · {done}/{of}',
+  'hud.held': 'Deine Ausbildung wartet auf dich.',
+  'hud.award': 'Erfolg: {title}',
   'hud.portrait': 'Im Querformat hast du mehr Platz.',
   'hud.playAnyway': 'Trotzdem spielen',
   'direction.0': 'Norden',
@@ -339,6 +358,9 @@ export const de = {
   'note.herbsFull': 'Du trägst schon {max} Kräuterbündel.',
   'note.tooFar': 'Zu weit entfernt.',
   'note.unknownPlace': 'Unbekannter Ort. Geh näher heran.',
+  'note.aim': 'Nächstes Ziel: {place}.',
+  'note.noQuest': 'Gerade hast du keine Aufgabe.',
+  'note.noAim': 'Dafür musst du an keinen bestimmten Ort.',
   'news.day': 'Tag {day} beginnt. Den Tagesbericht findest du in der Pause.',
   'news.spoiled': 'In deinem Beutel verdorben: {portions}.',
   'news.hunters': 'Die Jäger bringen {portions}.',
@@ -557,6 +579,77 @@ export const de = {
   'poi.marsh.text': 'Ein fester Pfad zwischen tiefen Tümpeln.',
   'poi.gatheringRock': 'Versammlungsfelsen',
   'poi.gatheringRock.text': 'Bei Vollmond sprechen hier alle vier Clans in Frieden.',
+  'dialog.page': 'Seite {page} von {pages}',
+  'dialog.skip': 'Überspringen',
+  'dialog.share': 'Eine Portion geben',
+  'dialog.hasEaten': '{name} hat heute schon gefressen.',
+  'dialog.bond': 'Freundschaft mit {name} {change}',
+  'dialog.reputation': 'Ruf {change}',
+
+  'quests.title': 'Aufgaben',
+  'quests.training': 'Ausbildung',
+  'quests.from': 'Von {name}',
+  'quests.open': 'noch offen',
+  'quests.met': 'erledigt',
+  'quests.track': 'Auf Karte verfolgen',
+  'quests.leads': 'Der Pfeil führt dich jetzt hierhin: {place}.',
+  'quests.completed': 'Abgeschlossen',
+  'quests.none':
+    'Gerade hast du keine Aufgabe. Deine nächste Lektion gibt es in dieser Version noch nicht.',
+  'quests.achievements': 'Erfolge',
+  'quests.done': 'Aufgabe erledigt',
+
+  'help.title': 'Hilfe',
+  'help.move': 'Laufen',
+  'help.move.keys':
+    'Du läufst mit {up}, {left}, {down} und {right} oder mit den Pfeiltasten. Mit {sprint} sprintest du, mit {sneak} schleichst du. Sprinten kostet Ausdauer.',
+  'help.move.touch':
+    'Zieh den Stick unten links dorthin, wohin du laufen willst. Unten rechts kannst du sprinten und schleichen. Sprinten kostet Ausdauer.',
+  'help.act': 'Handeln und sprechen',
+  'help.act.keys':
+    'Stehst du nah genug an einer Katze, einem Ort oder einer Sache, erscheint unten, was du tun kannst. Klick darauf oder drück {interact}. Mit {cycle} wechselst du zwischen mehreren Zielen.',
+  'help.act.touch':
+    'Stehst du nah genug an einer Katze, einem Ort oder einer Sache, erscheint unten, was du tun kannst. Tipp darauf oder auf die Pfote. Der Knopf mit dem Kreispfeil wechselt zwischen mehreren Zielen.',
+  'help.act.more':
+    'Hat eine Katze heute noch nichts gefressen, kannst du ihr im Gespräch eine Portion aus deinem Beutel geben.',
+  'help.map': 'Karte und Ziele',
+  'help.map.keys':
+    'Mit {map} öffnest du die Karte. Wähle dort einen entdeckten Ort oder ein Gebiet, dann führt dich der Pfeil oben hin. In der Welt markiert ein Klick auf einen entdeckten Ort ihn ebenso.',
+  'help.map.touch':
+    'Tipp oben rechts auf die Karte, um sie groß zu öffnen. Wähle dort einen entdeckten Ort oder ein Gebiet, dann führt dich der Pfeil oben hin. In der Welt markierst du einen entdeckten Ort, indem du ihn antippst.',
+  'help.map.more':
+    'Neue Orte entdeckst du, wenn du ihnen nahe kommst. Dein eigenes Ziel geht der Aufgabe vor, bis du die Route beendest.',
+  'help.quests': 'Aufgaben',
+  'help.quests.keys':
+    'Oben siehst du, was als Nächstes zu tun ist. Mit {quests} öffnest du deine Aufgaben. Mit {track} führt dich der Pfeil zum nächsten Ziel der Aufgabe.',
+  'help.quests.touch':
+    'Oben siehst du, was als Nächstes zu tun ist. Tipp darauf, um deine Aufgaben zu öffnen. Dort wählst du auch, wohin dich der Pfeil führt.',
+  'help.quests.more':
+    'Hast du alles erledigt, berichte der Katze, über der das Zeichen schwebt. Danach speichert das Spiel.',
+  'help.food': 'Beute und Haufen',
+  'help.food.keys':
+    'Mit {bag} öffnest du deinen Beutel. Dort und am Frischbeutehaufen kannst du fressen und Beute abgeben.',
+  'help.food.touch':
+    'Das Beutelsymbol öffnet deinen Beutel. Dort und am Frischbeutehaufen kannst du fressen und Beute abgeben.',
+  'help.food.more':
+    'Jede Katze im Lager braucht am Tag eine Portion. Mittags fressen zuerst die Jungen, die Ältesten und die Königin, abends alle anderen. Blasse Beute mit einer Uhr verdirbt am nächsten Morgen.',
+  'help.herbs': 'Kräuter und Heilerbau',
+  'help.herbs.more':
+    'Kräuter wachsen draußen im Territorium. Gib sie im Heilerbau ab, dann helfen sie dem ganzen Clan. In größter Not bekommst du dort eine Notration.',
+  'help.needs': 'Hunger, Energie und Gesundheit',
+  'help.needs.more':
+    'Hunger und Energie sinken im Lauf des Tages. Fressen und Schlafen bringen sie zurück. Bei einem Hungerwert von 0 verlierst du Gesundheit. Satt und ausgeruht erholst du dich im Lager.',
+  'help.rest': 'Zeit und Schlaf',
+  'help.rest.more':
+    'Eine Stunde im Wald dauert knapp 40 Sekunden. In Gesprächen und Menüs steht die Zeit still. Bist du sehr müde, kannst du dich im Schülerbau ausruhen. Die ganze Nacht schläfst du dort erst, wenn die Lektionen des Tages geschafft sind.',
+  'help.save': 'Speichern',
+  'help.save.keys':
+    'Im sicheren Lager speicherst du jederzeit selbst. Den Knopf dafür findest du in der Pause, die du mit {pause} oder Escape öffnest.',
+  'help.save.touch':
+    'Im sicheren Lager speicherst du jederzeit selbst. Den Knopf dafür findest du in der Pause.',
+  'help.save.more':
+    'Von allein speichert das Spiel am Morgen, nach einer erledigten Aufgabe und wenn du von einem längeren Weg ins Lager zurückkommst.',
+
   'prey.mouse': 'Maus',
   'prey.vole': 'Wühlmaus',
   'prey.squirrel': 'Eichhörnchen',
@@ -585,6 +678,37 @@ export const de = {
   'npc.kit2': 'Flockenjunges',
   'npc.elder1': 'Wurzelohr',
   'npc.elder2': 'Lindenpelz',
+  'npc.leader.role': 'Anführerin',
+  'npc.deputy.role': 'Zweiter Anführer',
+  'npc.healer.role': 'Heilerin',
+  'npc.birch.role': 'Kriegerin, deine Mentorin',
+  'npc.reed.role': 'Krieger',
+  'npc.amber.role': 'Kriegerin',
+  'npc.fern.role': 'Krieger, Mentor von Haselpfote',
+  'npc.ash.role': 'Kriegerin, Mentorin von Regenpfote',
+  'npc.thorn.role': 'Krieger',
+  'npc.apprentice1.role': 'Schüler',
+  'npc.apprentice2.role': 'Schülerin',
+  'npc.queen.role': 'Königin',
+  'npc.kit1.role': 'Junges',
+  'npc.kit2.role': 'Junges',
+  'npc.elder1.role': 'Ältester',
+  'npc.elder2.role': 'Älteste',
+
+  'quest.T01': 'Deine Schülerernennung',
+  'quest.T01.move': 'Lauf mit {up}, {left}, {down} und {right} durchs Lager.',
+  'quest.T01.move.touch': 'Zieh den Stick unten links, um durchs Lager zu laufen.',
+  'quest.T01.walk': 'Laufen',
+  'quest.T01.naming': 'Geh zum Hochstein und sprich mit Eschenstern.',
+  'quest.T01.name': 'Mit Eschenstern sprechen',
+  'quest.T01.home': 'Sieh dir drei Orte im Lager an.',
+  'quest.T01.back': 'Berichte Birkenfeder. Sie wartet beim Frischbeutehaufen.',
+  'quest.T01.report': 'Birkenfeder berichten',
+  'achievement.A01': 'Die erste Spur',
+  'achievement.A01.text': 'Du hast zum ersten Mal Beute gefangen.',
+  'achievement.A05': 'Wächter des Waldes',
+  'achievement.A05.text': 'Alle neun Grenzmarken waren zur selben Zeit frisch.',
+  ...talk,
 } as const;
 
 export type TextKey = keyof typeof de;

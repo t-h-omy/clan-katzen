@@ -1,16 +1,15 @@
 import type { Balance } from '../core/balance.ts';
 import { quantize, STEP_MS } from '../core/clock.ts';
 import type { FollowState, GameState, NpcState, Vec2 } from '../core/state.ts';
-import type { Grid } from '../world/grid.ts';
 import { tileAt } from '../world/grid.ts';
 import { findPath, isLineClear } from '../world/path.ts';
 import { isLegal } from '../world/recover.ts';
 import { slide } from '../world/slide.ts';
 import { isHidden } from '../world/visibility.ts';
 import type { World } from '../world/world.ts';
+import type { CampLife } from './camp.ts';
+import { between, HALF, isDry, NO_WAY, scaled, SECONDS, toward } from './steering.ts';
 
-const SECONDS = STEP_MS / 1000;
-const HALF = 0.707107;
 const AROUND: readonly Vec2[] = [
   { x: 0, y: -1 },
   { x: HALF, y: -HALF },
@@ -22,26 +21,20 @@ const AROUND: readonly Vec2[] = [
   { x: -HALF, y: -HALF },
 ];
 
-const between = (a: Vec2, b: Vec2) => {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  return Math.sqrt(dx * dx + dy * dy);
-};
-/** Unit vector from a to b. Points at the same place part along a fixed direction. */
-const toward = (a: Vec2, b: Vec2): Vec2 => {
-  const distance = between(a, b);
-  if (distance === 0) return { x: 1, y: 0 };
-  return { x: quantize((b.x - a.x) / distance), y: quantize((b.y - a.y) / distance) };
-};
-const scaled = ({ x, y }: Vec2, length: number): Vec2 => ({ x: x * length, y: y * length });
-const isDry = (grid: Grid) => (tile: number) => grid.thorns[tile] !== 1;
+/** Out of everybody's way. */
+const GONE: Vec2 = { x: Infinity, y: Infinity };
 
-/** Moves companions after the player and lets every cat give way softly. */
-export function createFollowing(world: World, { movement, companions }: Balance) {
+/**
+ * Moves every cat: companions after the player, the others about their day. Where
+ * they rest they give way softly, so nobody stands in anybody. On its way through
+ * the camp a cat may brush past, or whoever stands in a passage would lock it.
+ */
+export function createFollowing(world: World, { movement, companions }: Balance, camp?: CampLife) {
   const { radius } = movement;
   const steps = (ms: number) => ms / STEP_MS;
 
   /** Free point near the player, behind them if possible. */
-  const warpPoint = (state: Readonly<GameState>, others: readonly NpcState[]) => {
+  const warpPoint = (state: Readonly<GameState>, others: readonly Vec2[]) => {
     const { pos, facing } = state.player;
     const grid = world.grids[pos.zone];
     const front = ({ x, y }: Vec2) => x * facing.x + y * facing.y;
@@ -55,23 +48,16 @@ export function createFollowing(world: World, { movement, companions }: Balance)
         (point) =>
           isLegal(world, { zone: pos.zone, ...point }, radius) &&
           isLineClear(grid, point, pos, radius, isDry(grid)) &&
-          others.every((other) => between(other.pos, point) >= 2 * radius),
+          others.every((other) => between(other, point) >= 2 * radius),
       );
   };
 
-  const follow = (state: Readonly<GameState>, npc: NpcState, others: NpcState[]): NpcState => {
+  const follow = (state: Readonly<GameState>, npc: NpcState, others: readonly Vec2[]): NpcState => {
     const { player } = state;
     const now = state.world.activeStep;
     const grid = world.grids[player.pos.zone];
     const distance = between(npc.pos, player.pos);
-    const known: FollowState = npc.follow ?? {
-      moving: false,
-      path: [],
-      goal: -1,
-      repathAtStep: 0,
-      farSteps: 0,
-      stuckSteps: 0,
-    };
+    const known: FollowState = npc.follow ?? NO_WAY;
     const farSteps = distance > companions.warpFrom ? known.farSteps + 1 : 0;
     if (farSteps >= steps(companions.warpAfterMs) && isHidden(grid, player.pos, npc.pos)) {
       const point = warpPoint(state, others);
@@ -162,10 +148,10 @@ export function createFollowing(world: World, { movement, companions }: Balance)
   };
 
   /** Cats that overlap part slowly. The player is never held up. */
-  const giveWay = (npc: NpcState, others: readonly Vec2[]): NpcState => {
+  const giveWay = (npc: NpcState, firm: readonly Vec2[]): NpcState => {
     const grid = world.grids[npc.pos.zone];
     let pos: Vec2 = npc.pos;
-    for (const other of others) {
+    for (const other of firm) {
       const overlap = 2 * radius - between(pos, other);
       if (overlap <= 0.001) continue;
       const length = Math.min(overlap, movement.walk * SECONDS);
@@ -176,18 +162,30 @@ export function createFollowing(world: World, { movement, companions }: Balance)
 
   return (state: Readonly<GameState>): { patch: Partial<GameState> } | undefined => {
     const { zone } = state.player.pos;
-    const present = Object.values(state.npcs)
-      .filter(({ pos }) => pos.zone === zone)
-      .sort((a, b) => (a.id < b.id ? -1 : 1));
-    if (present.length === 0) return undefined;
+    const day = camp?.(state);
+    const isCompanion = ({ binding }: NpcState) => binding?.kind === 'companion';
     const npcs = { ...state.npcs };
+    // A loaded game may know its cats in another order. Nothing may depend on that.
+    const everybody = Object.values(state.npcs).sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (const npc of everybody) {
+      if (day && npc.pos.zone !== zone && !isCompanion(npc)) npcs[npc.id] = day.unseen(npc);
+    }
+    const present = everybody
+      .map((npc) => npcs[npc.id] ?? npc)
+      .filter(({ pos }) => pos.zone === zone);
+    /** Where everybody stands, kept current while one after the other moves. */
+    const spots: Vec2[] = [state.player.pos, ...present.map(({ pos }) => pos)];
     present.forEach((npc, index) => {
-      const others = present.filter((other) => other !== npc).map(({ id }) => npcs[id] ?? npc);
-      const moved = npc.binding?.kind === 'companion' ? follow(state, npc, others) : npc;
+      const own = index + 1;
+      let moved = isCompanion(npc) ? follow(state, npc, spots) : (day?.seen(npc, spots) ?? npc);
+      const isHere = moved.pos.zone === zone;
+      const isPassing = moved.gait === 'walk' && !isCompanion(npc);
       // Of two overlapping cats only the later one moves.
-      const firm = present.slice(0, index).map(({ id }) => (npcs[id] ?? npc).pos);
-      npcs[npc.id] = giveWay(moved, [state.player.pos, ...firm]);
+      if (isHere && !isPassing) moved = giveWay(moved, spots.slice(0, own));
+      spots[own] = isHere ? moved.pos : GONE;
+      npcs[npc.id] = moved;
     });
-    return { patch: { npcs } };
+    const isSame = Object.values(npcs).every((npc) => npc === state.npcs[npc.id]);
+    return isSame ? undefined : { patch: { npcs } };
   };
 }

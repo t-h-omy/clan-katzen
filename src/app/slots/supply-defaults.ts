@@ -3,9 +3,11 @@ import { content } from '../../game/content/index.ts';
 import type { StateRules } from '../../game/core/check-state.ts';
 import { checkState } from '../../game/core/check-state.ts';
 import { openLedger } from '../../game/core/ledger.ts';
+import type { GameState } from '../../game/core/state.ts';
 import type { RawEnvelope } from '../../game/persistence/codec.ts';
 import type { Json, JsonObject } from '../../game/persistence/json.ts';
 import { createCats } from '../../game/systems/clan.ts';
+import { bindCats } from '../../game/systems/quests.ts';
 import { withSupply } from '../rules.ts';
 import { isRecord } from './creation-defaults.ts';
 
@@ -46,9 +48,11 @@ export function supplyDefaults(
     (sum, item) => sum + numberOf(item, 'remainingPortions', 0),
     0,
   );
+  // Earlier defaults have already added the quests that some of the cats wait for.
+  const quests = payload['quests'] as unknown as GameState['quests'];
   const neutral = {
     ...payload,
-    npcs: createCats(content, balance),
+    npcs: bindCats(createCats(content, balance), quests, content.quests),
     freshKill: pile,
     world: {
       ...world,
@@ -60,7 +64,7 @@ export function supplyDefaults(
       needs: Object.fromEntries(rules.clanIds.map((id) => [id, {}])),
       daily: openLedger(portions, 0),
     },
-    chronicle: { reports: [] },
+    chronicle: { reports: [], achievements: [] },
   };
   const checked = checkState(neutral, rules);
   return (checked.ok ? withSupply(checked.state) : neutral) as unknown as JsonObject;

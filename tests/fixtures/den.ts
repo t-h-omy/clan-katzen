@@ -1,11 +1,12 @@
-import { withSupply } from '../../src/app/rules.ts';
+import { campLife, withSupply } from '../../src/app/rules.ts';
+import { settleCats } from '../../src/game/ai/camp.ts';
 import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
 import type { GameState, Position } from '../../src/game/core/state.ts';
 import { standsAt } from '../../src/game/world/validate-maps.ts';
 import { createWorld } from '../../src/game/world/world.ts';
-import { sliceGame } from './game.ts';
+import { finishTraining, sliceGame } from './game.ts';
 
 const STEPS_PER_HOUR = 750;
 const world = createWorld(content);
@@ -19,13 +20,16 @@ export function spotAt(id: string): Position {
   return { zone: place.zone, ...spot };
 }
 
-/** Free play after the tutorial, standing at the apprentice den. The clan has eaten so far. */
+/**
+ * Free play after the tutorial, standing at the apprentice den. The clan has eaten so far, and
+ * all are where this time of day finds them, so none of them walks through a test.
+ */
 export function atDen(day: number, minute: number, place = 'apprenticeDen'): GameState {
   const state = sliceGame();
-  state.tutorial.stage = 'done';
+  finishTraining(state);
   state.player.pos = spotAt(place);
   state.tick = tickAt(day, minute);
   Object.assign(state, calendarAt(state.tick));
   state.schedule.lastBoundary = state.tick - (state.tick % STEPS_PER_HOUR);
-  return withSupply(state);
+  return settleCats(withSupply(state), campLife);
 }

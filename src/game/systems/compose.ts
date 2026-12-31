@@ -1,6 +1,7 @@
 import type { FactDraft } from '../core/commands.ts';
+import { idSequence } from '../core/ids.ts';
 import type { GameState } from '../core/state.ts';
-import type { Change } from './session.ts';
+import type { Change, QuestRule } from './session.ts';
 
 type Rule<T> = (state: Readonly<GameState>, input: T) => Change | undefined;
 
@@ -18,6 +19,12 @@ export const inOrder =
     }
     return current === state && facts.length === 0 ? undefined : { patch: current, facts };
   };
+
+/** A fact counts once, also when it comes again after a save was loaded. */
+export const onlyNew =
+  (rule: QuestRule): QuestRule =>
+  (state, fact) =>
+    (idSequence(fact.eventId) ?? 0) > state.world.processedThrough ? rule(state, fact) : undefined;
 
 /** The first rule that accepts the input answers it. */
 export const firstOf =

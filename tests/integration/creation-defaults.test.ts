@@ -1,12 +1,16 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { gameRules, withSupply } from '../../src/app/rules.ts';
+import { questDefaults } from '../../src/app/slots/quest-defaults.ts';
 import { openDurableStore, openGuestStore } from '../../src/app/slots/storage.ts';
+import { content } from '../../src/game/content/index.ts';
 import { portionsOf } from '../../src/game/core/ledger.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { emptyRecord } from '../../src/game/persistence/backend.ts';
+import type { RawEnvelope } from '../../src/game/persistence/codec.ts';
 import { digest } from '../../src/game/persistence/codec.ts';
 import { indexedDbBackend } from '../../src/game/persistence/indexed-db.ts';
+import { joinLessons } from '../../src/game/systems/quests.ts';
 import { createSession } from '../../src/game/systems/session.ts';
 import { atDen } from '../fixtures/den.ts';
 import { sliceGame } from '../fixtures/game.ts';
@@ -19,8 +23,22 @@ async function save(payload: GameState) {
   return encoded.bytes;
 }
 
+/** Everything that K10 added. Before it nobody knew the player and no border was marked. */
+function forgetLessons(state: GameState) {
+  state.quests = {};
+  state.markers = {};
+  for (const cat of Object.values(state.npcs)) {
+    for (const key of ['relationship', 'bondToday', 'talksToday', 'binding']) {
+      Reflect.deleteProperty(cat, key);
+    }
+  }
+  Reflect.deleteProperty(state.schedule.daily, 'helped');
+  Reflect.deleteProperty(state.chronicle, 'achievements');
+}
+
 /** Everything that K09 added. Before it the camp was empty and its prey never spoiled. */
 function forgetSupply(state: GameState) {
+  forgetLessons(state);
   state.npcs = {};
   state.freshKill = sliceGame().freshKill;
   Reflect.deleteProperty(state, 'chronicle');
@@ -111,13 +129,73 @@ describe('schema 1 saves from before the clan was fed', () => {
     expect(await load(await save(later))).toEqual(later);
   });
 
+  it('starts the training in a game that already lived from the pile', async () => {
+    const old = atDen(9, 21 * 60);
+    old.tutorial.stage = 'T01';
+    Object.assign(old, joinLessons({ ...old, quests: {} }, content.quests));
+    Object.assign(old.npcs['reed'] ?? {}, { nourishment: 1 });
+    const loaded = (await load(await resign(await save(old), forgetLessons))) as GameState;
+    const fresh = sliceGame();
+    expect(loaded.quests).toEqual({ T01: { ...fresh.quests['T01'], startedTick: old.tick } });
+    expect(loaded.markers).toEqual(fresh.markers);
+    expect(loaded.schedule.daily.helped).toBe(0);
+    expect(loaded.npcs['birch']).toMatchObject({
+      relationship: fresh.npcs['birch']?.relationship,
+      binding: { kind: 'quest', id: 'T01' },
+    });
+    // Its own days stay as they were.
+    expect(loaded.npcs['reed']).toMatchObject({ nourishment: 1, fedToday: true });
+    expect(loaded).toMatchObject({ tick: old.tick, freshKill: old.freshKill });
+    expect(loaded.chronicle).toEqual({ reports: old.chronicle.reports, achievements: [] });
+    expect(await load(await save(loaded))).toEqual(loaded);
+  });
+
+  it('fills nothing in for any other version of the game', async () => {
+    const bytes = await resign(await save(atDen(9, 21 * 60)), forgetLessons);
+    const old = JSON.parse(new TextDecoder().decode(bytes)) as RawEnvelope;
+    expect(questDefaults(old).quests).toHaveProperty('T01');
+    for (const other of [{ schemaVersion: 2 }, { gameVersion: '0.2.0' }]) {
+      expect(questDefaults({ ...old, ...other })).toBe(old.payload);
+    }
+  });
+
+  it('leaves a game alone whose training is over', async () => {
+    const old = atDen(9, 21 * 60);
+    const loaded = (await load(await resign(await save(old), forgetLessons))) as GameState;
+    expect(loaded.quests['T01']).toMatchObject({ status: 'completed' });
+    expect(Object.values(loaded.npcs).filter(({ binding }) => binding)).toEqual([]);
+    expect(loaded.tutorial.stage).toBe('done');
+  });
+
+  it.each<[string, (state: GameState) => void]>([
+    ['a quest', (state) => (state.quests = sliceGame().quests)],
+    ['borders', (state) => (state.markers = sliceGame().markers)],
+    ['one bond', (state) => Object.assign(state.npcs['reed'] ?? {}, { relationship: 20 })],
+    ['counted help', (state) => (state.schedule.daily.helped = 0)],
+    ['achievements', (state) => (state.chronicle.achievements = [])],
+    [
+      'a pinned quest',
+      (state) => {
+        // It would fit the lesson that such a game gets.
+        state.tutorial.stage = 'T01';
+        state.world.pinnedQuest = 'T01';
+      },
+    ],
+  ])('refuses a game that has lost everything of the training but %s', async (_, keep) => {
+    const damaged = await resign(await save(atDen(9, 21 * 60)), (state) => {
+      forgetLessons(state);
+      keep(state);
+    });
+    expect(await load(damaged)).toMatchObject({ problem: 'invalidState' });
+  });
+
   it('refuses damaged games and those that carry only some of the new fields', async () => {
     const bytes = await resign(await save(atDen(9, 21 * 60)), forgetSupply);
     for (const damage of [
       (state: GameState) => (state.player.hunger = 101),
       (state: GameState) => (state.freshKill = [{} as never]),
       (state: GameState) => (state.day = 8),
-      (state: GameState) => (state.chronicle = { reports: [] }),
+      (state: GameState) => (state.chronicle = { reports: [] } as never),
       (state: GameState) => (state.schedule.needs = {}),
       (state: GameState) => (state.world.zones.camp.spots = []),
       (state: GameState) => (state.npcs = withSupply(sliceGame()).npcs),

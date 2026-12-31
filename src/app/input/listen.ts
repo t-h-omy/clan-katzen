@@ -1,6 +1,7 @@
 import type { Bindings } from '../../ui/bindings.ts';
 import { actionOf } from '../../ui/bindings.ts';
 import { TOGGLED } from '../../ui/game/port.ts';
+import { SETTLE_MS } from '../../ui/parts.tsx';
 import type { RunningPlay } from '../play.ts';
 
 /** Tab moves the focus unless the world itself has it. */
@@ -13,6 +14,15 @@ const isAsking = () => document.querySelector('dialog[open]:not(.panel)') !== nu
 export function listen(play: RunningPlay, bindings: () => Bindings): () => void {
   const controller = new AbortController();
   const { signal } = controller;
+  /** When a talk has last begun, turned its page or ended, whatever has done it. */
+  let talkedAt = -Infinity;
+  let { talk: shown } = play.view();
+  const stop = play.subscribe(() => {
+    const { talk } = play.view();
+    if (talk === shown) return;
+    shown = talk;
+    talkedAt = performance.now();
+  });
 
   const onKeyDown = (event: KeyboardEvent) => {
     // The release of a key is not reported while Meta is held.
@@ -33,8 +43,10 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
     }
     const action = actionOf(bindings(), event.code);
     if (!action || away) return;
-    // The key that has opened a panel closes it again. All others belong to its buttons.
-    if (panel && (action !== panel || !TOGGLED.includes(panel) || isAsking())) return;
+    // The key that has opened a panel closes it again, and the one that has begun a talk turns
+    // its pages. All others belong to the buttons.
+    const isOwn = panel === 'talk' ? action === 'interact' : action === panel;
+    if (panel && (!isOwn || !(panel === 'talk' || TOGGLED.includes(panel)) || isAsking())) return;
     if (
       event.code === 'Tab' &&
       (event.shiftKey || !isWorldFocused() || (action === 'cycle' && targets < 2))
@@ -42,6 +54,11 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
       return;
     event.preventDefault();
     if (event.repeat) return;
+    // A quick second press was not meant for the page that has just come.
+    if (action === 'interact' && event.timeStamp - talkedAt < SETTLE_MS) return;
+    // Whoever plays with keys needs no touch controls, except those that a finger is on. Escape
+    // only leads to the pause and out of panels, which tells nothing about how somebody plays.
+    if (event.code !== 'Escape' && fingers.size === 0) play.setTouch(false);
     play.press(event.code, action);
   };
   window.addEventListener('keydown', onKeyDown, { signal });
@@ -52,24 +69,35 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
     },
     { signal },
   );
-  let isTouch = false;
+  /** Those that are on the screen. */
+  const fingers = new Set<number>();
+  /** A pen changes nothing, because it is used along with either of them. */
+  let pointer = '';
+  const adapt = () => {
+    if (pointer === 'touch' || pointer === 'mouse') play.setTouch(pointer === 'touch');
+  };
   window.addEventListener(
     'pointerdown',
-    ({ pointerType, target }) => {
-      isTouch = pointerType === 'touch';
+    ({ pointerId, pointerType, isPrimary, target }) => {
+      pointer = pointerType;
+      if (pointerType === 'touch') {
+        // The first finger on the screen proves that no other one is left.
+        if (isPrimary) fingers.clear();
+        fingers.add(pointerId);
+      }
       // The touch controls need room. They must not push a button away from the finger.
       const isOnButton = target instanceof Element && target.closest('button') !== null;
-      if (isTouch && !isOnButton) play.setTouch(true);
+      if (!isOnButton) adapt();
     },
     { signal, capture: true, passive: true },
   );
-  window.addEventListener(
-    'click',
-    () => {
-      if (isTouch) play.setTouch(true);
-    },
-    { signal },
-  );
+  for (const type of ['pointerup', 'pointercancel'] as const) {
+    window.addEventListener(type, ({ pointerId }) => fingers.delete(pointerId), {
+      signal,
+      capture: true,
+    });
+  }
+  window.addEventListener('click', adapt, { signal });
   window.addEventListener(
     'contextmenu',
     (event) => {
@@ -94,5 +122,6 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
   if (document.hidden) play.leave();
   return () => {
     controller.abort();
+    stop();
   };
 }

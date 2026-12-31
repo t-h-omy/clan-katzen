@@ -5,12 +5,15 @@ import { Settings } from '../start/Settings.tsx';
 import { BagPanel } from './Bag.tsx';
 import { ReportPanel } from './DayReport.tsx';
 import { DeathPanel } from './DeathPanel.tsx';
+import { HelpPanel } from './Help.tsx';
 import { Hud } from './Hud.tsx';
 import { Panel } from './Panel.tsx';
 import { PauseMenu } from './PauseMenu.tsx';
 import { PlacePanel } from './PlacePanel.tsx';
 import type { Play } from './port.ts';
+import { QuestBook } from './QuestBook.tsx';
 import { WakePanel } from './Rest.tsx';
+import { DonePanel, TalkPanel } from './Talk.tsx';
 import { usePlayView, useVitals } from './use-play.ts';
 import { WorldMap } from './WorldMap.tsx';
 
@@ -33,11 +36,21 @@ export function GameScreen({
   const view = usePlayView(play);
   const vitals = useVitals(play);
   const [portraitSeen, setPortraitSeen] = useState(false);
-  const { panel, target, report } = view;
+  const { panel, target, report, talk } = view;
   const { day } = vitals;
+  const { bindings } = preferences;
 
   const hud = (
-    <Hud play={play} view={view} bindings={preferences.bindings} minimap={preferences.minimap}>
+    <Hud
+      play={play}
+      view={view}
+      bindings={bindings}
+      minimap={preferences.minimap}
+      isTaskFolded={preferences.taskFolded}
+      onFoldTask={(taskFolded) => {
+        onChange({ taskFolded });
+      }}
+    >
       {view.touch && !portraitSeen && (
         <div className="turn-hint notice">
           <p>{text('hud.portrait')}</p>
@@ -83,6 +96,14 @@ export function GameScreen({
       {panel === 'bag' && <BagPanel play={play} view={view} day={day} />}
       {panel === 'place' && target && <PlacePanel play={play} view={view} id={target} day={day} />}
       {panel === 'rest' && view.wake && <WakePanel play={play} view={view} wake={view.wake} />}
+      {panel === 'quests' && <QuestBook play={play} view={view} bindings={bindings} />}
+      {panel === 'help' && <HelpPanel play={play} view={view} bindings={bindings} />}
+      {panel === 'talk' && talk?.kind === 'page' && (
+        <TalkPanel play={play} view={view} talk={talk} name={vitals.name} bindings={bindings} />
+      )}
+      {panel === 'talk' && talk?.kind === 'end' && (
+        <DonePanel play={play} view={view} talk={talk} onLeave={onLeave} />
+      )}
       {view.away && (
         <Panel
           title={text('away.title')}

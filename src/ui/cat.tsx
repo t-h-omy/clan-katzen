@@ -18,12 +18,17 @@ interface PictureProps {
 const described = (label: string | undefined) =>
   label ? ({ role: 'img', 'aria-label': label } as const) : ({ 'aria-hidden': true } as const);
 
-export function Portrait({ look, className = 'portrait', label }: PictureProps) {
+export function Portrait({
+  look,
+  isYoung = false,
+  className = 'portrait',
+  label,
+}: PictureProps & { isYoung?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const art = useCatArt();
   useEffect(() => {
-    if (ref.current) art.portrait(ref.current, look);
-  }, [art, look]);
+    if (ref.current) art.portrait(ref.current, look, isYoung);
+  }, [art, look, isYoung]);
   return <canvas ref={ref} className={className} {...described(label)} />;
 }
 

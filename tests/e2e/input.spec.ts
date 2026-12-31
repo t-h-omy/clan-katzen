@@ -290,15 +290,70 @@ test.describe('with touch', () => {
     await tapDen(page);
   });
 
+  test('the touch buttons make way for keys and the mouse until the next touch', async ({
+    page,
+  }) => {
+    await startWalk(page, 'tap');
+    const stick = page.locator('.stick');
+    const key = button(page, /Schülerbau ansehen/).locator('kbd');
+    // Beside everything that takes a press.
+    const touch = () => page.touchscreen.tap(8, 300);
+    const byTouch = async () => {
+      await expect(stick).toBeVisible();
+      await expect(key).toHaveCount(0);
+    };
+    const byHand = async () => {
+      await expect(stick).toBeHidden();
+      await expect(key).toHaveText('E');
+    };
+    await byTouch();
+    await page.keyboard.press('KeyS');
+    await byHand();
+    await touch();
+    await byTouch();
+    await page.keyboard.press('KeyS');
+    await byHand();
+    await touch();
+    await page.mouse.click(8, 300);
+    await byHand();
+    await touch();
+    await byTouch();
+    // A button waits for the click, or it might move away from under the press.
+    await button(page, 'Karte').click();
+    await page.keyboard.press('Escape');
+    await byHand();
+    await touch();
+    // No key takes the controls away while a finger is down, whichever it is. The browser may
+    // never tell how its touch has ended. The next one shows it.
+    await page
+      .locator('.stage')
+      .dispatchEvent('pointerdown', { pointerId: 99, pointerType: 'touch' });
+    await page.keyboard.press('KeyS');
+    await byTouch();
+    await touch();
+    await page.keyboard.press('KeyS');
+    await byHand();
+    await touch();
+    await byTouch();
+    // Neither a key that the game does not know nor a mouse that only moves. Escape closes a
+    // panel in the same way as the button on it.
+    await page.keyboard.press('KeyZ');
+    await page.mouse.move(400, 300);
+    await button(page, 'Karte').tap();
+    await expect(page.getByRole('dialog', { name: 'Karte' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await byTouch();
+  });
+
   test('a double tap on a hint that goes away opens nothing below', async ({ page }) => {
     await startWalk(page, 'tap');
     await tapDen(page);
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 360, height: 560 });
-    const { x, y, width, height } = await boxOf(button(page, 'Trotzdem spielen'));
+    const { x, y, height } = await boxOf(button(page, 'Trotzdem spielen'));
     await settled(page);
-    // The right end of the button covers the den.
-    const tap = () => page.touchscreen.tap(x + width - 8, y + height / 2);
+    // The left end of the button covers the den.
+    const tap = () => page.touchscreen.tap(x + 8, y + height / 2);
     await atOnce(page, async () => {
       await tap();
       await tap();
@@ -363,16 +418,16 @@ test.describe('with touch', () => {
     await page.goto('./');
     await setScale(page, 150);
     await startWalk(page, 'tap');
-    await page.keyboard.press('KeyM');
+    await button(page, 'Karte').tap();
     await settled(page);
     const exit = await boxOf(page.getByRole('dialog').getByRole('button', { name: 'Schließen' }));
-    await page.keyboard.press('KeyM');
+    await page.keyboard.press('Escape');
     const sneak = button(page, 'Schleichen');
     const { x, y, height } = await boxOf(sneak);
     // A thumb never hits the same spot exactly, so it may slip onto the next button.
     const first = { x: exit.x + exit.width - 6, y: exit.y + exit.height / 2 };
     const second = { x: Math.max(first.x, x + 6), y: Math.min(first.y, y + height - 6) };
-    await page.keyboard.press('KeyM');
+    await button(page, 'Karte').tap();
     await settled(page);
     await atOnce(page, async () => {
       await page.touchscreen.tap(first.x, first.y);
@@ -408,9 +463,10 @@ test.describe('with touch', () => {
       await hand.lift();
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
-      await hand.press(1, { x, y: y - 50 });
-      await hand.press(2, await middle(sprint));
-      await walks(page, 'north');
+      await walks(page, 'north', async () => {
+        await hand.press(1, { x, y: y - 50 });
+        await hand.press(2, await middle(sprint));
+      });
       await expect(page.getByRole('meter', { name: 'Ausdauer' })).not.toHaveAttribute(
         'aria-valuenow',
         '100',
@@ -443,10 +499,20 @@ test.describe('with touch', () => {
       await startWalk(page, 'tap');
       const hand = await fingersOn(page);
       const { x, y } = await middle(page.locator('.stick'));
+      // A slow computer would walk all the way in the meantime.
+      await button(page, 'Schleichen').tap();
       await page.keyboard.down('KeyW');
       await walks(page, 'north');
+      // The key has sent the stick away. A touch brings it back, and the key goes on.
+      await page.touchscreen.tap(8, 300);
+      await expect(page.locator('.stick')).toBeVisible();
       await walks(page, 'north');
       await hand.press(1, { x, y: y + 50 });
+      await walks(page, 'south');
+      // No other key takes the stick away from under the thumb.
+      await page.keyboard.press('KeyC');
+      await expect(page.locator('.stick')).toBeVisible();
+      await page.keyboard.press('KeyC');
       await walks(page, 'south');
       await hand.lift();
       await walks(page, 'north');
@@ -523,7 +589,7 @@ test.describe('with touch', () => {
       // In a menu each finger presses as well, but not what has moved below it by then. Where
       // the whole map fits, its answer moves the list.
       await page.setViewportSize({ width: 360, height: 1600 });
-      await page.keyboard.press('KeyM');
+      await button(page, 'Karte').tap();
       const list = page.getByRole('dialog', { name: 'Karte' });
       await expect(list).toBeVisible();
       await settled(page);
@@ -556,7 +622,7 @@ test.describe('with touch', () => {
     test('a thumb that rests while a panel opens or closes presses nothing there', async ({
       page,
     }) => {
-      await page.setViewportSize({ width: 640, height: 360 });
+      await page.setViewportSize({ width: 640, height: 500 });
       await startWalk(page, 'tap');
       const hand = await fingersOn(page);
       // This button opens the den at once. When the den closes, it comes back below the thumb.

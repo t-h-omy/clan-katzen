@@ -7,6 +7,7 @@ import { fits, tileAt } from '../world/grid.ts';
 import { isInTrigger, isLeaving, NORMALS, seatsOf } from '../world/portals.ts';
 import { slide } from '../world/slide.ts';
 import type { World } from '../world/world.ts';
+import { reached } from './progression.ts';
 import type { HeldInput, Phase } from './session.ts';
 
 export const MAX_COMPANIONS = 2;
@@ -18,8 +19,8 @@ export type IsOpen = (state: Readonly<GameState>, zone: ZoneId) => boolean;
 export { isOpenZone } from '../core/tracking.ts';
 
 export function maxStamina({ skills }: PlayerState, { needs, progress }: Balance): number {
-  const reached = progress.xpLevels.filter((xp) => skills.combat.xp >= xp).length;
-  return needs.maxStamina + needs.staminaPerCombatLevel * (reached - 1);
+  const level = reached(skills.combat.xp, progress.xpLevels);
+  return needs.maxStamina + needs.staminaPerCombatLevel * (level - 1);
 }
 
 export function companionsOf({ npcs }: Readonly<GameState>): NpcState[] {

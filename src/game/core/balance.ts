@@ -59,6 +59,8 @@ export interface Balance {
     attack: number;
     radius: number;
     deadzone: number;
+    /** Pace of cats that are at home. */
+    stroll: number;
     interactionRange: number;
     discoveryRange: number;
   };
@@ -195,8 +197,14 @@ export interface Balance {
     startReputation: number;
     reputationTiers: readonly number[];
     startBond: number;
+    /** Those who stand closer from the first day on. */
+    closeBonds: { mentor: number; leader: number; healer: number };
     bondTiers: readonly number[];
     bondPerDay: number;
+    bondFromTalk: number;
+    bondFromHelp: number;
+    reputationFromHelp: number;
+    helpPerDay: number;
   };
   borders: {
     startFreshness: number;

@@ -120,12 +120,15 @@ export interface SkillState {
   xp: number;
   earnedToday: number;
 }
+/** What a cat remembers of the player, for later talks. */
 export interface MemoryEntry {
   day: number;
   eventId: Id;
   result: Id;
   intensity: number;
 }
+/** The oldest one goes first. */
+export const MAX_MEMORIES = 12;
 
 export interface PlayerState {
   id: 'player';
@@ -177,8 +180,12 @@ export interface NpcState {
   facing: Vec2;
   gait: Gait;
   follow?: FollowState;
+  /** Only cats of the own clan have the next five. From a stranger at 0 to a close friend. */
   relationship?: number;
-  /** Both only for cats that live from the pile. At zero a cat is too weak to hunt. */
+  /** What this day has added to it, which has a limit. */
+  bondToday?: number;
+  talksToday?: number;
+  /** At zero a cat is too weak to hunt. */
   nourishment?: number;
   fedToday?: boolean;
   hp: number;
@@ -195,14 +202,19 @@ export interface MarkerState {
 }
 export interface QuestInstance {
   id: Id;
+  /** A quest that comes only once uses the ID of its definition. */
   defId: Id;
   status: QuestStatus;
   stepIndex: number;
+  /** Progress on every objective of the quest, up to its target. */
   objectives: Record<Id, number>;
   startedTick?: number;
   expiresTick?: number;
+  /** Cats that wait for this quest, by the part they play in it. */
   bindings: Record<string, Id>;
+  /** Answers that counted, by dialog node. */
   choices: Record<Id, string>;
+  /** Facts that counted. Older ones are covered by `processedThrough`. */
   processedEventIds: Id[];
 }
 
@@ -233,6 +245,8 @@ export interface WorldState {
   /** Places found so far, in order. */
   discoveries: Id[];
   target?: MapTarget;
+  /** Quest shown while playing. Without a choice it is the story. */
+  pinnedQuest?: Id;
   activeStep: number;
   /** Active step after leaving camp, absent in camp and in older saves. */
   outsideSinceStep?: number;
@@ -293,6 +307,8 @@ export interface DailyLedger {
   reputation: number;
   /** The player ate although cats in need went short. Costs reputation once a day. */
   breach: boolean;
+  /** How often help for a single cat has raised the reputation. */
+  helped: number;
 }
 export interface ScheduleState {
   due: Scheduled[];
@@ -305,7 +321,7 @@ export interface ScheduleState {
   daily: DailyLedger;
 }
 /** A finished day. Kept for the report and for looking back. */
-export interface DailyReport extends Omit<DailyLedger, 'reputation' | 'breach'> {
+export interface DailyReport extends Omit<DailyLedger, 'reputation' | 'breach' | 'helped'> {
   day: number;
   closing: number;
   cats: number;
@@ -314,8 +330,14 @@ export interface DailyReport extends Omit<DailyLedger, 'reputation' | 'breach'> 
 }
 /** The last twenty days, oldest first. */
 export const MAX_REPORTS = 20;
+export interface Achievement {
+  id: Id;
+  day: number;
+}
 export interface ChronicleState {
   reports: DailyReport[];
+  /** In the order in which they were earned. */
+  achievements: Achievement[];
 }
 export interface TutorialState {
   stage: TutorialId | 'done';

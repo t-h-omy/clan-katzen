@@ -9,6 +9,8 @@ export const ACTIONS = [
   'cycle',
   'map',
   'bag',
+  'quests',
+  'track',
   'pause',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -31,6 +33,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   cycle: { code: 'Tab', label: 'Tab' },
   map: { code: 'KeyM', label: 'M' },
   bag: { code: 'KeyI', label: 'I' },
+  quests: { code: 'KeyJ', label: 'J' },
+  track: { code: 'KeyF', label: 'F' },
   pause: { code: 'KeyP', label: 'P' },
 };
 

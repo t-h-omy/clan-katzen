@@ -15,6 +15,7 @@ import { CatArtContext } from '../../src/ui/ports.ts';
 vi.mock('../../src/ui/game/use-play.ts', () => ({
   useVitals: (play: Play) => play.vitals(),
   useBrief: (value: unknown) => value,
+  useBriefs: (values?: readonly unknown[]) => values?.[0],
   useTurn: () => 0,
 }));
 
@@ -55,6 +56,7 @@ function playOf({ view = {}, supply = {} }: Scene) {
     pile: 14,
     pileState: 'scarce',
     maxStamina: 100,
+    quests: {},
     ...view,
   } as unknown as PlayView;
   const answer: Supply = {
@@ -101,6 +103,8 @@ const hud = (view: Partial<PlayView>) =>
       ...playOf({ view }),
       bindings: DEFAULT_BINDINGS,
       minimap: false,
+      isTaskFolded: false,
+      onFoldTask: () => undefined,
     }),
   );
 
@@ -307,12 +311,9 @@ describe('the prompt in the world', () => {
 });
 
 describe('the line that tells what has happened', () => {
+  const linesOf = (view: Partial<PlayView>) =>
+    [...hud(view).matchAll(/<p role="status"[^>]*>(.*?)<\/p>/g)].map(([, line = '']) => line);
   const rabbitTaken = { kind: 'prey', prey: 'rabbit', portions: 3 } as const;
-  const night = [
-    { kind: 'day', day: 7 },
-    { kind: 'spoiled', portions: 1 },
-    { kind: 'emergency' },
-  ] as const;
   it.each<[string, Partial<PlayView>, string]>([
     ['prey', { note: rabbitTaken }, 'Kaninchen aufgenommen: 3 Portionen.'],
     ['a herb', { note: { kind: 'herb', herb: 'cobweb' } }, 'Spinnweben gesammelt.'],
@@ -334,9 +335,18 @@ describe('the line that tells what has happened', () => {
     ],
     [
       'a new day',
-      { news: [...night] },
-      'Tag 7 beginnt. Den Tagesbericht findest du in der Pause. ' +
-        'In deinem Beutel verdorben: 1 Portion. Der Clan hungert. Eine Notjagd ist unterwegs.',
+      { news: [{ kind: 'day', day: 7 }, { kind: 'emergency' }] },
+      'Tag 7 beginnt. Den Tagesbericht findest du in der Pause.',
+    ],
+    [
+      'spoiled prey',
+      { news: [{ kind: 'spoiled', portions: 1 }] },
+      'In deinem Beutel verdorben: 1 Portion.',
+    ],
+    [
+      'an emergency',
+      { news: [{ kind: 'emergency' }] },
+      'Der Clan hungert. Eine Notjagd ist unterwegs.',
     ],
     ['hunters', { news: [{ kind: 'hunters', portions: 7 }] }, 'Die Jäger bringen 7 Portionen.'],
     ['little left', { news: [{ kind: 'low' }] }, 'Im Lager wird die Beute knapp.'],
@@ -352,7 +362,24 @@ describe('the line that tells what has happened', () => {
       'Dein Hungerwert ist auf 30 gesunken.',
     ],
   ])('names %s', (_, view, expected) => {
-    const lines = [...hud(view).matchAll(/<p role="status"[^>]*>(.*?)<\/p>/g)];
-    expect(lines.map(([, line = '']) => plain(line))).toEqual(['', expected]);
+    // Above it stands how the game is saved, and below it what has been achieved.
+    expect(linesOf(view).map(plain)).toEqual(['', expected, '']);
+  });
+
+  it('comes before the news of an achievement', () => {
+    const [, , alone = ''] = linesOf({ zone: undefined as never, award: 'A05' });
+    expect(plain(alone)).toMatch(/^Erfolg: Wächter des Waldes/);
+    const both = linesOf({ zone: undefined as never, award: 'A05', note: rabbitTaken });
+    expect(both.map(plain)).toEqual(['', 'Kaninchen aufgenommen: 3 Portionen.', '']);
+  });
+
+  it('carries the disk for the times when the note about saving has no room', () => {
+    const [, usual = ''] = linesOf({ note: rabbitTaken });
+    expect(usual).not.toContain('<svg');
+    const [saving = '', other = ''] = linesOf({ save: 'pending', note: rabbitTaken });
+    expect(plain(saving)).toBe('Wartet auf das Speichern …');
+    expect(other).toContain('<svg');
+    const [, , award = ''] = linesOf({ zone: undefined as never, save: 'pending', award: 'A05' });
+    expect(award).toContain('<svg');
   });
 });

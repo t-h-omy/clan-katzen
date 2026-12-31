@@ -67,6 +67,95 @@ describe('camera', () => {
     const view = camera.update({ ...base, heading: east, nowMs: 500, motion: false });
     expect(view).toMatchObject({ x: 50, y: 50 });
   });
+  describe('while somebody speaks', () => {
+    const far = { x: 58, y: 46 };
+    const talk = { ...base, focus: { cats: [base.player, far], room: 0.6 } };
+    // From the ears of the upper one to the paws of the lower one it is 44.75 to 50.35. Their
+    // middle lies in the middle of the upper 8.1 of 13.5 tiles.
+    const goal = { x: 54, y: 50.25 };
+
+    test('shows both of them above the words on every screen', () => {
+      const rooms = [
+        [640, 360, 0.36],
+        [360, 640, 0.35],
+        [1280, 720, 0.6],
+      ] as const;
+      for (const [width, height, room] of rooms) {
+        const screen = { width, height };
+        const cats = [base.player, { x: 51, y: 49.2 }];
+        const { x, y, tile } = new Camera().update({ ...base, screen, focus: { cats, room } });
+        const top = (49.2 - 1.25 - y) * tile + height / 2;
+        const bottom = (50 + 0.35 - y) * tile + height / 2;
+        expect(x).toBeCloseTo(50.5, 1);
+        expect(top).toBeGreaterThanOrEqual(0);
+        expect(bottom).toBeLessThanOrEqual(room * height);
+        expect(Math.abs(top - (room * height - bottom))).toBeLessThanOrEqual(2);
+      }
+    });
+    test('leaves the map only where the words hide it, and glides back', () => {
+      const screen = { width: 640, height: 360 };
+      const player = { x: 50, y: 97 };
+      const frame = { ...base, screen, player };
+      const camera = new Camera();
+      const resting = camera.update(frame);
+      expect(resting.y).toBeCloseTo(100 - 360 / 27 / 2, 1);
+      const room = 0.45;
+      const cats = [player, { x: 51, y: 97 }];
+      let view = resting;
+      /** Point of the screen, from its top, where the map ends. */
+      const edge = () => (100 - view.y) * 27 + 180;
+      for (let step = 1; step < 120; step += 1) {
+        view = camera.update({ ...frame, focus: { cats, room }, nowMs: step * 16 });
+        expect(edge()).toBeGreaterThanOrEqual(room * 360);
+      }
+      expect((97.35 - view.y) * 27 + 180).toBeLessThanOrEqual(room * 360 + 1);
+      for (let step = 120; step < 240; step += 1) {
+        const next = camera.update({ ...frame, nowMs: step * 16 });
+        expect(Math.abs(next.y - view.y)).toBeLessThan(0.3);
+        view = next;
+      }
+      expect(view).toEqual(resting);
+      // With enough room it stays where it always ends.
+      const wide = { cats, room: 0.8 };
+      expect(new Camera().update({ ...frame, focus: wide }).y).toBeCloseTo(resting.y, 1);
+    });
+    test('glides there and back without haste', () => {
+      const camera = new Camera();
+      camera.update(base);
+      const first = camera.update({ ...talk, nowMs: 16 });
+      expect(first.x).toBeGreaterThan(50);
+      expect(first.x).toBeLessThan(51);
+      let view = first;
+      for (let frame = 2; frame < 80; frame += 1) {
+        const next = camera.update({ ...talk, nowMs: frame * 16 });
+        expect(next.x).toBeGreaterThanOrEqual(view.x);
+        view = next;
+      }
+      expect(view.x).toBeCloseTo(goal.x, 1);
+      expect(view.y).toBeCloseTo(goal.y, 1);
+      let last = view.x;
+      for (let frame = 80; frame < 170; frame += 1) {
+        view = camera.update({ ...base, nowMs: frame * 16 });
+        // It never gets farther away, although it begins beyond the usual limit.
+        expect(view.x).toBeLessThanOrEqual(last);
+        expect(view.x).toBeGreaterThan(last - 0.25);
+        last = view.x;
+      }
+      expect(view).toMatchObject({ x: 50, y: 50 });
+    });
+    test('cuts with reduced motion and on arrival', () => {
+      const still = new Camera();
+      still.update({ ...base, motion: false });
+      expect(still.update({ ...talk, nowMs: 16, motion: false })).toMatchObject(goal);
+      expect(still.update({ ...base, nowMs: 32, motion: false })).toMatchObject({ x: 50, y: 50 });
+      expect(new Camera().update(talk)).toMatchObject(goal);
+      const low = { ...talk, player: { x: 50, y: 99 }, motion: false };
+      const camera = new Camera();
+      const past = camera.update({ ...low, focus: { cats: [low.player], room: 0.3 } });
+      expect(past.y).toBeGreaterThan(100 - 13.5 / 2);
+      expect(camera.update({ ...low, focus: undefined, nowMs: 16 }).y).toBe(93.25);
+    });
+  });
   test('ends at the map and centers a map smaller than the screen', () => {
     const corner = { ...base, player: { x: 1, y: 99 } };
     expect(new Camera().update(corner)).toMatchObject({ x: 12, y: 93.25 });

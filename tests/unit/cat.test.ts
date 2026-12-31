@@ -154,6 +154,34 @@ describe('cat renderer (CC-01)', () => {
     expect(seen('north')).toEqual([false, false]);
   });
 
+  it('draws kits smaller, with the same coat and both eyes', () => {
+    const odd = look({ leftEye: 'blue', rightEye: 'amber', furLength: 'long', tail: 'bushy' });
+    const height = ({ width, data }: Raster) => {
+      const rows = new Set<number>();
+      for (let index = 3; index < data.length; index += 4) {
+        if (data[index]) rows.add(Math.floor(index / 4 / width));
+      }
+      return rows.size;
+    };
+    for (const pose of POSES) {
+      for (const direction of DIRECTIONS) {
+        const [grown, kit] = [false, true].map((young) =>
+          renderCat(odd, { pose, frame: 0, direction, young }),
+        ) as [Raster, Raster];
+        expect(height(kit), `${pose} ${direction}`).toBeLessThan(height(grown) * 0.85);
+        expect(touchesEdge(kit)).toBe(false);
+      }
+    }
+    const kit = renderCat(odd, { ...idle, young: true });
+    expect(columnOf(kit, EYES.amber)).toBeLessThan(columnOf(kit, EYES.blue));
+    expect(colors(kit).has(FUR.gray[2])).toBe(true);
+    // Its portrait has the same head with bigger eyes.
+    const [grown, young] = [renderPortrait(odd), renderPortrait(odd, true)].map((raster) =>
+      colors(raster).get(EYES.blue),
+    );
+    expect(young).toBeGreaterThan((grown ?? 0) * 1.3);
+  });
+
   it('closes the eyes while asleep', () => {
     expect(colors(renderCat(look({}), { ...idle, pose: 'sleep' })).has(EYES.green)).toBe(false);
   });
@@ -190,7 +218,9 @@ describe('cat renderer (CC-01)', () => {
     expect(catKey(look({ patternColor: 'black' }), idle)).toBe(catKey(look({}), idle));
     const tabby = look({ pattern: 'tabby' });
     expect(portraitKey(tabby)).not.toBe(portraitKey({ ...tabby, patternColor: 'black' }));
-    expect(catKey(tabby, idle)).not.toBe(catKey(tabby, { ...idle, rim: true }));
+    const kinds = [{}, { rim: true }, { young: true }, { rim: true, young: true }];
+    expect(new Set(kinds.map((kind) => catKey(tabby, { ...idle, ...kind }))).size).toBe(4);
+    expect(catKey(tabby, { ...idle, rim: false, young: false })).toBe(catKey(tabby, idle));
   });
 });
 

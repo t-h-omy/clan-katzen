@@ -68,7 +68,7 @@ function Picture({
   onMark: (goal: Goal | undefined) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const { zone: here, zones, way, goal } = view;
+  const { zone: here, zones, way, lead } = view;
   const known = useMemo(() => knownZones(atlas, zones), [atlas, zones]);
   const pictures = useMemo(
     () =>
@@ -105,10 +105,10 @@ function Picture({
     const landing = portal && partner(portal);
     return portal && landing ? [exit(portal), exit(landing)] : [];
   });
-  const place = goal?.place && placeOf(atlas, goal.place);
+  const spot = lead?.place === undefined ? lead?.pos : placeOf(atlas, lead.place);
   /** A zone is marked where the way enters it. */
-  const end = place ? locate(atlas, place.zone, place) : trail.at(-1);
-  const route = goal ? [cat, ...trail, ...(place && end ? [end] : [])] : [];
+  const end = lead && spot ? locate(atlas, lead.zone, spot) : trail.at(-1);
+  const route = lead ? [cat, ...trail, ...(spot && end ? [end] : [])] : [];
 
   return (
     <div
@@ -180,7 +180,7 @@ function Picture({
             points={route.map(({ x, y }) => `${String(x)},${String(y)}`).join(' ')}
           />
         )}
-        {goal && end && (
+        {lead && end && (
           <g className="map-pin">
             <circle cx={end.x} cy={end.y} r="9" />
             <circle cx={end.x} cy={end.y} r="9" />
@@ -213,7 +213,7 @@ export function WorldMap({ play, view }: { play: Play; view: PlayView }) {
   };
   const mark = (to: Goal | undefined) => {
     if (!to || (to.zone === here && !to.place)) setMessage(text('map.noPlace'));
-    else if (to.place && to.place === view.target) setMessage(text('map.there'));
+    else if (to.place && to.place === view.place) setMessage(text('map.there'));
     else if (!known.has(to.zone)) setMessage(text('map.unknownZone'));
     else if (!play.isOpen(to.zone)) {
       setMessage(text('map.lockedZone', { zone: zoneName(to.zone) }));
@@ -289,7 +289,7 @@ export function WorldMap({ play, view }: { play: Play; view: PlayView }) {
                   .map((poi) => (
                     <li key={poi.id} className="destination">
                       <span>{placeOf(atlas, poi.id).name}</span>
-                      {poi.id === view.target ? (
+                      {poi.id === view.place ? (
                         <span className="note">{text('map.here')}</span>
                       ) : (
                         play.isOpen(id) && destination({ zone: id, place: poi.id })

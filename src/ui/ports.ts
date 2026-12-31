@@ -41,6 +41,10 @@ export interface Preferences {
   introSeen: boolean;
   zoom: (typeof ZOOMS)[number];
   minimap: boolean;
+  /** New achievements show up in the game. */
+  awards: boolean;
+  /** The banner with the task takes a single line. */
+  taskFolded: boolean;
   sprint: (typeof HOLDS)[number];
   sneak: (typeof HOLDS)[number];
   bindings: Bindings;
@@ -58,7 +62,7 @@ export interface CatArt {
     look: Appearance,
     view: CatView & { timeMs: number; rim: boolean },
   ): void;
-  portrait(canvas: HTMLCanvasElement, look: Appearance): void;
+  portrait(canvas: HTMLCanvasElement, look: Appearance, isYoung: boolean): void;
   /** Prey or a herb, the same picture as in the world. Old prey is pale. */
   thing(canvas: HTMLCanvasElement, kind: PreyKind | Herb, isOld: boolean): void;
   /** CSS background of a color choice. */

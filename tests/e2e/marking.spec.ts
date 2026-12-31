@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { content } from '../../src/game/content/index.ts';
 import type { ZoneId } from '../../src/game/core/state.ts';
 import { atDen } from '../fixtures/den.ts';
+import { finishTraining } from '../fixtures/game.ts';
 import { button, importSave, saveOf, setScale, settled } from './helpers.ts';
 import { atOnce, boxOf, hudOf, middle, spotOf, stands, startWalk } from './steering.ts';
 
@@ -145,7 +146,7 @@ test.describe('with touch', () => {
     await page.touchscreen.tap(far.x, far.y);
     await expect(goalOf(page)).toContainText('Ältestenbau');
     await stands(page);
-    await page.keyboard.press('KeyM');
+    await button(page, 'Karte').tap();
     // Nobody right-clicks with a finger.
     await expect(page.getByRole('dialog', { name: 'Karte' })).toBeVisible();
     await expect(page.getByText('Rechtsklick')).toBeHidden();
@@ -234,7 +235,7 @@ test('a right click on the map marks a discovered place or a zone', async ({ pag
 
 test('on the first day only the open zones can be marked', async ({ page }) => {
   const state = atDen(1, 540);
-  state.tutorial.stage = 'T02';
+  finishTraining(state, 'T02');
   await startWalk(page, 'click', state);
   await page.keyboard.press('KeyM');
   await expect(page.getByRole('dialog', { name: 'Karte' })).toBeVisible();

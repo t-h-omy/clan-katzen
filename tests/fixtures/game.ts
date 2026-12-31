@@ -6,6 +6,7 @@ import { allocateId } from '../../src/game/core/ids.ts';
 import { openLedger } from '../../src/game/core/ledger.ts';
 import type { GameState, Position, PreyItem, PreyKind, Vec2 } from '../../src/game/core/state.ts';
 import { newGame, stateRules } from '../../src/game/systems/new-game.ts';
+import { joinLessons } from '../../src/game/systems/quests.ts';
 
 export const rulesForState = stateRules(balance, content);
 
@@ -17,10 +18,18 @@ export function sliceGame(): GameState {
   return newGame({ draft, seed: 41, start, takenNames: [] }, balance, content);
 }
 
+/** The training is over and nobody waits for the player any more. */
+export function finishTraining(state: GameState, stage: GameState['tutorial']['stage'] = 'done') {
+  state.tutorial.stage = stage;
+  Object.assign(state, joinLessons(state, content.quests));
+  // Every game earns this one with its first steps.
+  state.chronicle.achievements = [{ id: 'A05', day: 1 }];
+}
+
 /** Free play at this moment. Nothing that the day should have brought has happened yet. */
 export function freeGame(day: number, minute: number): GameState {
   const state = sliceGame();
-  state.tutorial.stage = 'done';
+  finishTraining(state);
   state.tick = tickAt(day, minute);
   return Object.assign(state, calendarAt(state.tick));
 }

@@ -9,10 +9,10 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 | Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
 | Abgeschlossen | Planungsimport, Freigaben, K01–K06 |
 | Offen | K07–K12 |
-| Unfertige Arbeit | K07 bis K09 sind umgesetzt. Es fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. Was in K08 noch fehlt, hängt an späteren Paketen: Tutorialnächte aus dem Questzustand (K10/K11) und die übrigen Speicheranlässe. In K09 fehlt der Knopf, mit dem man einer Katze eine Portion gibt (Regel und Tests sind da, er kommt mit den sichtbaren Katzen und dem Gespräch in K10), und bis zur Jagd in K11 füllt sich der Beutel nur durch Aufheben. |
-| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue Ergebnisse zu K07 bis K09 stehen unten, zuletzt der Abschnitt „K09 Fressen, Haufen und Versorgung“. |
-| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 bis K09 liefen deshalb nur das installierte Chrome und am 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft, die Abnahme offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
-| Nächster Schritt | K10 mit Queststand und Identität, sichtbaren Clankatzen, Mentorin, T01, Gespräch, erstem Questbuch und Hilfe. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `tests/fixtures/{den,loaded,play}.ts` liefern laufende Spiele mit versorgtem Clan, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf. |
+| Unfertige Arbeit | K07 bis K10 sind umgesetzt. Es fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. Was in K08 noch fehlt, hängt an späteren Paketen: Tutorialnächte aus dem Questzustand (K11) und die übrigen Speicheranlässe. Bis zur Jagd in K11 füllt sich der Beutel nur durch Aufheben. Nach T01 geht das Spiel bis K11 frei weiter, höchstens bis 20:00 Uhr des ersten Tages. |
+| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue Ergebnisse zu K07 bis K10 stehen unten, zuletzt der Abschnitt „K10 Ankommen im Clan“. |
+| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 bis K10 liefen deshalb nur das installierte Chrome und am 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft, die Abnahme offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
+| Nächster Schritt | K11 mit lebender Beute, Jagd, Witterung und Fang, T02 und T03 sowie den vollständigen Daten zu T04. T02 muss dabei auch in Ständen aus K10 beginnen: `check-quests.ts` meldet eine fehlende Lektion als Fehler, also ergänzt `src/app/slots/quest-defaults.ts` sie beim Laden mit `openQuests` aus `src/game/systems/quests.ts`. Der Text `quests.none` im Aufgabenbuch entfällt. Neue Nachweisarten, Zählweisen und Belohnungen braucht `createQuests`, sonst bricht der Start ab. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `tests/fixtures/{den,lesson,loaded,play,walk}.ts` liefern laufende Spiele mit versorgtem Clan und an jedem Punkt der ersten Lektion, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf. |
 
 ## Fortsetzung nach Commit 8231909
 
@@ -244,11 +244,73 @@ Nachweise
 
 Bekannte Grenzen
 
-- Einer Katze Beute geben (`Give`) ist als Regel fertig und getestet. Der Knopf dazu kommt mit den sichtbaren Katzen und dem Gespräch in K10, auch die Körper der sechzehn Katzen sind bis dahin nicht zu sehen.
 - Bis zur Jagd in K11 füllt sich der Beutel nur durch Aufheben. In einem neuen Spiel gibt es deshalb noch keine eigene Beute. Die garantierte Maus für hungrige Katzen gehört ebenfalls zur Jagd.
 - Im Tagesbericht fehlen noch Freundschaften, Aufgaben und Grenzmarker, sie kommen mit ihren Paketen.
 - Bei 640 × 360 und 150 % Textgröße verdecken drei Touch-Knöpfe die untersten 6 Pixel der Morgenmeldung, der Text bleibt lesbar.
 - Verschwindet der Handeln-Hinweis, während ein Finger darauf liegt, geschieht beim Loslassen nichts.
+- Nicht geprüft sind WebKit, die Browser der CI, echte Geräte und Screenreader.
+
+## K10 Ankommen im Clan (2026-12-31)
+
+Aufgaben und Belohnungen
+
+- T01 läuft vollständig: vier Sekunden laufen, Ernennung durch Eschenstern, Haufen, Heilerbau und Schülerbau in beliebiger Reihenfolge, Bericht bei Birkenfeder, Speicherpunkt. Die Lektion steht als Daten in `src/game/content/quests.ts`, die Regeln dazu in `src/game/systems/quests.ts`.
+- Aufgaben bewegen sich nur durch gemeldete Ereignisse, und jedes zählt für jede Aufgabe genau einmal, auch nach dem Laden. Der Bericht beendet alles in einem Zug: Stand der Aufgabe, Freigabe der Mentorin, nächste Lektion, Belohnung und Speicherpunkt.
+- Braucht eine Aufgabe einen Nachweis, eine Zählweise oder eine Belohnung, die noch niemand gebaut hat, bricht der Start des Spiels ab und nicht erst die Lektion.
+- Das erste Gespräch des Tages mit einer Katze bringt 1 Freundschaft, eine Portion aus dem eigenen Beutel 4, höchstens 8 am Tag. Die ersten zwei Portionen eines Tages bringen dazu je 1 Ruf.
+- A05 „Wächter des Waldes“ kommt schon am ersten Tag, weil die Marken frisch beginnen (siehe [GDD-Prüfung](../design/GDD_REVIEW.md)). A01 „Die erste Spur“ wartet auf die Jagd aus K11, seine Regel ist da und getestet.
+- `check-state.ts` prüft Aufgaben, Freundschaft, Erinnerungen und Erfolge bei jedem Laden und Speichern. Stände aus K05 bis K09 bekommen beim Laden die Lektion ihres Ausbildungsstands (`src/app/slots/quest-defaults.ts`), halb ausgefüllte werden abgelehnt.
+
+Leben im Lager
+
+- Alle sechzehn Katzen haben ein eigenes Aussehen, einen Platz am Tag und ein Nest. Sie gehen abends schlafen, stehen morgens auf, putzen sich, fressen nach einer Mahlzeit, sehen den Spieler an und gehen einander aus dem Weg. Wer steht, macht Platz. Wer geht, geht um andere herum und lässt sich von niemandem aufhalten. Die Jäger des Tages verlassen das Lager sichtbar durch den Durchgang zu ihrem Jagdgebiet und kommen vor ihrem Ertrag zurück. Solange die Ernennung aussteht, sitzt der Clan am Hochstein. Nach einer Nacht oder einem Nickerchen ist jede Katze dort, wo die Uhrzeit sie hinführt.
+- Wo eine Katze steht, entscheidet nichts. Mahlzeiten, Jagden und Haufen werden wie in K09 gebucht.
+- Birkenfeder wartet während T01 zu jeder Stunde an ihrem Platz beim Haufen.
+
+Gespräche
+
+- 110 Dialogknoten mit 114 Seiten: 6 für T01, 104 für den Alltag, je Katze 5 bis 8. Sie hängen von Tageszeit, Wetter, Vorrat, Zustand des Spielers, Erinnerungen und Erfolgen ab. Eine Wunde oder Hunger des Spielers geht dabei vor allem, was dem Clan fehlt. Im jetzigen Spiel sind 71 Knoten zu hören, die übrigen brauchen spätere Tage, Jagd oder Grenzgänge und damit K11 und mehr. Die volle Bibliothek aus dem Inhaltsverzeichnis gehört zu K16.
+- Vier Beispielzeilen aus GDD §14.3 setzen Grenzgang, Feder, Rettung oder gemeinsames Training voraus. Sie kommen mit K14 und K16.
+- Ein Gespräch zählt mit seiner letzten Seite. Wer es vorher mit Esc verlässt, ändert nichts.
+
+Bedienung
+
+- E, die Leertaste oder ein Druck auf „Weiter“ blättert. E beantwortet nie eine Frage. Nach jeder neuen Seite zählt 0,4 Sekunden lang kein weiterer Druck, egal ob mit Taste, Maus oder Finger, und keiner, der auf der Seite davor begonnen hat. „Überspringen“ führt bis zur Frage oder zur letzten Seite.
+- Während eines Gesprächs rückt die Kamera beide Katzen in die Mitte des Platzes, den das Fenster übrig lässt. Meldungen treten so lange zurück, auf kleinen Bildschirmen auch Werte, Vorrat und Knöpfe.
+- Tasten und Maus blenden die Knöpfe für Finger aus und zeigen wieder Tastenhinweise, die nächste Berührung holt sie zurück. Esc ändert daran nichts, und unter einem Finger verschwindet nichts. Der Zurück-Knopf des Browsers beendet ein Gespräch und öffnet sonst die Pause. Wer ein Fenster schließt, das über einem anderen lag, findet den Fokus auf dem Knopf, der es geöffnet hat.
+- Oben steht, was als Nächstes zu tun ist, mit den belegten Tasten oder der Berührung, dem Fortschritt und einem Pfeil. Die Anzeige lässt sich dauerhaft einklappen und wird schmal, solange ein eigenes Ziel führt. F nimmt zuerst das eigene Ziel weg und wechselt dann durch die offenen Ziele der Aufgabe.
+- Über der gesuchten Katze schwebt ein Dreieck, die Minikarte und die Weltkarte zeigen denselben Ort.
+- J oder ein Tipp auf die Anzeige öffnet das Aufgabenbuch mit erledigten und offenen Zielen, abgeschlossenen Aufgaben und Erfolgen. Hilfe mit neun Themen gibt es in der Pause und im Aufgabenbuch.
+- Nach dem Bericht wartet das Spiel, bis der Stand auf der Platte ist. Schlägt das fehl, bietet es „Erneut versuchen“, „Notexport“ und den Weg ins Hauptmenü an.
+- Neuigkeiten des Clans erscheinen nacheinander, jede fünf Sekunden lang. Wo nur eine Meldung Platz hat, steht das Speichersymbol vor ihr, damit keine zweite Zeile auf die Knöpfe rutscht.
+- Meldungen über Erfolge kommen einzeln, warten auf geschlossene Fenster, andere Meldungen und auf die Ernennung, auch wenn das Spiel vorher verlassen wurde, und lassen sich in den Einstellungen abschalten.
+
+Entscheidungen
+
+- Die Antwort an Eschenstern zählt schon, während die vier Sekunden Laufen noch fehlen. Der Weg zum Hochstein dauert weniger lang. Das und die kleineren Festlegungen stehen mit Begründung im [Entscheidungsregister](../DECISIONS.md).
+
+Nachweise
+
+- Am 2026-12-31 bestanden 1141 Unit- und Integrationstests, Typprüfung, Lint mit Abhängigkeitsregeln, Format, Inhaltsprüfung und beide Produktionsbuilds. `npm run sim` lief mit 16.000 Tagen ohne Buchungsfehler und mit denselben Zahlen wie in K09.
+- In Chrome bestanden alle 120 Browserfälle auf dem Produktionsbuild und dem Entwicklungsserver. In Firefox 162 bestanden 116 von 117 Fällen für den Produktionsbuild, der letzte wartet auf den Klick nach einem langen Druck, den nur Chrome schickt. Mit reinem Software-Rendering bestanden alle 117 Fälle, mit der breiten Schrift Verdana alle 67 aus fünf Testdateien.
+- Zwei getrennte Review-Agenten prüften Regeln und Bedienung nur lesend. Der Regel-Review spielte 72 ganze Lektionen mit 13.755 Neuladungen, in denen alles genau einmal zählte, öffnete 71 echte Stände aus K05 bis K09 und fast 34.000 veränderte und ging 936.000 Schritte durch das Lager, ohne eine Katze in einer Wand. Gefunden und behoben sind: Katzen, die minutenlang aneinander auf der Stelle traten; gespeicherte Blickrichtungen, die den eigenen Stand unlesbar machten; zwei Aufgaben mit derselben Katze; Besuche, die außer der Reihe zählten; lückenhafte Prüfungen von Aufgaben und Freundschaft; Katzen, die nach einer Nacht noch dort standen, wo sie abends waren; Sätze, die nicht zur Lage passten.
+- Der Bedien-Review sah 680 Bildschirme in fünf Größen von 85 bis 150 % und spielte die Lektion nur mit Tasten und nur mit Fingern. Gefunden und behoben sind: Katzen, die während ihres Gesprächs verdeckt waren; zwei schnelle Drücke verschiedener Art, die eine Seite übersprangen oder eine Frage beantworteten; Drücke, die auf einer Seite begannen und auf der nächsten wirkten; ein Klick auf den Text, nach dem Enter nichts mehr tat; der Zurück-Knopf des Browsers; Knöpfe für Finger, die nach einer Berührung nie mehr verschwanden; „Gib mir noch einen Moment.“ genau dort, wo eben noch „Weiter“ war; ein verlorener Tastaturfokus; eine verlorene Erfolgsmeldung; uneinheitliche Namen für Karte und Aufgabenbuch.
+- Beide Reviews zeigten Änderungen am Programm, die kein Test bemerkte. Jetzt schlagen bei allen 183 absichtlich eingebauten Regel- und Ablauffehlern und bei 28 Bedienfehlern im Browser Tests an. Zwei weitere Bedienfehler blieben ohne Wirkung, weil dort eine zweite Sicherung greift.
+- Der Lauf mit Software-Rendering zeigte nach den Reviews noch einen Fehler: Am Morgen lag bei 640 × 360 und 150 % Schrift die Meldung zum neuen Tag auf den Knöpfen, solange darüber „Gespeichert“ stand. Nach der Korrektur wurden 324 Verbindungen von Aufgabe, eigenem Ziel, Speichermeldung und anderen Meldungen in sechs Größen, drei Schriftgrößen und zwei Schriften gemessen, keine liegt auf einem Knopf.
+- Die Korrekturen nach den Reviews hat der erstellende Agent selbst geprüft, mit den Skripten der Reviews, neuen Tests und Bildern. Ein zweites Review gab es nicht.
+- Die Skriptzeit je Bild liegt im Lager bei 0,78 bis 0,89 ms statt 0,57 bis 0,65 ms in K09, beide Male bei rund 128 Bildern je Sekunde (1280 × 720, Chrome auf dem Entwicklungsrechner). Mit sechsmal verlangsamtem Prozessor sind es bei 640 × 360 4,7 bis 5,9 ms und 112 bis 128 Bilder je Sekunde. Dabei fiel auf, dass die ersten vier Sekunden Laufen die ganze Anzeige 20-mal je Sekunde neu zeichneten. Ihr Balken bewegt sich jetzt in 20 Stufen.
+- Die gesamte Oberfläche haben nur der erstellende Agent und ein Review-Agent angesehen, keine Person.
+
+Bekannte Grenzen
+
+- Nach T01 geht es bis K11 nicht weiter. Lager und Sandkuhle stehen offen, um 20:00 Uhr des ersten Tages hält die Uhr mit „Deine Ausbildung wartet auf dich.“, und das Aufgabenbuch sagt, dass die nächste Lektion noch fehlt.
+- Eine Portion geben kann man erst, wenn man Beute hat. In einem neuen Spiel gibt es sie bis zur Jagd aus K11 nicht.
+- Die Zeremonie hat noch keinen Ton, das Lager nachts kein eigenes Licht, und die eigene Katze putzt sich noch nicht (K12).
+- Während eines Gesprächs rückt die Kamera weiter als drei Felder vom Spieler ab. Die Regel für unsichtbar entstehende Beute gilt dann nicht, das Spiel steht in dieser Zeit still.
+- Reicht der Platz für die gewählte Textgröße nicht, lässt die Aufgabenanzeige zuerst ihren Titel und dann die hinteren Zeilen weg, beides steht im Aufgabenbuch. Bei 360 × 640 und 150 % Schrift verdeckt sie ausgeklappt die obere Hälfte der eigenen Katze, am oberen Rand einer Zone die ganze. Eingeklappt ist die Katze frei, mit der üblichen Schrift auch immer bei 125 % und auf größeren Telefonen (gemessen bei 390 × 844 und 414 × 896).
+- Bei 960 × 540, 150 % Schrift und einem Namen, der zwei Zeilen braucht, reicht die Wertetafel 23 Pixel weit unter den Steuerknüppel. Diese Größe gehört nicht zu den geprüften.
+- Bei 640 × 360 und 150 % Schrift reicht das Fenster mit dem neuen Namen fast bis zum oberen Rand und verdeckt beide Katzen. Auf allen anderen Seiten und Größen sind sie zu sehen.
+- Eine Richtungstaste, die vor dem nächsten Schritt der Simulation (alle 50 ms) wieder oben ist, bewegt die Katze nicht. Das gilt seit K07 und gehört zum Feinschliff in K12.
 - Nicht geprüft sind WebKit, die Browser der CI, echte Geräte und Screenreader.
 
 ## Bewusste Abweichungen seit K02
@@ -267,6 +329,9 @@ Bekannte Grenzen
 - Innerhalb einer Versorgungsgruppe frisst zuerst die am schlechtesten versorgte Katze, die Systemregeln nannten nur die ID. Jagdgebiet und Vorrang der Jäger stehen nicht im Spielstand, sie folgen aus Tag, Rolle und Verletzung. Die im Datenvertrag genannten `rateRemainders` gibt es nicht, weil keine Rate einen Rest übrig lässt.
 - Der Haufen ist als wachsendes Bild in der Welt zu sehen, das GDD verlangt nur Zahl und Fenster. Die wichtigste Aktion eines Fensters steht in seiner Fußzeile, auf kleinen Bildschirmen nehmen Fenster fast die ganze Fläche ein.
 - Gespeicherte Tastenbelegungen aus früheren Ständen bekommen für neue Aktionen eine freie Taste, jede eigene Wahl bleibt.
+- Die Ernennung in T01 zählt schon während der vier Sekunden Laufen, alle anderen Schritte bleiben in der Reihenfolge des Inhaltsverzeichnisses. Ein Gespräch zählt mit seiner letzten Seite, E blättert nur und beantwortet nie eine Frage. Begründungen stehen im [Entscheidungsregister](../DECISIONS.md).
+- Während eines Gesprächs darf die Kamera weiter als drei Felder vom Spieler abrücken, damit beide Katzen zu sehen sind.
+- Wo eine Katze gerade steht, entscheidet nichts. Mahlzeiten, Jagden und Haufen richten sich weiter nach der Uhr.
 
 ## Offen aus K03
 

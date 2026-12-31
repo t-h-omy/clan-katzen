@@ -1,5 +1,5 @@
 import { calendarAt, tickAt, TICKS_PER_DAY, TICKS_PER_HOUR, type Calendar } from '../core/clock.ts';
-import type { TutorialState } from '../core/state.ts';
+import type { Shift, TutorialState } from '../core/state.ts';
 
 export { TICKS_PER_HOUR };
 const EMERGENCY = tickAt(1, 9 * 60 + 30);
@@ -41,6 +41,11 @@ const DAILY = {
   1080: ['meal'],
   [TUTORIAL_EVENING]: ['tutorialHold'],
 } as const;
+/** From `departure` to `supply` the hunters of a shift are away. */
+export const HUNTS: Readonly<Record<Shift, readonly [from: number, until: number]>> = {
+  morning: [480, 540],
+  afternoon: [900, 960],
+};
 const GATHERING = {
   1320: ['gatheringOpen'],
   1380: ['gatheringAnnouncement'],

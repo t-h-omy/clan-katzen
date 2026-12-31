@@ -15,6 +15,31 @@ export function useTurn(value: unknown): number {
   return turn;
 }
 
+/** Shows what comes in together one after another, so that there is time to read each of it. */
+export function useBriefs<T>(
+  values: readonly T[] | undefined,
+  ms: number,
+  { hold = false } = {},
+): T | undefined {
+  const [last, setLast] = useState(values);
+  const [waiting, setWaiting] = useState<readonly T[]>([]);
+  if (values !== last) {
+    setLast(values);
+    setWaiting([...waiting, ...(values ?? [])]);
+  }
+  const [shown] = waiting;
+  useEffect(() => {
+    if (shown === undefined || hold) return;
+    const timer = setTimeout(() => {
+      setWaiting((all) => all.slice(1));
+    }, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [shown, ms, hold]);
+  return shown;
+}
+
 /**
  * Shows every new value for a moment. The first one only if asked. While it is held, the
  * moment has not begun.

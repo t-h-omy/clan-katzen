@@ -1,6 +1,6 @@
 # Clan-Katzen
 
-Ein 2D-Echtzeit-Adventure und eine Clan-Lebenssimulation für eine Person. Der erste spielbare Tag ist im Bau. Was schon läuft, steht im [Fortschritt](docs/IMPLEMENTATION_STATUS.md).
+Ein 2D-Echtzeit-Adventure und eine Clan-Lebenssimulation für eine Person. Der erste spielbare Tag ist im Bau. Bisher führt die erste Lektion durch das belebte Lager, danach stehen Lager und Sandkuhle bis zum Abend offen. Was schon läuft, steht im [Fortschritt](docs/IMPLEMENTATION_STATUS.md).
 
 **Nächster Auftrag** · [Masterprompt 02 – Der erste spielbare Tag](docs/planning/MASTERPROMPT_02.md) liegt als Datei vor. Die Umsetzung von K01 bis K12 ist freigegeben und läuft. Der [Planungsstand](docs/planning/STATUS.md) erklärt, wie es weitergeht.
 

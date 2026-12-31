@@ -9,7 +9,7 @@ const SIZE = (REACH * 2 + 1) * TILE;
 /** The surroundings of the cat. Decoration of the button that opens the map. */
 export function Minimap({ atlas, view }: { atlas: Atlas; view: PlayView }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { zone, x, y, facing, discoveries } = view;
+  const { zone, x, y, facing, discoveries, waypoint } = view;
   useEffect(() => {
     const context = ref.current?.getContext('2d');
     const def = atlas.zones.find(({ id }) => id === zone);
@@ -59,6 +59,18 @@ export function Minimap({ atlas, view }: { atlas: Atlas; view: PlayView }) {
       context.fillStyle = '#fff4dc';
       context.fillRect(at(poi.x, left) - 2, at(poi.y, top) - 2, 4, 4);
     }
+    if (waypoint) {
+      // Beyond the edge it still shows the direction.
+      const inside = (at: number) => Math.min(SIZE - 7, Math.max(7, at));
+      context.beginPath();
+      context.arc(inside(at(waypoint.x, left)), inside(at(waypoint.y, top)), 4.5, 0, Math.PI * 2);
+      context.strokeStyle = '#17241e';
+      context.lineWidth = 5;
+      context.stroke();
+      context.strokeStyle = '#ffd56b';
+      context.lineWidth = 2.5;
+      context.stroke();
+    }
     context.save();
     context.translate(SIZE / 2, SIZE / 2);
     context.rotate((facing * Math.PI) / 4);
@@ -73,6 +85,6 @@ export function Minimap({ atlas, view }: { atlas: Atlas; view: PlayView }) {
     context.lineWidth = 2;
     context.stroke();
     context.restore();
-  }, [atlas, zone, x, y, facing, discoveries]);
+  }, [atlas, zone, x, y, facing, discoveries, waypoint]);
   return <canvas ref={ref} className="minimap" width={SIZE} height={SIZE} aria-hidden="true" />;
 }

@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import type { TextKey } from '../../game/content/de.ts';
 import { text } from '../../game/content/de.ts';
-import { Confirm } from '../parts.tsx';
-import type { Problem } from '../ports.ts';
 import { Panel } from './Panel.tsx';
-import type { Play, PlayView } from './port.ts';
+import type { Panel as PanelId, Play, PlayView } from './port.ts';
+import { useExport, useLeaving } from './saving.tsx';
 import { useBrief } from './use-play.ts';
 
 const SAVED_MS = 1000;
@@ -17,18 +16,27 @@ export function PauseMenu({
   view: PlayView;
   onLeave: () => void;
 }) {
-  const [leaving, setLeaving] = useState(false);
-  const [exported, setExported] = useState<Problem | 'done'>();
-  const { save, problem, canSave, report } = view;
+  const { leave, question } = useLeaving(play, onLeave);
+  const { exported, exportNow } = useExport(play);
+  const { save, problem, canSave, report, closed } = view;
   const saved = useBrief(save === 'saved' ? save : undefined, SAVED_MS);
   const isBusy = save === 'saving' || save === 'pending';
   const resume = () => {
     play.close('pause');
   };
-  const exportNow = async () => {
-    setExported(undefined);
-    setExported((await play.exportNow()) ?? 'done');
-  };
+
+  /** Leads to another panel. On the way back it has the focus again. */
+  const entry = (panel: PanelId, label: TextKey) => (
+    <button
+      type="button"
+      data-first-focus={closed === panel ? '' : undefined}
+      onClick={() => {
+        play.open(panel);
+      }}
+    >
+      {text(label)}
+    </button>
+  );
 
   let status = '';
   if (save === 'saving' || save === 'pending') status = text(`pause.${save}`);
@@ -41,20 +49,18 @@ export function PauseMenu({
         title={text('pause.title')}
         onClose={resume}
         footer={
-          <button
-            type="button"
-            disabled={save === 'saving'}
-            onClick={() => {
-              if (play.hasUnsaved()) setLeaving(true);
-              else onLeave();
-            }}
-          >
+          <button type="button" disabled={save === 'saving'} onClick={leave}>
             {text('common.mainMenu')}
           </button>
         }
       >
-        <div className="stack">
-          <button type="button" className="primary" data-first-focus="" onClick={resume}>
+        <div className="stack choices">
+          <button
+            type="button"
+            className="primary"
+            data-first-focus={closed ? undefined : ''}
+            onClick={resume}
+          >
             {text('pause.resume')}
           </button>
           <button
@@ -73,27 +79,13 @@ export function PauseMenu({
               {text('pause.locked')}
             </p>
           )}
-          {report && (
-            <button
-              type="button"
-              onClick={() => {
-                play.open('report');
-              }}
-            >
-              {text('pause.report')}
-            </button>
-          )}
-          <button type="button" onClick={() => void exportNow()}>
+          {entry('quests', 'quests.title')}
+          {report && entry('report', 'pause.report')}
+          <button type="button" onClick={exportNow}>
             {text(save === 'unsaved' ? 'pause.emergency' : 'pause.export')}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              play.open('settings');
-            }}
-          >
-            {text('menu.settings')}
-          </button>
+          {entry('help', 'help.title')}
+          {entry('settings', 'menu.settings')}
         </div>
         <p role="status" className="message">
           {status}
@@ -105,18 +97,7 @@ export function PauseMenu({
           {exported && exported !== 'done' && text(`problem.${exported}`)}
         </p>
       </Panel>
-      {leaving && (
-        <Confirm
-          title={text('pause.leaveTitle')}
-          confirm={text('pause.leave')}
-          onConfirm={onLeave}
-          onCancel={() => {
-            setLeaving(false);
-          }}
-        >
-          <p>{text('pause.leaveText')}</p>
-        </Confirm>
-      )}
+      {question}
     </>
   );
 }

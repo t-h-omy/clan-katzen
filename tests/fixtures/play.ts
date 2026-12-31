@@ -16,7 +16,14 @@ export async function setup(state = sliceGame()) {
     store,
     slotId: '1',
     revision: created.revision,
-    options: { zoom: 1, motion: true, outline: false, sprint: 'hold', sneak: 'toggle' },
+    options: {
+      zoom: 1,
+      motion: true,
+      outline: false,
+      awards: true,
+      sprint: 'hold',
+      sneak: 'toggle',
+    },
     touch: true,
     download: (file) => files.push(file.bytes),
   });

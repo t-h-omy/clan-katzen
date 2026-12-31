@@ -26,7 +26,7 @@ const { radius } = balance.movement;
 const everywhere: IsOpen = () => true;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const FRIENDS = ['amber', 'birch'];
+const FRIENDS = ['amber', 'thorn'];
 function gameAt(pos: Position, companions: readonly Vec2[] = []): GameState {
   const state = sliceGame();
   state.player.pos = { ...pos };
@@ -331,6 +331,21 @@ describe('companions', () => {
     expect(gap()).toBeGreaterThan(15);
     run(1);
     expect(gap()).toBeLessThanOrEqual(3.001);
+  });
+
+  it('part on their way if one walks inside the other', () => {
+    const { go, run, now } = start(
+      gameAt(OPEN, [
+        { x: OPEN.x - 2, y: OPEN.y },
+        { x: OPEN.x - 2.1, y: OPEN.y },
+      ]),
+    );
+    go(1, 0);
+    run(20);
+    const [one, other] = companionsOf(now());
+    if (!one || !other) throw new Error('no companions');
+    expect([one.gait, other.gait]).toEqual(['walk', 'walk']);
+    expect(distance(one.pos, other.pos)).toBeGreaterThan(2 * radius - 0.05);
   });
 
   it('never hold up the player', () => {

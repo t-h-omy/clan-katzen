@@ -26,6 +26,51 @@ export async function pressEarly(panel: Locator, press: () => Promise<void>) {
   });
 }
 
+export async function openCreator(page: Page, slot = 1) {
+  await page.goto('./');
+  await button(page, 'Neues Spiel').click();
+  await button(page, `Hier beginnen, Platz ${String(slot)}`).click();
+  await expect(heading(page, 'Deine Katze')).toBeVisible();
+}
+export async function toReview(page: Page, name: string) {
+  await page.getByRole('tab', { name: 'Name' }).click();
+  await page.getByLabel('Vorsilbe').fill(name);
+  await button(page, 'Weiter').click();
+  await expect(heading(page, 'Schwierigkeit')).toBeVisible();
+  // At the same spot, a quicker press would be the second half of a double click.
+  await settled(page);
+  await button(page, 'Weiter').click();
+  await expect(heading(page, 'Übersicht')).toBeVisible();
+  await settled(page);
+}
+export async function expectGame(page: Page, name: string) {
+  const hud = page.getByRole('main', { name, exact: true });
+  await expect(hud).toBeVisible();
+  await expect(hud.getByRole('meter', { name: 'Gesundheit' })).toHaveAttribute(
+    'aria-valuenow',
+    '100',
+  );
+  await expect(button(page, 'Pause')).toBeEnabled();
+}
+export async function createCat(page: Page, name: string) {
+  await openCreator(page);
+  await toReview(page, name);
+  await button(page, 'Ausbildung beginnen').click();
+  await expectGame(page, `${name}pfote`);
+}
+/** Writes fail with a full disk until the page sets `full` to false. */
+export const fillDisk = (page: Page) =>
+  page.evaluate(() => {
+    const scope = window as unknown as { full: boolean };
+    scope.full = true;
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (scope.full) throw new DOMException('full', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+  });
+
 /** A running game as a file to import. */
 export async function saveOf(payload: GameState) {
   const encoded = await codecFixture().encode({ slotId: '1', parentSaveId: null, payload });
@@ -35,10 +80,11 @@ export async function saveOf(payload: GameState) {
 export async function importSave(page: Page, file: Awaited<ReturnType<typeof saveOf>>, slot = 1) {
   await page.goto('./');
   await button(page, 'Spielstände').click();
+  // The next press may hit the same spot. This soon it would count as half of a double press.
+  await settled(page);
   const chooser = page.waitForEvent('filechooser');
   await button(page, `Importieren, Platz ${String(slot)}`).click();
   await (await chooser).setFiles(file);
-  // The next press may hit the same spot. This soon it would count as half of a double press.
   await settled(page);
 }
 /** Starts the game at its den and chooses the night with this key. */

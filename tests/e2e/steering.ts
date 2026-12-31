@@ -26,12 +26,14 @@ export async function startWalk(page: Page, by: 'click' | 'tap' = 'click', state
 }
 async function tilesLeft(page: Page): Promise<number> {
   const goal = await page.locator('.goal').innerText();
-  const tiles = /(\d+) Felder/.exec(goal)?.[1];
+  const tiles = /(\d+)\sFelder/.exec(goal)?.[1];
   if (!tiles) throw new Error(`no distance in ${goal}`);
   return Number(tiles);
 }
-export async function walks(page: Page, to: 'north' | 'south') {
+/** What sets it in motion can come along, or a slow machine might look only at the end of the way. */
+export async function walks(page: Page, to: 'north' | 'south', start?: () => Promise<void>) {
   const before = await tilesLeft(page);
+  await start?.();
   const now = expect.poll(() => tilesLeft(page), { intervals: [50] });
   if (to === 'north') await now.toBeLessThan(before);
   else await now.toBeGreaterThan(before);

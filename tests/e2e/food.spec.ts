@@ -4,7 +4,7 @@ import { content } from '../../src/game/content/index.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { atDen } from '../fixtures/den.ts';
 import { caught, lay, stock } from '../fixtures/game.ts';
-import { loaded, ofYesterday } from '../fixtures/loaded.ts';
+import { beforeDawn, loaded, ofYesterday } from '../fixtures/loaded.ts';
 import {
   button,
   importSave,
@@ -226,8 +226,9 @@ test('a click takes what is near, and says so if something is too far away', asy
 });
 
 test('news of the clan come by themselves, and the report waits in the pause', async ({ page }) => {
-  await start(page, atDen(9, 359 + 1440));
+  await start(page, beforeDawn());
   const news = page.getByText('Tag 10 beginnt.');
+  const next = page.getByText('In deinem Beutel verdorben: 1 Portion.');
   await expect(news).toBeVisible();
   await page.keyboard.press('Escape');
   // Under a panel nobody can read them, so they wait.
@@ -239,11 +240,15 @@ test('news of the clan come by themselves, and the report waits in the pause', a
   await settled(page);
   await page.keyboard.press('Enter');
   await expect(report).toBeHidden();
-  await expect(button(page, 'Fortsetzen')).toBeFocused();
+  await expect(button(page, 'Tagesbericht')).toBeFocused();
   await page.keyboard.press('Escape');
   await settled(page);
   await expect(news).toBeVisible();
-  await expect(news).toBeHidden({ timeout: 10_000 });
+  // One after another, so that there is time to read each of them.
+  await expect(next).toBeHidden();
+  await expect(next).toBeVisible({ timeout: 10_000 });
+  await expect(news).toBeHidden();
+  await expect(next).toBeHidden({ timeout: 10_000 });
 });
 
 test.describe('with touch', () => {

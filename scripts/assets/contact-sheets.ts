@@ -1,6 +1,7 @@
 /** Writes review sheets to a folder: node scripts/assets/contact-sheets.ts [folder] */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { npcs } from '../../src/game/content/npcs.ts';
 import { DEFAULT_APPEARANCE } from '../../src/game/core/creator.ts';
 import type { Appearance } from '../../src/game/core/state.ts';
 import { APPEARANCE_OPTIONS } from '../../src/game/core/state.ts';
@@ -79,6 +80,25 @@ for (const [option, values] of Object.entries(APPEARANCE_OPTIONS)) {
   save(
     `option-${option}`,
     values.map((value) => views(look({ ...extra, [option]: value }))),
+  );
+}
+// Every cat of the clan from all sides and in its quiet moments, two sheets of eight.
+for (const part of [0, 1]) {
+  save(
+    `cast-${String(part + 1)}`,
+    npcs.slice(part * 8, part * 8 + 8).map(({ look: own, role }) => {
+      const young = role === 'kit';
+      return [
+        renderPortrait(own, young),
+        ...DIRECTIONS.map((direction) =>
+          renderCat(own, { pose: 'idle', frame: 0, direction, young }),
+        ),
+        ...(['walk', 'sit', 'groom', 'sleep', 'eat'] as const).map((pose) =>
+          renderCat(own, { pose, frame: 1, direction: pose === 'walk' ? 'east' : 'south', young }),
+        ),
+      ];
+    }),
+    2,
   );
 }
 save(

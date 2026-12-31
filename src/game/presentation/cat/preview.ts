@@ -26,8 +26,8 @@ export function paintPreview(
   paint(canvas, renderCat(look, { ...rest, frame }));
 }
 
-export function paintPortrait(canvas: HTMLCanvasElement, look: Appearance): void {
-  paint(canvas, renderPortrait(look));
+export function paintPortrait(canvas: HTMLCanvasElement, look: Appearance, isYoung = false): void {
+  paint(canvas, renderPortrait(look, isYoung));
 }
 
 /** Bigger than in the world, where a mouse is only a few pixels long. */

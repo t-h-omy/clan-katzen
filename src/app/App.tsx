@@ -112,10 +112,10 @@ export function App({ host }: { host: CanvasHost }) {
     };
   }, [host, frames]);
 
-  const { outline, sprint, sneak, zoom } = preferences;
+  const { outline, sprint, sneak, zoom, awards } = preferences;
   const options = useMemo(
-    (): PlayOptions => ({ sprint, sneak, zoom, outline, motion: !reduced }),
-    [sprint, sneak, zoom, outline, reduced],
+    (): PlayOptions => ({ sprint, sneak, zoom, outline, awards, motion: !reduced }),
+    [sprint, sneak, zoom, outline, awards, reduced],
   );
   useEffect(() => {
     game?.configure(options);
@@ -135,7 +135,7 @@ export function App({ host }: { host: CanvasHost }) {
   useEffect(() => {
     if (route === wanted) return;
     swap(route);
-    game?.open('pause');
+    game?.back();
   }, [route, wanted, game]);
 
   // Another tab may have changed the places since the last look.

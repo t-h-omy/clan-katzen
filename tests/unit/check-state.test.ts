@@ -93,6 +93,336 @@ describe('checkState', () => {
   });
 });
 
+describe('checkState on quests, bonds and achievements', () => {
+  const lesson = (state: GameState) => {
+    const quest = state.quests['T01'];
+    if (!quest) throw new Error('no lesson');
+    return quest;
+  };
+  const birch = (state: GameState) => {
+    const cat = state.npcs['birch'];
+    if (!cat) throw new Error('no mentor');
+    return cat;
+  };
+  const named = () => ({ choices: { 'T01.naming': 'accept' } });
+  const places = (value: number) => ({ pile: value, healerDen: value, apprenticeDen: value });
+  /** The lesson after the walk, after the ceremony, before the report and after it. */
+  const at = (point: 'walked' | 'named' | 'ready' | 'over'): GameState => {
+    const state = sliceGame();
+    const quest = lesson(state);
+    const progress = { walk: 4000, name: 1, ...places(0) };
+    if (point === 'walked') {
+      return Object.assign(state, {
+        quests: { T01: { ...quest, stepIndex: 1, objectives: { ...progress, name: 0 } } },
+      });
+    }
+    const status = point === 'ready' ? 'ready' : 'active';
+    const objectives = { ...progress, ...places(point === 'named' ? 0 : 1) };
+    state.quests['T01'] = { ...quest, ...named(), status, stepIndex: 2, objectives };
+    if (point === 'over') {
+      lesson(state).status = 'completed';
+      state.tutorial.stage = 'T02';
+      delete birch(state).binding;
+    }
+    return state;
+  };
+
+  it('accepts every point of the first lesson', () => {
+    for (const point of ['walked', 'named', 'ready', 'over'] as const) {
+      expect(problemsOf(at(point))).toEqual([]);
+    }
+    // A quick cat has its name before the walk is long enough.
+    const quick = sliceGame();
+    Object.assign(lesson(quick), named());
+    lesson(quick).objectives['name'] = 1;
+    expect(problemsOf(quick)).toEqual([]);
+  });
+
+  it('accepts a pinned quest, memories and earned achievements', () => {
+    const state = freeGame(6, 12 * 60);
+    stock(state, 12);
+    state.world.nextId = 90;
+    birch(state).memories = [2, 2, 6].map((day, index) => {
+      return { day, eventId: `fact/${80 + index}`, result: 'fed', intensity: 4 };
+    });
+    state.chronicle.achievements = [
+      { id: 'A05', day: 1 },
+      { id: 'A01', day: 6 },
+    ];
+    state.schedule.daily.helped = 2;
+    Object.assign(birch(state), { bondToday: 8, talksToday: 40 });
+    expect(problemsOf(state)).toEqual([]);
+    birch(state).memories.reverse();
+    expect(problemsOf(state)).toContain('npcs.birch: false memory');
+    const pinned = at('ready');
+    pinned.world.pinnedQuest = 'T01';
+    expect(problemsOf(pinned)).toEqual([]);
+  });
+
+  it('knows which quest comes after which', () => {
+    const [first] = rulesForState.quests;
+    if (!first) throw new Error('no lesson');
+    const second = { ...first, id: 'X', requires: ['T01'], binds: {} };
+    const rules = { ...rulesForState, quests: [first, second] };
+    const problems = (state: GameState) => {
+      const result = checkState(state, rules);
+      return result.ok ? [] : result.problems;
+    };
+    const early = at('named');
+    const { choices, ...rest } = lesson(sliceGame());
+    early.quests['X'] = { ...rest, choices, id: 'X', defId: 'X', bindings: {} };
+    expect(problems(early)).toContain('quests.X: begun too early');
+    const late = at('over');
+    expect(problems(late)).toContain('quests.X: missing');
+    late.quests['X'] = early.quests['X'];
+    expect(problems(late)).toEqual([]);
+  });
+
+  it.each<[string, GameState, (state: GameState) => void, string]>([
+    ['a lesson that never began', at('walked'), (s) => void (s.quests = {}), 'quests.T01: missing'],
+    [
+      'an unknown step',
+      at('named'),
+      (s) => void (lesson(s).stepIndex = 3),
+      'quests.T01: step does not fit the progress',
+    ],
+    [
+      'a step ahead of its progress',
+      at('walked'),
+      (s) => void (lesson(s).stepIndex = 2),
+      'quests.T01: step does not fit the progress',
+    ],
+    [
+      'a finished step that stands still',
+      at('named'),
+      (s) => void (lesson(s).stepIndex = 1),
+      'quests.T01: step does not fit the progress',
+    ],
+    [
+      'a report without the work',
+      at('ready'),
+      (s) => void (lesson(s).objectives['pile'] = 0),
+      'quests.T01: step does not fit the progress',
+    ],
+    [
+      'finished work without a report',
+      at('ready'),
+      (s) => void (lesson(s).status = 'active'),
+      'quests.T01: step does not fit the progress',
+    ],
+    [
+      'an end without the work',
+      at('over'),
+      (s) => void (lesson(s).objectives['walk'] = 3950),
+      'quests.T01: step does not fit the progress',
+    ],
+    [
+      'more progress than there is to make',
+      at('ready'),
+      (s) => void (lesson(s).objectives['pile'] = 2),
+      'quests.T01: progress on unknown objectives',
+    ],
+    [
+      'progress on something else',
+      at('walked'),
+      (s) => void (lesson(s).objectives['fly'] = 1),
+      'quests.T01: progress on unknown objectives',
+    ],
+    [
+      'a missing objective',
+      at('walked'),
+      (s) => void Reflect.deleteProperty(lesson(s).objectives, 'pile'),
+      'quests.T01: progress on unknown objectives',
+    ],
+    [
+      'a name nobody chose',
+      at('named'),
+      (s) => void (lesson(s).choices = {}),
+      'quests.T01: choices do not fit the progress',
+    ],
+    [
+      'a choice that did not count',
+      at('walked'),
+      (s) => void Object.assign(lesson(s), named()),
+      'quests.T01: choices do not fit the progress',
+    ],
+    [
+      'another answer',
+      at('named'),
+      (s) => void (lesson(s).choices['T01.naming'] = 'later'),
+      'quests.T01: choices do not fit the progress',
+    ],
+    [
+      'a fact to come',
+      at('walked'),
+      (s) => void lesson(s).processedEventIds.push(`fact/${s.world.nextId}`),
+      'quests.T01: unknown facts',
+    ],
+    [
+      'one fact twice',
+      at('walked'),
+      (s) => void lesson(s).processedEventIds.push('fact/1', 'fact/1'),
+      'quests.T01: unknown facts',
+    ],
+    [
+      'a start to come',
+      at('walked'),
+      (s) => void (lesson(s).startedTick = s.tick + 1),
+      'quests.T01: started in the future',
+    ],
+    [
+      'a mentor who is not waiting',
+      at('ready'),
+      (s) => void Reflect.deleteProperty(birch(s), 'binding'),
+      'npcs.birch: does not match its quest',
+    ],
+    [
+      'a mentor who still waits',
+      at('over'),
+      (s) => void (birch(s).binding = { kind: 'quest', id: 'T01' }),
+      'npcs.birch: does not match its quest',
+    ],
+    [
+      'another mentor',
+      at('ready'),
+      (s) => void (lesson(s).bindings = { mentor: 'reed' }),
+      'quests.T01: not with the cats it needs',
+    ],
+    [
+      'one cat more than the quest needs',
+      at('ready'),
+      (s) => {
+        lesson(s).bindings['guide'] = 'reed';
+        Object.assign(s.npcs['reed'] ?? {}, { binding: { kind: 'quest', id: 'T01' } });
+      },
+      'quests.T01: not with the cats it needs',
+    ],
+    [
+      'a lesson that failed',
+      at('ready'),
+      (s) => void (lesson(s).status = 'failed'),
+      'quests.T01: cannot be failed',
+    ],
+    [
+      'a lesson before its offer',
+      at('ready'),
+      (s) => void (lesson(s).status = 'available'),
+      'quests.T01: cannot be available',
+    ],
+    [
+      'a lesson for the second time',
+      at('over'),
+      (s) => void (s.quests['quest/1'] = { ...lesson(s), id: 'quest/1' }),
+      'quests.quest/1: repeated',
+    ],
+    [
+      'a cat that waits for something every object knows',
+      at('walked'),
+      (s) =>
+        void Object.assign(s.npcs['reed'] ?? {}, {
+          binding: { kind: 'quest', id: 'constructor' },
+        }),
+      'npcs.reed: does not match its quest',
+    ],
+    [
+      'half a point of friendship',
+      at('walked'),
+      (s) => void (birch(s).relationship = 35.5),
+      'state.npcs.birch.relationship: expected an integer from 0 to 100',
+    ],
+    [
+      'a cat that waits for nothing',
+      at('walked'),
+      (s) => void Object.assign(s.npcs['reed'] ?? {}, { binding: { kind: 'quest', id: 'T09' } }),
+      'npcs.reed: does not match its quest',
+    ],
+    [
+      'a cat that its quest does not know',
+      at('walked'),
+      (s) => void Object.assign(s.npcs['reed'] ?? {}, { binding: { kind: 'quest', id: 'T01' } }),
+      'npcs.reed: does not match its quest',
+    ],
+    [
+      'training ahead of its lessons',
+      at('ready'),
+      (s) => void (s.tutorial.stage = 'T02'),
+      'tutorial.stage: does not match T01',
+    ],
+    [
+      'training behind its lessons',
+      at('over'),
+      (s) => void (s.tutorial.stage = 'T01'),
+      'tutorial.stage: does not match T01',
+    ],
+    [
+      'the way to a finished quest',
+      at('over'),
+      (s) => void (s.world.pinnedQuest = 'T01'),
+      'world.pinnedQuest: not under way',
+    ],
+    [
+      'a cat that nobody knows',
+      at('walked'),
+      (s) => void Reflect.deleteProperty(birch(s), 'relationship'),
+      'npcs.birch: incomplete bond',
+    ],
+    [
+      'a bond that grew too fast',
+      at('walked'),
+      (s) => void (birch(s).bondToday = 9),
+      'npcs.birch: bond grew too fast',
+    ],
+    [
+      'a memory of tomorrow',
+      at('walked'),
+      (s) =>
+        void birch(s).memories.push({ day: 2, eventId: 'fact/1', result: 'fed', intensity: 4 }),
+      'npcs.birch: false memory',
+    ],
+    [
+      'a memory of nothing',
+      at('walked'),
+      (s) =>
+        void birch(s).memories.push({ day: 1, eventId: 'fact/999', result: 'fed', intensity: 4 }),
+      'npcs.birch: false memory',
+    ],
+    [
+      'too much help',
+      at('walked'),
+      (s) => void (s.schedule.daily.helped = 3),
+      'schedule.daily: helped too often',
+    ],
+    [
+      'a lost border',
+      at('walked'),
+      (s) => void Reflect.deleteProperty(s.markers, rulesForState.markers[0]?.id ?? ''),
+      `markers.${rulesForState.markers[0]?.id ?? ''}: missing or of another clan`,
+    ],
+    [
+      'an achievement twice',
+      at('walked'),
+      (s) => void s.chronicle.achievements.push({ id: 'A05', day: 1 }, { id: 'A05', day: 1 }),
+      'chronicle.achievements: listed twice',
+    ],
+    [
+      'an unknown achievement',
+      at('walked'),
+      (s) => void s.chronicle.achievements.push({ id: 'A99', day: 1 }),
+      'chronicle.achievements: unknown A99',
+    ],
+    [
+      'an achievement of tomorrow',
+      at('walked'),
+      (s) => void s.chronicle.achievements.push({ id: 'A05', day: 2 }),
+      'chronicle.achievements: out of order',
+    ],
+  ])('rejects %s', (_, state, change, problem) => {
+    expect(problemsOf(state)).toEqual([]);
+    change(state);
+    expect(problemsOf(state)).toContain(problem);
+  });
+});
+
 describe('checkState on food', () => {
   /** Day six at 13:00 with twelve mice in the pile. The queen has eaten one of them. */
   function fedGame(): GameState {

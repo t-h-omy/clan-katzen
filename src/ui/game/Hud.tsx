@@ -1,23 +1,31 @@
 import type { ReactNode } from 'react';
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import type { TextKey } from '../../game/content/de.ts';
 import { text } from '../../game/content/de.ts';
 import { HEALER_DEN, PILE } from '../../game/core/content.ts';
+import type { Id } from '../../game/core/ids.ts';
 import { aimOf } from '../aim.ts';
 import type { Bindings } from '../bindings.ts';
 import { Portrait } from '../cat.tsx';
 import { clockText } from '../time.ts';
+import { catOf, isCat } from './cats.ts';
 import { Icon } from './icons.tsx';
 import { Minimap } from './Minimap.tsx';
-import { goalName, placeOf, zoneName } from './places.ts';
+import { leadName, leadText, placeOf, zoneName } from './places.ts';
 import type { News, Note, Play, PlayView } from './port.ts';
+import { TaskBanner } from './TaskBanner.tsx';
+import { titleOf } from './tasks.ts';
 import { isHerb, portionText, thingName } from './things.tsx';
 import { TouchControls } from './TouchControls.tsx';
-import { useBrief, useTurn, useVitals } from './use-play.ts';
+import { useBrief, useBriefs, useTurn, useVitals } from './use-play.ts';
 
 const BRIEF_MS = 1500;
-/** A whole sentence takes longer to read, and news may hold several. */
+/** A whole sentence takes longer to read, and news come when nobody expects them. */
 const NOTE_MS = 3000;
 const NEWS_MS = 5000;
+/** More letters than this need the whole width of a small screen. */
+const LONG = 38;
+const AWARD_MS = 5000;
 const VITALS = [
   ['hp', 'heart'],
   ['stamina', 'bolt'],
@@ -25,8 +33,10 @@ const VITALS = [
   ['energy', 'moon'],
 ] as const;
 
-function noteText(note: Note, herbSlots: number): string {
+function noteText(note: Note, { atlas, limits }: Play): string {
   switch (note.kind) {
+    case 'aim':
+      return text('note.aim', { place: leadName(atlas, note.lead) });
     case 'prey': {
       const portions = portionText(note.portions);
       return text('note.prey', { thing: thingName(note.prey), portions });
@@ -34,7 +44,7 @@ function noteText(note: Note, herbSlots: number): string {
     case 'herb':
       return text('note.herb', { thing: thingName(note.herb) });
     case 'refused':
-      return text(`note.${note.reason}`, { max: herbSlots });
+      return text(`note.${note.reason}`, { max: limits.herbs });
   }
 }
 const newsText = (news: News): string =>
@@ -45,10 +55,38 @@ const newsText = (news: News): string =>
 
 /** What the button of the current target does. */
 function promptText(atlas: Play['atlas'], { target, thing, prey, herbs }: PlayView): string {
+  if (target && isCat(atlas, target)) return text('hud.talk', { name: catOf(atlas, target).name });
   if (thing) return text(isHerb(thing) ? 'hud.gather' : 'hud.take', { thing: thingName(thing) });
   if (target === PILE && prey.length > 0) return text('hud.deliver');
   if (target === HEALER_DEN && herbs.length > 0) return text('hud.deliverHerbs');
   return target ? text('hud.look', { place: placeOf(atlas, target).name }) : '';
+}
+
+/**
+ * One achievement at a time. Under a panel or another message it is gone and then comes back
+ * for its full time.
+ */
+function Award({ play, id, children }: { play: Play; id: Id; children: ReactNode }) {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      play.dismissAward(id);
+    }, AWARD_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [play, id]);
+  const def = play.atlas.achievements.find((entry) => entry.id === id);
+  return (
+    def && (
+      <>
+        <strong>
+          {children}
+          {text('hud.award', { title: titleOf(def) })}
+        </strong>
+        <span>{text(def.textKey as TextKey)}</span>
+      </>
+    )
+  );
 }
 
 export function Hud({
@@ -56,12 +94,16 @@ export function Hud({
   view,
   bindings,
   minimap,
+  isTaskFolded,
+  onFoldTask,
   children,
 }: {
   play: Play;
   view: PlayView;
   bindings: Bindings;
   minimap: boolean;
+  isTaskFolded: boolean;
+  onFoldTask: (isFolded: boolean) => void;
   /** Lies right above the controls. */
   children?: ReactNode;
 }) {
@@ -71,13 +113,13 @@ export function Hud({
   const found = useBrief(view.found, BRIEF_MS);
   const note = useBrief(view.note, NOTE_MS);
   // Nobody asked for it, so nobody would miss what a panel has covered.
-  const news = useBrief(view.news, NEWS_MS, { hold: view.panel !== undefined || view.away });
+  const news = useBriefs(view.news, NEWS_MS, { hold: view.panel !== undefined || view.away });
   const saved = useBrief(view.save === 'saved' ? view.save : undefined, 1000);
   const { warning } = view;
   // In the same order as below.
   const turn = useTurn(warning ?? view.blocked ?? found ?? note ?? news ?? arrived);
   const { atlas } = play;
-  const { goal, target, via } = view;
+  const { goal, target, award } = view;
   // Some buttons go away with what they did and take the focus along. Before a panel opens,
   // so that the panel gives the focus back to the game.
   useLayoutEffect(() => {
@@ -94,15 +136,17 @@ export function Hud({
   } else if (view.blocked) banner = text('hud.blocked', { zone: zoneName(view.blocked) });
   // A discovery is told only once, so the answer to a press waits for it.
   else if (found) banner = text('hud.found', { place: placeOf(atlas, found).name });
-  else if (note) banner = noteText(note, play.limits.herbs);
-  else if (news) banner = news.map(newsText).join(' ');
+  else if (note) banner = noteText(note, play);
+  else if (news) banner = newsText(news);
   else if (arrived) banner = zoneName(arrived);
 
-  const goalText =
-    goal &&
-    (via
-      ? text('hud.goalVia', { place: goalName(atlas, goal), zone: zoneName(via) })
-      : text('hud.goal', { place: goalName(atlas, goal), tiles: view.distance }));
+  const goalText = leadText(atlas, view);
+  const { save } = view;
+  const saveText =
+    save === 'pending' || save === 'saving' || save === 'unsaved'
+      ? text(`pause.${save}`)
+      : saved && text('pause.saved');
+  const disk = saveText && <Icon name="save" />;
 
   return (
     <main className="hud" ref={root} tabIndex={-1} aria-label={vitals.name}>
@@ -193,22 +237,18 @@ export function Hud({
       </section>
 
       <div className="hud-messages">
-        <p role="status" className="banner">
-          {(view.save === 'pending' ||
-            view.save === 'saving' ||
-            view.save === 'unsaved' ||
-            saved) && <Icon name="save" />}
-          {view.save === 'pending' || view.save === 'saving' || view.save === 'unsaved'
-            ? text(`pause.${view.save}`)
-            : saved
-              ? text('pause.saved')
-              : ''}
-        </p>
+        <TaskBanner
+          play={play}
+          view={view}
+          bindings={bindings}
+          isFolded={isTaskFolded}
+          onFold={onFoldTask}
+        />
         {goal && (
           <button
             type="button"
             className="goal"
-            aria-label={`${goalText ?? ''}, ${text(`direction.${view.bearing as 0}`)}. ${text('hud.goalEnd')}`}
+            aria-label={`${goalText}, ${text(`direction.${view.bearing as 0}`)}. ${text('hud.goalEnd')}`}
             onClick={() => {
               play.setGoal(undefined);
             }}
@@ -218,14 +258,31 @@ export function Hud({
             <span aria-hidden="true">✕</span>
           </button>
         )}
-        <p role="status" className="banner">
-          {banner && <span key={turn}>{banner}</span>}
+        <p role="status" className="banner saving">
+          {disk}
+          {saveText}
+        </p>
+        {/* Where there is room for one of them only, the disk stands before the other. */}
+        <p role="status" className={banner.length > LONG ? 'banner long' : 'banner'}>
+          {banner && (
+            <span key={turn}>
+              {disk}
+              {banner}
+            </span>
+          )}
+        </p>
+        <p role="status" className="banner award">
+          {award !== undefined && !banner && (
+            <Award play={play} id={award}>
+              {disk}
+            </Award>
+          )}
         </p>
       </div>
       {children}
 
       <div className="hud-bottom">
-        {target && (
+        {target && view.panel !== 'talk' && (
           <button
             type="button"
             className="prompt"

@@ -5,6 +5,8 @@ import type {
   MapTarget,
   PreyKind,
   QuestStatus,
+  SaveReason,
+  Skill,
   Vec2,
   ZoneId,
 } from './state.ts';
@@ -27,6 +29,8 @@ export const REST_MODES = ['night', 'nap', 'gathering'] as const;
 export type RestMode = (typeof REST_MODES)[number];
 
 export type ModalCommand =
+  /** Ends a talk without a decision, once its last page has been shown. */
+  | { type: 'Talk'; npc: Id; node: Id }
   | { type: 'ChooseDialog'; node: Id; choice: Id }
   | { type: 'AcceptQuest'; offer: Id }
   | { type: 'Report'; instance: Id }
@@ -40,6 +44,8 @@ export type ModalCommand =
   | { type: 'TakeRation' }
   | { type: 'Sleep'; mode: RestMode }
   | { type: 'Track'; target: MapTarget | undefined }
+  /** Shows the way to this quest instead of one to a chosen place. */
+  | { type: 'Pin'; quest: Id }
   | { type: 'SetGameplay'; options: GameplaySettings }
   | { type: 'Save' };
 
@@ -87,7 +93,10 @@ export interface Payloads {
   /** Decided at dawn, the hunters return at 09:30. */
   emergencyStarted: { day: number };
   rationTaken: { day: number };
-  reputationChanged: { before: number; after: number; cause: 'ateFirst' };
+  reputationChanged: { before: number; after: number; cause: 'ateFirst' | 'helped' | 'quest' };
+  bondChanged: { npc: Id; before: number; after: number };
+  /** Total experience before and after. */
+  xpGained: { skill: Skill; before: number; after: number };
   herbPicked: { spot: Id; kind: Herb };
   herbsDelivered: { items: Id[]; before: number; after: number };
   treated: { npc: Id; method: 'herb' | 'rest' };
@@ -97,7 +106,11 @@ export interface Payloads {
   placeFound: { place: Id };
   trackingChanged: { target: MapTarget | undefined };
   zoneEntered: { zone: ZoneId; portalId: Id };
+  objectiveMet: { instanceId: Id; objectiveId: Id };
   questChanged: { instanceId: Id; status: QuestStatus };
+  /** The state right after this fact should be saved. */
+  checkpointRequested: { reason: SaveReason };
+  achievementUnlocked: { id: Id };
   dayOpened: { day: number };
   needWarning: { stat: 'hunger' | 'energy'; threshold: number };
   settingsChanged: { options: GameplaySettings };

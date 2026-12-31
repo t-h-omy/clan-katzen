@@ -1,22 +1,35 @@
 import type { Balance } from '../core/balance.ts';
-import type { ContentPack } from '../core/content.ts';
+import type { ContentPack, NpcDef } from '../core/content.ts';
 import type { Id } from '../core/ids.ts';
 import type { GameState, NpcState, Role } from '../core/state.ts';
 
 type Cats = Readonly<GameState['npcs']>;
 
+/** How close a cat is to the player from the first day on. */
+export const startBond = (
+  { role, mentorOf }: Pick<NpcDef, 'role' | 'mentorOf'>,
+  { progress }: Pick<Balance, 'progress'>,
+): number => {
+  const { startBond: usual, closeBonds } = progress;
+  if (mentorOf.includes('player')) return closeBonds.mentor;
+  return role === 'leader' || role === 'healer' ? closeBonds[role] : usual;
+};
+
 /** GDD §6.7: they eat first, and nobody may eat what they still need. */
 const CARED_FOR: readonly Role[] = ['kit', 'elder', 'queen'];
 
-/** All cats of a new game, each at its nest, well fed and healthy. */
+/**
+ * All cats of a new game, well fed and healthy. Those who come to the high rock
+ * are already there, the others are still in their nests.
+ */
 export function createCats(
   { npcs, sockets }: Pick<ContentPack, 'npcs' | 'sockets'>,
-  { food }: Balance,
+  balance: Balance,
 ): GameState['npcs'] {
   return Object.fromEntries(
-    npcs.map(({ id, role, clan, nest }): [Id, NpcState] => {
-      const spot = sockets.find((socket) => socket.id === nest);
-      if (!spot) throw new Error(`Missing nest ${nest}`);
+    npcs.map(({ id, role, clan, nest, seat = nest, mentorOf }): [Id, NpcState] => {
+      const spot = sockets.find((socket) => socket.id === seat);
+      if (!spot) throw new Error(`Missing place ${seat}`);
       const cat: NpcState = {
         id,
         role,
@@ -24,7 +37,10 @@ export function createCats(
         pos: { zone: spot.zone, x: spot.x, y: spot.y },
         facing: { x: 0, y: 1 },
         gait: 'idle',
-        nourishment: food.startNourishment,
+        relationship: startBond({ role, mentorOf }, balance),
+        bondToday: 0,
+        talksToday: 0,
+        nourishment: balance.food.startNourishment,
         fedToday: false,
         hp: 100,
         injury: 'none',

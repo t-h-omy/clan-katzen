@@ -1,5 +1,7 @@
 import { calendarAt, SEASONS, TICKS_PER_DAY, TICKS_PER_HOUR } from './clock.ts';
 import { APPRENTICE_SUFFIX } from './creator.ts';
+import type { QuestRules } from './check-quests.ts';
+import { checkQuests } from './check-quests.ts';
 import type { ContentPack } from './content.ts';
 import { idSequence } from './ids.ts';
 import type { Id } from './ids.ts';
@@ -16,6 +18,7 @@ import {
   GAITS,
   HERBS,
   INJURIES,
+  MAX_MEMORIES,
   MAX_REPORTS,
   PREY_KINDS,
   PREY_SOURCES,
@@ -31,6 +34,7 @@ import {
   ZONE_IDS,
 } from './state.ts';
 import type {
+  Achievement,
   Appearance,
   CheckpointState,
   ChronicleState,
@@ -63,16 +67,13 @@ import type {
 } from './state.ts';
 
 /** Catalog facts a saved game must agree with. */
-export interface StateRules extends Pick<ContentPack, 'zones' | 'pois' | 'herbSpots' | 'npcs'> {
+export interface StateRules
+  extends QuestRules, Pick<ContentPack, 'zones' | 'pois' | 'herbSpots' | 'npcs'> {
   campHpHunger: number;
   campHpEnergy: number;
   preyPortions: Record<PreyKind, number>;
   pileCapacity: number;
   spoilDays: number;
-  /** Those that live from the pile. */
-  clanIds: readonly Id[];
-  markerIds: readonly Id[];
-  questIds: readonly Id[];
   catalogVersion: number;
   balanceVersion: number;
 }
@@ -262,7 +263,9 @@ const npc = object<NpcState>(
       farSteps: integer(0),
       stuckSteps: integer(0),
     }),
-    relationship: percent,
+    relationship: integer(0, 100),
+    bondToday: integer(0),
+    talksToday: integer(0),
     nourishment: integer(0, 3),
     fedToday: flag,
     hp: percent,
@@ -279,11 +282,13 @@ const npc = object<NpcState>(
         result: text,
         intensity: number(-100, 100),
       }),
-      12,
+      MAX_MEMORIES,
     ),
   },
   'follow',
   'relationship',
+  'bondToday',
+  'talksToday',
   'nourishment',
   'fedToday',
   'binding',
@@ -348,6 +353,7 @@ const shape = object<GameState>({
       zones: keyed(ZONE_IDS, zoneState),
       discoveries: list(text, 256),
       target: object<MapTarget>({ zone: oneOf(ZONE_IDS), place: text }, 'place'),
+      pinnedQuest: text,
       activeStep: integer(0),
       outsideSinceStep: integer(0),
       nextId: integer(1),
@@ -355,6 +361,7 @@ const shape = object<GameState>({
       processedThrough: integer(0),
     },
     'target',
+    'pinnedQuest',
     'outsideSinceStep',
   ),
   tutorial: object<TutorialState>({
@@ -387,7 +394,12 @@ const shape = object<GameState>({
       ),
       emergencyDay: integer(1),
       lastRationDay: integer(1),
-      daily: object<DailyLedger>({ ...account, reputation: percent, breach: flag }),
+      daily: object<DailyLedger>({
+        ...account,
+        reputation: percent,
+        breach: flag,
+        helped: integer(0),
+      }),
     },
     'emergencyDay',
     'lastRationDay',
@@ -404,6 +416,7 @@ const shape = object<GameState>({
       }),
       MAX_REPORTS,
     ),
+    achievements: list(object<Achievement>({ id: text, day: integer(1) }), 64),
   }),
   settings: object<GameplaySettings>({
     difficulty: oneOf(DIFFICULTIES),
@@ -587,13 +600,19 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
   for (const [key, { id, pos }] of Object.entries(state.markers)) {
     own(`markers.${key}`, key, id);
     inside(`markers.${key}`, pos);
-    if (!rules.markerIds.includes(id)) report(`markers.${key}`, 'unknown marker');
+    if (!rules.markers.some((known) => known.id === id)) {
+      report(`markers.${key}`, 'unknown marker');
+    }
   }
   for (const [key, { id, defId }] of Object.entries(state.quests)) {
     own(`quests.${key}`, key, id);
-    if (!rules.questIds.includes(defId)) report(`quests.${key}`, 'unknown quest');
-    if (id !== defId) instance(`quests.${key}`, id);
+    if (!rules.quests.some((known) => known.id === defId)) {
+      report(`quests.${key}`, 'unknown quest');
+    }
+    // No quest can be done twice yet. A repeated one would need an ID of its own.
+    if (id !== defId) report(`quests.${key}`, 'repeated');
   }
+  checkQuests(state, rules, report);
   if (new Set(world.discoveries).size !== world.discoveries.length) {
     report('world.discoveries', 'listed twice');
   }
