@@ -9,6 +9,8 @@ const devSpecs = /(strict-mode|storage-dev)\.spec\.ts/;
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  // The game only moves while it draws, and software rendering draws few pictures.
+  timeout: 90_000,
   fullyParallel: true,
   forbidOnly: Boolean(process.env['CI']),
   reporter: [['list'], ['html', { open: 'never' }]],

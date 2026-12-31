@@ -332,6 +332,10 @@ export function createPlay({
     return advanced;
   };
 
+  const canSteer = () => !isAway && panels.length === 0 && !session.view().dead;
+  const beyondDeadzone = (vector: Vec2): Vec2 =>
+    Math.hypot(vector.x, vector.y) < balance.movement.deadzone ? { x: 0, y: 0 } : vector;
+
   const resetFrameClock = () => {
     lastMs = undefined;
     accumulator.reset();
@@ -452,18 +456,15 @@ export function createPlay({
       publish();
     },
     pointAt(pos) {
-      if (isAway || panels.length > 0 || session.view().dead) return;
+      if (!canSteer()) return;
       const isNear = ({ pos: at }: Target) => Math.hypot(at.x - pos.x, at.y - pos.y) <= PRESS_REACH;
       const target = targets().find(isNear);
       if (!target) return;
       chosen = target.id;
       open('place');
     },
-    steer(source, vector) {
-      if (isAway || panels.length > 0 || session.view().dead) return;
-      const isNeutral = Math.hypot(vector.x, vector.y) < balance.movement.deadzone;
-      router.steer(source, isNeutral ? { x: 0, y: 0 } : vector);
-    },
+    grip: (source, vector) => canSteer() && router.grip(source, beyondDeadzone(vector)),
+    steer: (source, vector) => canSteer() && router.steer(source, beyondDeadzone(vector)),
     release(source) {
       router.release(source);
       publish();

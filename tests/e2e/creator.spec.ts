@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { button, heading, misfits, SCALES, setScale, settled, SIZES, stored } from './helpers.ts';
+import { atOnce, middle } from './steering.ts';
 
 async function openCreator(page: Page, slot = 1) {
   await page.goto('./');
@@ -13,8 +14,11 @@ async function toReview(page: Page, name: string) {
   await page.getByLabel('Vorsilbe').fill(name);
   await button(page, 'Weiter').click();
   await expect(heading(page, 'Schwierigkeit')).toBeVisible();
+  // At the same spot, a quicker press would be the second half of a double click.
+  await settled(page);
   await button(page, 'Weiter').click();
   await expect(heading(page, 'Übersicht')).toBeVisible();
+  await settled(page);
 }
 async function expectGame(page: Page, name: string) {
   const hud = page.getByRole('main', { name, exact: true });
@@ -100,12 +104,39 @@ test('rolling keeps look and name apart, reset restores the look', async ({ page
   await expect(page.getByLabel('Vorsilbe')).toHaveValue(name);
 });
 
+test('a double click leads on or back by one step only', async ({ page }) => {
+  await openCreator(page);
+  await page.getByRole('tab', { name: 'Name' }).click();
+  await page.getByLabel('Vorsilbe').fill('Mond');
+  await page.getByRole('tab', { name: 'Fell' }).click();
+  const before = await stored(page);
+  for (const [name, steps] of [
+    ['Weiter', ['Name und Anrede', 'Schwierigkeit', 'Übersicht']],
+    ['Zurück', ['Schwierigkeit', 'Name und Anrede', 'Deine Katze']],
+  ] as const) {
+    for (const step of steps) {
+      await settled(page);
+      const { x, y } = await middle(button(page, name));
+      await atOnce(page, async () => {
+        await page.mouse.click(x, y);
+        await expect(heading(page, step)).toBeVisible();
+        await page.mouse.click(x, y);
+      });
+      await settled(page);
+      await expect(heading(page, step)).toBeVisible();
+    }
+  }
+  expect(await stored(page)).toBe(before);
+});
+
 test('back keeps the draft and cancel asks before it is lost', async ({ page }) => {
   await openCreator(page);
   await toReview(page, 'Mond');
   await button(page, 'Zurück').click();
+  await settled(page);
   await button(page, 'Zurück').click();
   await expect(page.getByLabel('Vorsilbe')).toHaveValue('Mond');
+  await settled(page);
   await button(page, 'Abbrechen').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -142,7 +173,6 @@ test('a full disk keeps the draft and the old save, retry works', async ({ page 
 test('the whole way works with the keyboard alone', async ({ page, browserName }) => {
   // Safari skips buttons with Tab unless the system setting is on.
   test.skip(browserName === 'webkit');
-  test.slow();
   const reach = async (name: string) => {
     const goal = button(page, name);
     for (let presses = 0; presses < 80; presses += 1) {
@@ -195,7 +225,10 @@ test.describe('touch', () => {
     expect(prefix).not.toBe('');
     await button(page, 'Weiter').tap();
     await expect(heading(page, 'Schwierigkeit')).toBeVisible();
+    await settled(page);
     await button(page, 'Weiter').tap();
+    await expect(heading(page, 'Übersicht')).toBeVisible();
+    await settled(page);
     await button(page, 'Ausbildung beginnen').tap();
     await expectGame(page, `${prefix}pfote`);
   });
@@ -257,8 +290,11 @@ for (const [width, height] of SIZES) {
       await check();
       await button(page, 'Einstellungen').click();
       await check();
+      await settled(page);
       await button(page, 'Zurück').click();
+      await settled(page);
       await button(page, 'Neues Spiel').click();
+      await settled(page);
       await button(page, 'Hier beginnen, Platz 1').click();
       for (const tab of ['Fell', 'Gesicht', 'Körper', 'Name']) {
         await page.getByRole('tab', { name: tab }).click();

@@ -47,10 +47,18 @@ export class InputRouter {
     return true;
   }
 
-  steer(source: string, vector: Vec2): void {
-    if (this.#stick && this.#stick.source !== source) return;
+  /** A finger takes the stick, unless another one holds it. */
+  grip(source: string, vector: Vec2): boolean {
+    this.#stick ??= { source, vector };
+    return this.steer(source, vector);
+  }
+
+  /** False when this finger no longer holds the stick. Only a new press takes it again. */
+  steer(source: string, vector: Vec2): boolean {
+    if (this.#stick?.source !== source) return false;
     this.#stick = { source, vector };
     if (vector.x !== 0 || vector.y !== 0) this.#steering = 'stick';
+    return true;
   }
 
   release(source: string): void {

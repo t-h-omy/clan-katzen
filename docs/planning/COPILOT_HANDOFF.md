@@ -9,10 +9,10 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 | Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
 | Abgeschlossen | Planungsimport, Freigaben, K01–K06 |
 | Offen | K07–K12 |
-| Unfertige Arbeit | K07 bleibt in Arbeit. In K08 sind Kalender, Wetter, Bedürfnisse, Schlaf am eigenen Bau, der Tages-Speicherpunkt und der Todesbildschirm angebunden. Was noch fehlt, hängt an späteren Paketen: Tagesbericht und 80-Tage-Lauf (K09), Tutorialnächte aus dem Questzustand (K10/K11) und die übrigen Speicheranlässe. |
-| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue K07- und K08-Teilergebnisse stehen unten, zuletzt der Abschnitt „K07 Karte und Größentest im Spiel“. |
-| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert, beide sind für K07 und K08 ungeprüft. Am 2026-12-30 bestand der vollständige Lauf mit dem installierten Chrome, frühere Läufe hatten Zeitüberschreitungen. Die Abnahme ist offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
-| Nächster Schritt | Offene K07-Browserfälle: UI-01 (Tastatur, Maus und mehrere Finger zugleich, abgebrochene Zeiger, umbelegte Tasten, keine hängende Taste; Doppelklick auf den Bau und Fokusrückgabe des Pausenmenüs sind erledigt) und SIM-04 (zwei Minuten Pause und verborgener Tab mit gehaltener Taste). UI-02 ist für HUD, Karte, Orts- und Pausenfenster in Chrome erledigt. `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild. Danach K09 mit Fressen, Abgeben und Haufen. |
+| Unfertige Arbeit | Von K07 fehlen zwei Mausfunktionen aus GDD §5.1: Ein Klick auf einen entfernten Ort in der Welt markiert ihn, und ein Rechtsklick auf der Karte setzt den Marker. Ziele wählt man bisher nur in der Liste unter der Karte. Dazu fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. In K08 sind Kalender, Wetter, Bedürfnisse, Schlaf am eigenen Bau, der Tages-Speicherpunkt und der Todesbildschirm angebunden. Was noch fehlt, hängt an späteren Paketen: Tagesbericht und 80-Tage-Lauf (K09), Tutorialnächte aus dem Questzustand (K10/K11) und die übrigen Speicheranlässe. |
+| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue K07- und K08-Teilergebnisse stehen unten, zuletzt der Abschnitt „K07 Eingaben und Pausen im Browser“. |
+| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 und K08 liefen deshalb nur das installierte Chrome und am 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft, die Abnahme offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
+| Nächster Schritt | Die beiden fehlenden Mausfunktionen von K07. Der Befehl `Track` nimmt im laufenden Spiel bisher nur das Löschen eines Ziels an. Danach K09 mit Fressen, Abgeben und Haufen. UI-01, UI-02 und SIM-04 bestehen lokal in Chrome und Firefox. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen und legt mehrere Finger auf. |
 
 ## Fortsetzung nach Commit 8231909
 
@@ -102,6 +102,50 @@ Offen
 - Prüfungen: Lint mit Abhängigkeitsregeln, Format, Typen und Inhalte bestanden. Vitest bestand mit 33 Dateien und 580 Tests. Beide Produktionsbuilds für `/` und `/clan-katzen/` waren erfolgreich. Playwright bestand mit installiertem Chrome in 32 von 32 Fällen, Produktions- und Entwicklungsserver. Firefox, WebKit, echte Geräte und ein Screenreader wurden nicht geprüft.
 - HUD, Karte, Ortsfenster, Pausenmenü und Touch-Bedienung wurden in allen Größen bei 100 % und 150 % als Bilder angesehen, nur vom erstellenden Agenten.
 
+## K07 Eingaben und Pausen im Browser (2026-12-31)
+
+Regel in `src/app/input/presses.ts`
+
+- Ein Druck gehört zu dem Bildschirm, auf dem er begonnen hat: zu einem Fenster, einem Menü oder dem laufenden Spiel. Ist beim Loslassen etwas anderes offen, bewirkt er nichts. Im laufenden Spiel muss er auch auf demselben Knopf enden, weil dort Knöpfe unter dem Finger auftauchen und sich verschieben.
+- Hat ein Druck den Bildschirm gewechselt oder seinen eigenen Knopf entfernt, zählt ein zweiter innerhalb von 0,4 Sekunden und 40 Pixeln nicht. Nach einem Wechsel bewirkt auch ein gehaltener oder doppelter Druck auf Enter oder Leertaste nichts. Sonst zählt jeder Druck. Der Stick ist ausgenommen, weil man ihn gleich nach dem Schließen eines Fensters braucht.
+- Browser geben nur einem Finger, der allein aufliegt, einen Klick. Bei mehreren Fingern erzeugt das Spiel ihn selbst, wenn der Finger höchstens eine Sekunde an seiner Stelle lag und dort noch derselbe Knopf ist.
+
+Behobene Fehler, jeweils vorher im Browser gemessen
+
+- Ein Daumen, der auf „Schleichen“ lag, drückte beim Loslassen einen Knopf des Fensters, das sich darunter geöffnet hatte.
+- Ein Doppelklick änderte Einstellungen, öffnete nach dem Schließen der Karte den Bau und übersprang beim Erstellen der Katze einen Schritt, vorwärts wie rückwärts. In zwei Bildschirmgrößen begann er das Spiel ohne Übersicht und hätte dabei einen alten Stand ersetzt. Auf „Fortsetzen“ öffnete er im Spiel den Bau oder die Karte.
+- Gehaltenes oder doppeltes Enter öffnete ein eben geschlossenes Fenster wieder.
+- Escape in den Einstellungen schloss auch das Pausenmenü, und das Spiel lief sofort weiter. Jetzt führt jeder Druck nur einen Schritt zurück.
+- Lagen zwei Finger auf, wirkten nur noch Stick, Sprint, Schleichen und Handeln. Karte, Pause, Hinweis und Orte in der Welt ließen sich nicht antippen.
+- Tipper auf Orte in der Welt kamen nie an, weil Phaser sie verschluckte. Dessen eigene Eingabe ist jetzt aus.
+- Nach dem Drehen des Geräts steuerte der aufliegende Finger in eine falsche Richtung. Jetzt braucht der Stick einen neuen Druck, auch von einem anderen Finger.
+- Ein Rechtsklick bei gehaltenem W öffnete das Browsermenü, und die Katze lief weiter.
+- Der erste Tipp nach der Maus ging verloren, weil die Touch-Bedienung erschien und den Knopf unter dem Finger wegschob.
+- Die Touch-Knöpfe überhörten Klicks, die ohne Finger kommen, aber wie ein Mausklick gezählt sind. Manche Vorlesehilfen sollen so drücken, geprüft ist es nur mit nachgeahmten Klicks.
+- An den Pausenzeiten war nichts zu beheben. In einem wirklich verdeckten Chrome-Tab war nach zwei Minuten alles unverändert.
+
+Nachweise
+
+- `tests/e2e/input.spec.ts` prüft UI-01 in 23 Fällen: gehaltene Tasten über Karte und Pause hinweg, gehaltenes und doppeltes Enter, Doppelklick und Doppeltipp, Rechtsklick, geänderte Tasten samt Tausch und Neuladen, Tipper auf Hinweis und Welt, Knöpfe, die unter dem Finger auftauchen, und Klicks ohne Finger. Mit mehreren Fingern dazu Stick, Sprint und Aktion zugleich, abgebrochene, rutschende und ruhende Finger, Tasten und Stick im Wechsel und das Drehen des Geräts. Mehrere Finger gibt es nur in Chromium, über dessen Entwicklerschnittstelle.
+- `tests/e2e/pause.spec.ts` prüft SIM-04 in zwei Fällen: zwei verborgene Minuten unter Pause und Einstellungen mit gehaltenem W, verglichen über den ganzen Speicherstand, und das verdeckte Spiel ohne Fenster. `tests/integration/play.test.ts` prüft dasselbe schrittgenau.
+- `tests/e2e/creator.spec.ts` prüft den Doppelklick auf „Weiter“ und „Zurück“ in allen Schritten. Die übrigen Fälle warten jetzt zwischen zwei Drücken an derselben Stelle wie ein Mensch.
+- 44 absichtlich eingebaute Fehler wurden alle bemerkt, 40 von den Browserfällen und 4 von Vitest, dazu erneut alle 32 aus den vorigen Abschnitten.
+- Playwrights eigene Uhr (`page.clock`) taugt für das Spiel nicht. Sie erzwingt 60 Bilder je Sekunde, die sich bei langsamem Zeichnen ohne Ende stauen. Stattdessen gibt es in `tests/e2e/steering.ts` `atOnce` für mehrere Drücke im selben Augenblick und `timeJumps` für eine Zeit, die vorspringt.
+- Das Zeitlimit ist jetzt für jeden Browserfall 90 Sekunden. Bisher waren es 30, für drei Fälle schon 90. Das Spiel läuft nur, während es zeichnet, und mit reiner Softwaregrafik brauchte der längste Fall bis zu 22 Sekunden.
+- Das installierte Firefox lässt sich ohne Download fernsteuern: `firefox.launch({ channel: 'moz-firefox' })` nutzt WebDriver BiDi. Auf diesem Weg tut `tap` nichts, React überhört `fill`, und eine Seite hinter einem anderen Tab gilt als verborgen. Ein Hilfsskript, das nicht im Repository liegt, gleicht das aus und legt auch mehrere Finger auf. In Firefox 162 bestanden damit 54 von 55 Fällen. Der letzte wartet auf den Klick nach einem langen Druck, den nur Chrome schickt. Ohne diese eine Zeile besteht auch er.
+- Review: Zwei getrennte Agenten lasen die Änderung, nur im Code. Der erste blieb hängen und wurde beendet. Sein Hinweis, dass auch der erste von mehreren Fingern seinen Klick verliert, ist umgesetzt. Der zweite meldete acht Punkte und in drei Nachprüfungen je einen weiteren. Alle sind behoben oder unten als Grenze genannt. Die letzte Korrektur folgt seinem Vorschlag und wurde nicht noch einmal gelesen.
+- Prüfungen: Lint mit Abhängigkeitsregeln, Format, Typen und Inhalte bestanden. Vitest bestand mit 33 Dateien und 582 Tests. Beide Produktionsbuilds für `/` und `/clan-katzen/` waren erfolgreich. Playwright bestand mit installiertem Chrome in 58 von 58 Fällen, Produktions- und Entwicklungsserver. Eingaben, Pausen, Tod, Schlaf und Erstellen bestanden auch mit reiner Softwaregrafik. WebKit, die festgelegten Browser der CI, echte Geräte und ein Screenreader wurden nicht geprüft.
+
+Bekannte Grenzen
+
+- Zwei Mausfunktionen aus GDD §5.1 fehlen, siehe „Unfertige Arbeit“ oben.
+- „Sprinten“ steht anfangs auf „Halten“, und ein Klick ohne Finger kann nichts halten. Mit Tastatur oder Screenreader wirkt der Touch-Knopf erst, wenn in den Einstellungen „Umschalten“ gewählt ist.
+- Ein Klick ohne Finger kann einmal verloren gehen: innerhalb einer Sekunde nach einem Wischen, oder auf einem Touch-Knopf, den davor ein Finger lange gehalten hat. Der nächste zählt.
+- „Weiter“ oder „Zurück“ zweimal an derselben Stelle innerhalb von 0,4 Sekunden zählt einmal.
+- Firefox öffnet sein Menü bei Umschalt und Rechtsklick immer.
+- Nach dem Drehen bleibt der Knopf des Sticks ausgelenkt, bis der alte Finger sich bewegt oder loslässt. Die Katze steht dabei.
+- Auf echten Geräten und mit Screenreader ungeprüft: der selbst erzeugte Klick und die Klicks ohne Finger.
+
 ## Bewusste Abweichungen seit K02
 
 - `GameState` enthält erst die Felder der fertigen Pakete. Jedes Paket ergänzt seine Felder samt Prüfung in `check-state.ts`. Bis zur ersten Auslieferung bleibt die Schemaversion bei 1.
@@ -114,6 +158,7 @@ Offen
 - „Gespeichert“ erscheint in HUD und Pause weiterhin für eine Sekunde (GDD §18.1). Im Aufwachbericht bleibt „Der Morgen ist gespeichert.“ stehen, damit sich der Inhalt beim Lesen nicht verschiebt.
 - Geschlafen wird in Interaktionsreichweite des eigenen Baus (`apprenticeDen` oder `warriorDen`), nicht an einem eigenen Schlafsockel.
 - Fenster überhören Drücke in den ersten 0,4 Sekunden (`--settle-ms` in `src/ui/base.css`), wie schon die Rückfragen in `src/ui/parts.tsx`. Die UX-Regeln nennen nur den umgekehrten Fall, dass der Klick zum Schließen nicht in die Welt gelangt.
+- Ein Druck wirkt nur dort, wo er begonnen hat, und die zweite Hälfte eines Doppeldrucks erreicht keinen neuen Bildschirm. GDD und UX-Regeln verlangten nur, dass keine Aktion hinter ein Fenster gelangt. Die genauere Regel steht jetzt in den UX-Regeln und der Architektur, Einzelheiten im Abschnitt „K07 Eingaben und Pausen im Browser“.
 
 ## Offen aus K03
 

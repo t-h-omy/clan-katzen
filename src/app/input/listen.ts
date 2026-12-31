@@ -22,7 +22,10 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
     if (play.vitals().dead) return;
     // Dialogs close themselves. Only the settings are a whole screen.
     if (event.code === 'Escape' && panel === 'settings') {
-      if (!event.repeat && !document.querySelector('dialog[open]')) play.close(panel);
+      if (document.querySelector('dialog[open]')) return;
+      // The same press would also close the pause menu, which comes back at once.
+      event.preventDefault();
+      if (!event.repeat) play.close(panel);
       return;
     }
     const action = actionOf(bindings(), event.code);
@@ -44,12 +47,32 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
     },
     { signal },
   );
+  let isTouch = false;
   window.addEventListener(
     'pointerdown',
-    ({ pointerType }) => {
-      if (pointerType === 'touch') play.setTouch(true);
+    ({ pointerType, target }) => {
+      isTouch = pointerType === 'touch';
+      // The touch controls need room. They must not push a button away from the finger.
+      const isOnButton = target instanceof Element && target.closest('button') !== null;
+      if (isTouch && !isOnButton) play.setTouch(true);
     },
     { signal, capture: true, passive: true },
+  );
+  window.addEventListener(
+    'click',
+    () => {
+      if (isTouch) play.setTouch(true);
+    },
+    { signal },
+  );
+  window.addEventListener(
+    'contextmenu',
+    (event) => {
+      // The browser's menu would swallow the release of every held key.
+      const { panel, away } = play.view();
+      if (!panel && !away && !play.vitals().dead) event.preventDefault();
+    },
+    { signal },
   );
 
   window.addEventListener('blur', play.leave, { signal });

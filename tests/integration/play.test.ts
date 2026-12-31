@@ -5,6 +5,7 @@ import { memoryBackend } from '../../src/game/persistence/backend.ts';
 import { createSlotStore } from '../../src/game/persistence/slot-store.ts';
 import { NORMALS, seatsOf } from '../../src/game/world/portals.ts';
 import { createWorld } from '../../src/game/world/world.ts';
+import { atDen } from '../fixtures/den.ts';
 import { sliceGame } from '../fixtures/game.ts';
 import { codecFixture, toObject } from '../fixtures/saves.ts';
 
@@ -43,7 +44,7 @@ describe('running game', () => {
     for (let frame = 1; frame <= 1800; frame += 1) play.frame(frame * 50);
     expect((await store.inspect('1')).revision).toBe(1);
     const direction = NORMALS[portal.side];
-    play.steer('finger', direction);
+    play.grip('finger', direction);
     let frame = 1800;
     while (play.view().zone !== 'camp' && frame < 1860) {
       frame += 5;
@@ -78,7 +79,7 @@ describe('running game', () => {
     play.frame(125000);
     play.comeBack();
     play.resume();
-    play.steer('finger', NORMALS[portal.side]);
+    play.grip('finger', NORMALS[portal.side]);
     let ms = 125000;
     while (play.view().zone !== 'camp' && ms < 128000) {
       ms += 250;
@@ -106,7 +107,7 @@ describe('running game', () => {
     };
     const cross = (play: Awaited<ReturnType<typeof setup>>['play']) => {
       play.frame(0);
-      play.steer('finger', NORMALS[portal.side]);
+      play.grip('finger', NORMALS[portal.side]);
       let step = 0;
       while (play.view().zone !== 'camp' && step < 100) play.frame(++step * 50);
       expect(play.view().zone).toBe('camp');
@@ -155,7 +156,7 @@ describe('running game', () => {
       return commit(...args);
     });
     play.frame(0);
-    play.steer('finger', NORMALS[portal.side]);
+    play.grip('finger', NORMALS[portal.side]);
     let ms = 0;
     while (play.view().zone !== 'camp' && ms < 3000) play.frame((ms += 250));
     expect(play.view().zone).toBe('camp');
@@ -203,7 +204,7 @@ describe('running game', () => {
     let ms = 0;
     play.frame(ms);
     const travel = (direction: { x: number; y: number }, zone: 'camp' | 'sand') => {
-      play.steer('finger', direction);
+      play.grip('finger', direction);
       for (let steps = 0; play.view().zone !== zone && steps < 80; steps += 1)
         play.frame((ms += 50));
       expect(play.view().zone).toBe(zone);
@@ -245,7 +246,7 @@ describe('running game', () => {
     const { play, store } = await setup(state);
     const write = vi.spyOn(store, 'commit');
     play.frame(0);
-    play.steer('finger', NORMALS[portal.side]);
+    play.grip('finger', NORMALS[portal.side]);
     let ms = 0;
     while (play.view().zone !== 'camp' && ms < 3000) play.frame((ms += 50));
     expect(play.view().zone).toBe('camp');
@@ -277,7 +278,7 @@ describe('running game', () => {
     const { play, store } = await setup(state);
     const write = vi.spyOn(store, 'commit');
     play.frame(0);
-    play.steer('finger', NORMALS[portal.side]);
+    play.grip('finger', NORMALS[portal.side]);
     let ms = 0;
     while (play.view().zone !== 'camp' && ms < 3000) play.frame((ms += 50));
     expect(play.view().zone).toBe('camp');
@@ -335,6 +336,67 @@ describe('running game', () => {
     expect(play.hasUnsaved()).toBe(false);
     play.frame(120099);
     expect(play.hasUnsaved()).toBe(true);
+    play.dispose();
+  });
+
+  it('changes nothing while nested pauses and a hidden page overlap for two minutes', async () => {
+    const start = atDen(9, 21 * 60);
+    Object.assign(start.player, { hunger: 40, energy: 40, stamina: 50 });
+    const { play, store } = await setup(start);
+    const saved = async () => {
+      await play.save();
+      const read = await store.inspect('1');
+      if (read.status !== 'ready') throw new Error('save missing');
+      return read.envelope.payload;
+    };
+    play.press('KeyW', 'up');
+    play.press('ShiftLeft', 'sprint');
+    play.frame(0);
+    for (let ms = 50; ms <= 500; ms += 50) play.frame(ms);
+    // Less than a step is left over. It must not count later.
+    play.frame(549);
+    play.open('pause');
+    const before = await saved();
+    expect(before.player.pos.y).toBeLessThan(start.player.pos.y);
+    play.open('settings');
+    // Hidden and blurred. Going back needs no choice, because the panels still wait.
+    play.leave();
+    play.leave();
+    play.frame(60_549);
+    play.press('KeyD', 'right');
+    expect(play.grip('finger', { x: 1, y: 0 })).toBe(false);
+    play.comeBack();
+    expect(play.view()).toMatchObject({ panel: 'settings', away: false });
+    play.frame(90_549);
+    play.frame(90_599);
+    // Only the top one closes.
+    play.close('pause');
+    expect(play.view().panel).toBe('settings');
+    play.close('settings');
+    play.frame(120_549);
+    play.frame(120_599);
+    expect(play.view()).toMatchObject({ panel: 'pause', sprint: false });
+    expect(await saved()).toEqual(before);
+
+    play.close('pause');
+    play.steer('finger', { x: 1, y: 0 });
+    play.frame(121_000);
+    for (let ms = 121_050; ms <= 122_000; ms += 50) play.frame(ms);
+    // With the rest from before the pause, this would be one more step.
+    play.frame(122_001);
+    play.open('pause');
+    const after = await saved();
+    expect(after.player.pos).toEqual(before.player.pos);
+    expect(after.world.activeStep - before.world.activeStep).toBe(20);
+
+    // A new key does not bring back the one from before, which is still down.
+    play.close('pause');
+    play.press('KeyA', 'left');
+    for (let ms = 122_050; ms <= 122_550; ms += 50) play.frame(ms);
+    play.open('pause');
+    const { x, y } = (await saved()).player.pos;
+    expect(x).toBeLessThan(before.player.pos.x);
+    expect(y).toBe(before.player.pos.y);
     play.dispose();
   });
 

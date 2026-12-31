@@ -7,24 +7,28 @@ import { Icon } from './icons.tsx';
 import type { Play, PlayView } from './port.ts';
 
 const sourceOf = ({ pointerId }: PointerEvent) => `pointer-${String(pointerId)}`;
+const CENTRE = { x: 0, y: 0 };
+
+/** Where the finger is on the stick. The rim has length 1. */
+const vectorOf = ({ currentTarget, clientX, clientY }: PointerEvent) => {
+  const box = currentTarget.getBoundingClientRect();
+  const radius = box.width / 2;
+  const x = (clientX - box.left) / radius - 1;
+  const y = (clientY - box.top) / radius - 1;
+  const length = Math.max(1, Math.hypot(x, y));
+  return { x: x / length, y: y / length };
+};
 
 function Stick({ play }: { play: Play }) {
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const [knob, setKnob] = useState(CENTRE);
   const finger = useRef<number>(undefined);
-  const steer = (event: PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const radius = box.width / 2;
-    const x = (event.clientX - box.left) / radius - 1;
-    const y = (event.clientY - box.top) / radius - 1;
-    const length = Math.max(1, Math.hypot(x, y));
-    const vector = { x: x / length, y: y / length };
-    setKnob(vector);
-    play.steer(sourceOf(event), vector);
+  const forget = () => {
+    finger.current = undefined;
+    setKnob(CENTRE);
   };
   const letGo = (event: PointerEvent) => {
     if (finger.current !== event.pointerId) return;
-    finger.current = undefined;
-    setKnob({ x: 0, y: 0 });
+    forget();
     play.release(sourceOf(event));
   };
   return (
@@ -33,13 +37,18 @@ function Stick({ play }: { play: Play }) {
       role="img"
       aria-label={text('touch.stick')}
       onPointerDown={(event) => {
-        if (finger.current !== undefined) return;
+        const vector = vectorOf(event);
+        if (!play.grip(sourceOf(event), vector)) return;
         finger.current = event.pointerId;
         event.currentTarget.setPointerCapture(event.pointerId);
-        steer(event);
+        setKnob(vector);
       }}
       onPointerMove={(event) => {
-        if (finger.current === event.pointerId) steer(event);
+        if (finger.current !== event.pointerId) return;
+        const vector = vectorOf(event);
+        if (play.steer(sourceOf(event), vector)) setKnob(vector);
+        // Turning the device takes the stick away from the finger.
+        else forget();
       }}
       onPointerUp={letGo}
       onPointerCancel={letGo}
@@ -68,6 +77,7 @@ function TouchButton({
   on?: boolean;
   disabled?: boolean;
 }) {
+  const hasActed = useRef(false);
   const letGo = (event: PointerEvent) => {
     play.release(sourceOf(event));
   };
@@ -78,15 +88,19 @@ function TouchButton({
       aria-pressed={on}
       disabled={disabled}
       onPointerDown={(event) => {
+        // This throws for an imitated pointer, so only the click that follows acts.
         event.currentTarget.setPointerCapture(event.pointerId);
+        hasActed.current = true;
         play.press(sourceOf(event), action);
       }}
       onPointerUp={letGo}
       onPointerCancel={letGo}
       onLostPointerCapture={letGo}
       onClick={({ detail }) => {
-        // Keyboard and screen reader press without a pointer.
-        if (detail > 0) return;
+        // Keys and screen readers press without a pointer. Some still count as a click.
+        const isFromPointer = detail > 0 && hasActed.current;
+        hasActed.current = false;
+        if (isFromPointer) return;
         play.press('click', action);
         play.release('click');
       }}
@@ -98,14 +112,7 @@ function TouchButton({
 
 export function TouchControls({ play, view }: { play: Play; view: PlayView }) {
   return (
-    <div
-      className="touch"
-      role="group"
-      aria-label={text('touch.controls')}
-      onContextMenu={(event) => {
-        event.preventDefault();
-      }}
-    >
+    <div className="touch" role="group" aria-label={text('touch.controls')}>
       <Stick play={play} />
       <div className="cluster">
         <TouchButton

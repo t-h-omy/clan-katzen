@@ -13,7 +13,8 @@ export const openStage: OpenStage = (parent, onFrame) =>
       backgroundColor: '#14211d',
       banner: false,
       audio: { noAudio: true },
-      input: { keyboard: false, gamepad: false },
+      // The app listens itself. Phaser would swallow every tap on the canvas.
+      input: { keyboard: false, gamepad: false, mouse: false, touch: false },
       scale: { mode: Phaser.Scale.RESIZE },
       scene: [TitleScene, world],
     });

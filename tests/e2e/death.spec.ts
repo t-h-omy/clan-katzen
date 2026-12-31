@@ -68,8 +68,6 @@ const parts = (page: Page) => {
 };
 
 test('death never saves and leads back to the last checkpoint or to the menu', async ({ page }) => {
-  // The cat dies twice, and each time the screen fades in slowly.
-  test.slow();
   await importSave(page, await starvingSave());
   await expect(page.getByText('Platz 1 wurde importiert.')).toBeVisible();
   const saved = await stored(page);

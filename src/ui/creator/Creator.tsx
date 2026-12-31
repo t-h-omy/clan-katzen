@@ -122,11 +122,13 @@ function CatStep({
     onTab(tab);
   };
 
+  const title = text(step === 'name' ? 'creator.nameTitle' : 'creator.catTitle');
   return (
     <Screen
       className="creator"
-      title={text(step === 'name' ? 'creator.nameTitle' : 'creator.catTitle')}
-      footer={<Footer onCancel={onCancel} onBack={onBack} onNext={next} />}
+      title={title}
+      // Its own buttons for the name, or a double click would press the same one twice.
+      footer={<Footer key={title} onCancel={onCancel} onBack={onBack} onNext={next} />}
     >
       <div className="creator-grid">
         <div className="creator-side">

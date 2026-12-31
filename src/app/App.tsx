@@ -19,6 +19,7 @@ import type { CanvasHost, Mount } from './canvas-host.ts';
 import { createCatArt, createFrames } from './cat-art.ts';
 import { firstState, startPlay } from './game.ts';
 import { listen } from './input/listen.ts';
+import { guardPresses } from './input/presses.ts';
 import type { PlayOptions, RunningPlay } from './play.ts';
 import { usePreferences } from './preferences.ts';
 import { createRoll, randomSeed } from './random.ts';
@@ -81,6 +82,8 @@ export function App({ host }: { host: CanvasHost }) {
       window.removeEventListener('pointerdown', note, { capture: true });
     };
   }, []);
+
+  useEffect(guardPresses, []);
 
   useEffect(() => {
     const parent = stageRef.current;

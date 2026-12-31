@@ -43,7 +43,7 @@ describe('InputRouter', () => {
   it('lets the last moved device steer and falls back to the other', () => {
     const input = router();
     input.press('KeyW', 'up');
-    input.steer('finger1', { x: 1, y: 0 });
+    input.grip('finger1', { x: 1, y: 0 });
     expect(input.move).toEqual({ x: 1, y: 0 });
     input.press('KeyA', 'left');
     expect(input.move).toEqual({ x: -1, y: -1 });
@@ -54,7 +54,7 @@ describe('InputRouter', () => {
 
   it('releases only the source that was lost', () => {
     const input = router();
-    input.steer('finger1', { x: 1, y: 0 });
+    input.grip('finger1', { x: 1, y: 0 });
     input.press('finger2', 'sprint');
     input.press('ShiftLeft', 'sprint');
     input.release('finger2');
@@ -62,8 +62,21 @@ describe('InputRouter', () => {
     input.release('ShiftLeft');
     expect(input.isOn('sprint')).toBe(false);
     expect(input.move).toEqual({ x: 1, y: 0 });
-    input.steer('finger3', { x: 0, y: 1 });
+    expect(input.grip('finger3', { x: 0, y: 1 })).toBe(false);
     expect(input.move).toEqual({ x: 1, y: 0 });
+  });
+
+  it('takes the stick from a finger for good when everything is dropped', () => {
+    const input = router();
+    input.grip('finger1', { x: 1, y: 0 });
+    expect(input.steer('finger1', { x: 0, y: 1 })).toBe(true);
+    input.clear();
+    expect(input.steer('finger1', { x: 0, y: 1 })).toBe(false);
+    expect(input.move).toEqual({ x: 0, y: 0 });
+    // The next finger need not wait until the first one is lifted.
+    expect(input.grip('finger2', { x: -1, y: 0 })).toBe(true);
+    input.release('finger1');
+    expect(input.move).toEqual({ x: -1, y: 0 });
   });
 
   it('holds or toggles as chosen', () => {

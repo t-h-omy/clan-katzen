@@ -303,7 +303,7 @@ function playToDeath(play: ReturnType<typeof startPlay>) {
     if (count > 20_000) throw new Error('the cat did not starve');
     if (count <= 100) {
       const angle = count * 2.4;
-      play.steer('stick', { x: Math.cos(angle) + 0.5, y: Math.sin(angle) });
+      play.grip('stick', { x: Math.cos(angle) + 0.5, y: Math.sin(angle) });
       if (count === 30) play.press('key', 'sprint');
       if (count === 60) play.release('key');
     } else if (count === 101) play.release('stick');
@@ -380,7 +380,7 @@ describe('SIM-03 and SAVE-03 in the running game', () => {
     vi.spyOn(store, 'commit').mockResolvedValueOnce({ ok: false, problem: 'quota', details: [] });
     await play.save();
     expect(play.view()).toMatchObject({ save: 'unsaved', problem: 'quota' });
-    play.steer('key', NORMALS[portal.side]);
+    play.grip('key', NORMALS[portal.side]);
     let ms = 0;
     while (play.view().zone === 'camp' && ms < 90 * 50) play.frame((ms += 50));
     play.release('key');

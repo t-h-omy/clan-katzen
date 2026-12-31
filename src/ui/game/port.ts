@@ -108,7 +108,9 @@ export interface Play {
   subscribe: (onChange: () => void) => () => void;
   /** A source is one key or one finger. */
   press(source: string, action: Action): void;
-  steer(source: string, vector: Vec2): void;
+  /** A finger takes the stick. Both answer false when it does not hold the stick. */
+  grip(source: string, vector: Vec2): boolean;
+  steer(source: string, vector: Vec2): boolean;
   release(source: string): void;
   open(panel: Panel): void;
   /** Does nothing unless this panel is on top. */

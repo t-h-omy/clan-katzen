@@ -74,6 +74,7 @@ h3 {
 .stage {
   position: fixed;
   inset: 0;
+  touch-action: none;
 }
 
 /* Opaque screens cover it. Hidden, it keeps its size and costs no compositing. */

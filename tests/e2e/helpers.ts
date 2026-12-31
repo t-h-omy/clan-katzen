@@ -8,7 +8,10 @@ export const button = (page: Page, name: string | RegExp) =>
 export const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
 /** Panels and questions ignore presses for 400 ms, so that a double click cannot hit them. */
 export const settled = (page: Page) => page.waitForTimeout(500);
-/** Presses while the panel ignores presses. A slow machine gets ten times as long for it. */
+/**
+ * Presses while the panel ignores presses. A slow machine gets ten times as long for it. Not
+ * at once, since the second half of a double press never reaches the panel at all.
+ */
 export async function pressEarly(panel: Locator, press: () => Promise<void>) {
   // Unlike the locator, this still works if the press has closed the panel.
   const opened = await panel.evaluateHandle((dialog: HTMLElement) => {
@@ -16,6 +19,7 @@ export async function pressEarly(panel: Locator, press: () => Promise<void>) {
     dialog.style.setProperty('--settle-ms', String(Number(settleMs) * 10));
     return dialog;
   });
+  await settled(panel.page());
   await press();
   await opened.evaluate((dialog) => {
     dialog.style.removeProperty('--settle-ms');
