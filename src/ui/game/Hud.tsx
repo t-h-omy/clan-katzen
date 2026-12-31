@@ -1,20 +1,23 @@
 import type { ReactNode } from 'react';
 import { useLayoutEffect, useRef } from 'react';
 import { text } from '../../game/content/de.ts';
+import { HEALER_DEN, PILE } from '../../game/core/content.ts';
+import { aimOf } from '../aim.ts';
 import type { Bindings } from '../bindings.ts';
 import { Portrait } from '../cat.tsx';
 import { clockText } from '../time.ts';
 import { Icon } from './icons.tsx';
 import { Minimap } from './Minimap.tsx';
 import { goalName, placeOf, zoneName } from './places.ts';
-import type { Play, PlayView } from './port.ts';
+import type { News, Note, Play, PlayView } from './port.ts';
+import { isHerb, portionText, thingName } from './things.tsx';
 import { TouchControls } from './TouchControls.tsx';
-import { useBrief, useVitals } from './use-play.ts';
+import { useBrief, useTurn, useVitals } from './use-play.ts';
 
 const BRIEF_MS = 1500;
-/** A whole sentence takes longer to read. */
-const REFUSAL_MS = 3000;
-const BAG_PIECES = 4;
+/** A whole sentence takes longer to read, and news may hold several. */
+const NOTE_MS = 3000;
+const NEWS_MS = 5000;
 const VITALS = [
   ['hp', 'heart'],
   ['stamina', 'bolt'],
@@ -22,8 +25,31 @@ const VITALS = [
   ['energy', 'moon'],
 ] as const;
 
-export const pileState = (portions: number) =>
-  portions <= 6 ? 'critical' : portions <= 15 ? 'scarce' : portions <= 23 ? 'enough' : 'good';
+function noteText(note: Note, herbSlots: number): string {
+  switch (note.kind) {
+    case 'prey': {
+      const portions = portionText(note.portions);
+      return text('note.prey', { thing: thingName(note.prey), portions });
+    }
+    case 'herb':
+      return text('note.herb', { thing: thingName(note.herb) });
+    case 'refused':
+      return text(`note.${note.reason}`, { max: herbSlots });
+  }
+}
+const newsText = (news: News): string =>
+  text(`news.${news.kind}`, {
+    ...('day' in news && { day: news.day }),
+    ...('portions' in news && { portions: portionText(news.portions) }),
+  });
+
+/** What the button of the current target does. */
+function promptText(atlas: Play['atlas'], { target, thing, prey, herbs }: PlayView): string {
+  if (thing) return text(isHerb(thing) ? 'hud.gather' : 'hud.take', { thing: thingName(thing) });
+  if (target === PILE && prey.length > 0) return text('hud.deliver');
+  if (target === HEALER_DEN && herbs.length > 0) return text('hud.deliverHerbs');
+  return target ? text('hud.look', { place: placeOf(atlas, target).name }) : '';
+}
 
 export function Hud({
   play,
@@ -41,17 +67,22 @@ export function Hud({
 }) {
   const root = useRef<HTMLElement>(null);
   const vitals = useVitals(play);
-  const arrived = useBrief(view.zone, BRIEF_MS, true);
+  const arrived = useBrief(view.zone, BRIEF_MS, { showFirst: true });
   const found = useBrief(view.found, BRIEF_MS);
-  const unknown = useBrief(view.unknownPresses, REFUSAL_MS);
+  const note = useBrief(view.note, NOTE_MS);
+  // Nobody asked for it, so nobody would miss what a panel has covered.
+  const news = useBrief(view.news, NEWS_MS, { hold: view.panel !== undefined || view.away });
   const saved = useBrief(view.save === 'saved' ? view.save : undefined, 1000);
-  const warning = view.warning;
+  const { warning } = view;
+  // In the same order as below.
+  const turn = useTurn(warning ?? view.blocked ?? found ?? note ?? news ?? arrived);
   const { atlas } = play;
   const { goal, target, via } = view;
-  // Before a panel opens, so that the panel gives the focus back to the game.
+  // Some buttons go away with what they did and take the focus along. Before a panel opens,
+  // so that the panel gives the focus back to the game.
   useLayoutEffect(() => {
-    root.current?.focus();
-  }, []);
+    if (document.activeElement === document.body) root.current?.focus();
+  });
 
   let banner = '';
   if (warning) {
@@ -63,7 +94,8 @@ export function Hud({
   } else if (view.blocked) banner = text('hud.blocked', { zone: zoneName(view.blocked) });
   // A discovery is told only once, so the answer to a press waits for it.
   else if (found) banner = text('hud.found', { place: placeOf(atlas, found).name });
-  else if (unknown) banner = text('hud.unknownPlace');
+  else if (note) banner = noteText(note, play.limits.herbs);
+  else if (news) banner = news.map(newsText).join(' ');
   else if (arrived) banner = zoneName(arrived);
 
   const goalText =
@@ -110,9 +142,9 @@ export function Hud({
           })}
         </div>
         <p className="supply">
-          <span>{text('hud.bag', { count: view.bag, max: BAG_PIECES })}</span>
+          <span>{text('hud.bag', { count: view.prey.length, max: play.limits.prey })}</span>
           <span>
-            {text('hud.pile', { count: view.pile, state: text(`pile.${pileState(view.pile)}`) })}
+            {text('hud.pile', { count: view.pile, state: text(`pile.${view.pileState}`) })}
           </span>
         </p>
       </section>
@@ -138,6 +170,15 @@ export function Hud({
           >
             {minimap && <Minimap atlas={atlas} view={view} />}
             <Icon name="map" />
+          </button>
+          <button
+            type="button"
+            aria-label={text('hud.openBag')}
+            onClick={() => {
+              play.open('bag');
+            }}
+          >
+            <Icon name="bag" />
           </button>
           <button
             type="button"
@@ -178,7 +219,7 @@ export function Hud({
           </button>
         )}
         <p role="status" className="banner">
-          {banner}
+          {banner && <span key={turn}>{banner}</span>}
         </p>
       </div>
       {children}
@@ -188,13 +229,13 @@ export function Hud({
           <button
             type="button"
             className="prompt"
-            onClick={() => {
-              play.press('prompt', 'interact');
-              play.release('prompt');
+            data-aim={target}
+            onClick={(event) => {
+              play.use(aimOf(event) ?? target);
             }}
           >
             {!view.touch && <kbd>{bindings.interact.label}</kbd>}
-            {text('hud.look', { place: placeOf(atlas, target).name })}
+            {promptText(atlas, view)}
           </button>
         )}
         {view.touch && !view.panel && !view.away && <TouchControls play={play} view={view} />}

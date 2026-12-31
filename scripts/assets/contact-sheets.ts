@@ -8,10 +8,12 @@ import type { Pose } from '../../src/game/presentation/cat/pose.ts';
 import { DIRECTIONS, POSE_FRAMES } from '../../src/game/presentation/cat/pose.ts';
 import type { Raster } from '../../src/game/presentation/cat/render.ts';
 import { renderCat, renderPortrait } from '../../src/game/presentation/cat/render.ts';
+import { paintProp, PROP_KINDS, VARIANTS } from '../../src/game/presentation/world/props.ts';
+import { paintThing, THING_KINDS } from '../../src/game/presentation/world/things.ts';
 import { encodePng } from './png.ts';
 
 const folder = process.argv[2] ?? 'test-results/contact-sheets';
-const GROUND = [0x6f, 0x86, 0x55, 255];
+const GROUND = [0x6f, 0x86, 0x55];
 
 /** Rows of rasters on grass green, enlarged without smoothing. */
 function sheet(rows: Raster[][], zoom: number): Raster {
@@ -23,11 +25,15 @@ function sheet(rows: Raster[][], zoom: number): Raster {
     for (let x = 0; x < width; x += 1) {
       const [px, py] = [Math.floor(x / zoom), Math.floor(y / zoom)];
       const raster = rows[Math.floor(py / cell)]?.[Math.floor(px / cell)];
-      const from = raster && ((py % cell) * raster.width + (px % cell)) * 4;
-      const isSolid =
-        raster && from !== undefined && px % cell < raster.width && raster.data[from + 3];
-      const pixel = isSolid ? raster.data.subarray(from, from + 4) : GROUND;
-      data.set(pixel, (y * width + x) * 4);
+      const isInside = raster !== undefined && px % cell < raster.width;
+      const from = isInside ? ((py % cell) * raster.width + (px % cell)) * 4 : 0;
+      const share = isInside ? (raster.data[from + 3] ?? 0) / 255 : 0;
+      const at = (y * width + x) * 4;
+      GROUND.forEach((ground, channel) => {
+        const color = share > 0 ? (raster?.data[from + channel] ?? 0) : 0;
+        data[at + channel] = ground + (color - ground) * share;
+      });
+      data[at + 3] = 255;
     }
   }
   return { width, height, data };
@@ -98,4 +104,18 @@ save(
     ),
   ),
   2,
+);
+save(
+  'world-props',
+  PROP_KINDS.map((kind) =>
+    Array.from({ length: VARIANTS }, (_, variant) => paintProp(kind, variant).raster),
+  ),
+);
+save(
+  'world-things',
+  THING_KINDS.map((kind) => [
+    paintThing(kind, { dot: 1 }).raster,
+    paintThing(kind, { dot: 1, isOld: true }).raster,
+  ]),
+  6,
 );

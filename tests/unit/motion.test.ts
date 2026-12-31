@@ -5,9 +5,9 @@ import { content } from '../../src/game/content/index.ts';
 import { checkState } from '../../src/game/core/check-state.ts';
 import type { Command, DomainFact } from '../../src/game/core/commands.ts';
 import type { PortalDef } from '../../src/game/core/content.ts';
-import type { GameState, NpcState, Position, Vec2, ZoneId } from '../../src/game/core/state.ts';
+import type { GameState, Position, Vec2, ZoneId } from '../../src/game/core/state.ts';
 import type { Target } from '../../src/game/systems/interaction.ts';
-import { targetsInRange } from '../../src/game/systems/interaction.ts';
+import { nearestTo, targetsInRange } from '../../src/game/systems/interaction.ts';
 import type { IsOpen } from '../../src/game/systems/motion.ts';
 import {
   blockedPortal,
@@ -26,26 +26,16 @@ const { radius } = balance.movement;
 const everywhere: IsOpen = () => true;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const companion = (id: string, pos: Position): NpcState => ({
-  id,
-  role: 'warrior',
-  clan: 'thunder',
-  pos,
-  facing: { x: 0, y: 1 },
-  gait: 'idle',
-  hp: 100,
-  injury: 'none',
-  activity: 'follow',
-  binding: { kind: 'companion', id: 'player' },
-  memories: [],
-});
-
+const FRIENDS = ['amber', 'birch'];
 function gameAt(pos: Position, companions: readonly Vec2[] = []): GameState {
   const state = sliceGame();
   state.player.pos = { ...pos };
   companions.forEach(({ x, y }, index) => {
-    const id = `friend${String(index)}`;
-    state.npcs[id] = companion(id, { zone: pos.zone, x, y });
+    const friend = state.npcs[FRIENDS[index] ?? ''];
+    if (!friend) throw new Error('no such friend');
+    friend.pos = { zone: pos.zone, x, y };
+    friend.activity = 'follow';
+    friend.binding = { kind: 'companion', id: 'player' };
   });
   return state;
 }
@@ -318,7 +308,7 @@ describe('companions', () => {
     send({ type: 'SetCrouch', on: true });
     go(1, 0);
     run(10);
-    expect(now().npcs['friend0']?.gait).toBe('crouch');
+    expect(now().npcs['amber']?.gait).toBe('crouch');
   });
 
   it('jump closer only after two seconds out of sight', () => {
@@ -336,7 +326,7 @@ describe('companions', () => {
     if (!far) throw new Error('no far point');
     expect(distance(from, far)).toBeGreaterThan(35);
     const { run, now } = start(gameAt({ zone: portal.zone, ...from }, [far]));
-    const gap = () => distance(now().npcs['friend0']?.pos ?? far, from);
+    const gap = () => distance(now().npcs['amber']?.pos ?? far, from);
     run(39);
     expect(gap()).toBeGreaterThan(15);
     run(1);
@@ -363,8 +353,7 @@ describe('companions', () => {
     expect(Object.values(copy.npcs).some(({ follow }) => (follow?.path.length ?? 0) > 0)).toBe(
       true,
     );
-    const rules = { ...rulesForState, npcIds: ['friend0', 'friend1'] };
-    expect(checkState(JSON.parse(JSON.stringify(copy)), rules)).toMatchObject({ ok: true });
+    expect(checkState(JSON.parse(JSON.stringify(copy)), rulesForState)).toMatchObject({ ok: true });
     const second = start(copy);
     first.run(50);
     second.run(50);
@@ -393,7 +382,7 @@ describe('SIM-04 pauses', () => {
   });
 });
 
-describe('targetsInRange', () => {
+describe('things in reach', () => {
   const target = (id: string, kind: Target['kind'], x: number, zone: ZoneId = 'camp') => ({
     id,
     kind,
@@ -414,5 +403,17 @@ describe('targetsInRange', () => {
       1.25,
     );
     expect(found.map(({ id }) => id)).toEqual(['task', 'near', 'a', 'b', 'stone']);
+  });
+  it('gives the closest one to a press, whatever its kind, and the ID settles a tie', () => {
+    const nearest = (x: number, range: number, ...targets: Target[]) =>
+      nearestTo({ zone: 'camp', x, y: 0 }, targets, range)?.id;
+    const quest = target('task', 'quest', 1);
+    const mouse = target('mouse', 'collectible', 0.4);
+    expect(nearest(0, 1, quest, mouse)).toBe('mouse');
+    expect(nearest(0.8, 1, quest, mouse)).toBe('task');
+    expect(nearest(0, 1, target('b', 'npc', 1), target('a', 'place', -1))).toBe('a');
+    expect(nearest(0, 1, target('far', 'npc', 1.01), target('other', 'npc', 0, 'sand'))).toBe(
+      undefined,
+    );
   });
 });

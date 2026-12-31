@@ -4,8 +4,26 @@ import type { Play } from './port.ts';
 export const usePlayView = (play: Play) => useSyncExternalStore(play.subscribe, play.view);
 export const useVitals = (play: Play) => useSyncExternalStore(play.subscribe, play.vitals);
 
-/** Shows every new value for a moment. The first one only if asked. */
-export function useBrief<T>(value: T | undefined, ms: number, showFirst = false): T | undefined {
+/** Rises with every new value. As a key it lets the same words count as a new message. */
+export function useTurn(value: unknown): number {
+  const [last, setLast] = useState(value);
+  const [turn, setTurn] = useState(0);
+  if (value !== last) {
+    setLast(value);
+    setTurn(turn + 1);
+  }
+  return turn;
+}
+
+/**
+ * Shows every new value for a moment. The first one only if asked. While it is held, the
+ * moment has not begun.
+ */
+export function useBrief<T>(
+  value: T | undefined,
+  ms: number,
+  { showFirst = false, hold = false } = {},
+): T | undefined {
   const [last, setLast] = useState(value);
   const [shown, setShown] = useState(showFirst ? value : undefined);
   if (value !== last) {
@@ -13,13 +31,13 @@ export function useBrief<T>(value: T | undefined, ms: number, showFirst = false)
     setShown(value);
   }
   useEffect(() => {
-    if (shown === undefined) return;
+    if (shown === undefined || hold) return;
     const timer = setTimeout(() => {
       setShown(undefined);
     }, ms);
     return () => {
       clearTimeout(timer);
     };
-  }, [shown, ms]);
+  }, [shown, ms, hold]);
   return shown;
 }

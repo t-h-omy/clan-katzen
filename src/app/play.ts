@@ -1,33 +1,62 @@
 import type { Balance } from '../game/core/balance.ts';
-import { Accumulator } from '../game/core/clock.ts';
-import type { DomainFact, RestMode } from '../game/core/commands.ts';
+import { Accumulator, calendarAt } from '../game/core/clock.ts';
+import type { Command, DomainFact, ModalCommand } from '../game/core/commands.ts';
 import type { ContentPack } from '../game/core/content.ts';
+import { HEALER_DEN, PILE } from '../game/core/content.ts';
+import type { Id } from '../game/core/ids.ts';
+import type { PauseReason } from '../game/core/leases.ts';
+import { portionsOf } from '../game/core/ledger.ts';
 import type { SlotId } from '../game/core/save.ts';
 import type { Session } from '../game/core/session.ts';
-import type { SceneFrame } from '../game/core/stage.ts';
+import type { SceneFrame, SceneThing } from '../game/core/stage.ts';
 import type { GameState, Position, PreyItem, SaveReason, Vec2 } from '../game/core/state.ts';
 import { canTrack } from '../game/core/tracking.ts';
 import type { SaveFile, SlotStore } from '../game/persistence/slot-store.ts';
+import type { Collecting } from '../game/systems/collecting.ts';
+import { GATHER } from '../game/systems/collecting.ts';
+import type { Food } from '../game/systems/food.ts';
+import { oldestFresh } from '../game/systems/food-items.ts';
+import type { MealForecast } from '../game/systems/forecast.ts';
 import type { Target } from '../game/systems/interaction.ts';
-import { targetsInRange } from '../game/systems/interaction.ts';
+import { isInRange, nearestTo, targetsInRange } from '../game/systems/interaction.ts';
 import { blockedPortal, isOpenZone, maxStamina } from '../game/systems/motion.ts';
 import type { Resting, RestOption } from '../game/systems/rest.ts';
 import { canCheckpoint, canSaveByHand } from '../game/systems/saving.ts';
 import { exitOf } from '../game/world/portals.ts';
 import { standsAt } from '../game/world/validate-maps.ts';
 import type { World } from '../game/world/world.ts';
-import type { Goal, Panel, Play, PlayView, RestAnswer, WakeReport } from '../ui/game/port.ts';
+import type {
+  Goal,
+  News,
+  Note,
+  Panel,
+  Play,
+  PlayView,
+  RestAnswer,
+  WakeReport,
+} from '../ui/game/port.ts';
+import { PILE_STATES, TOGGLED } from '../ui/game/port.ts';
+import { heapOf } from './heap.ts';
 import type { HoldModes } from './input/router.ts';
 import { InputRouter } from './input/router.ts';
+import { newsFrom } from './news.ts';
 import { createSaver } from './slots/saver.ts';
 
-/** A press this close to a place in reach opens it. */
+/** A press this close to something in reach uses it. */
 const PRESS_REACH = 1.5;
+/** A press this close to a thing out of reach means that thing. */
+const THING_REACH = 1;
 /** Farther ones are only marked. A den or a tree is wider than the spot that counts. */
 const MARK_REACH = 2.5;
 const WARNING_MS = 1500;
 const RETURN_STEPS = 1800;
 const NO_WAY = { way: [], via: undefined, waypoint: undefined };
+/** Why the world stands still. All other panels are the player's own pause. */
+const REASONS: Partial<Record<Panel, PauseReason>> = {
+  map: 'map',
+  bag: 'inventory',
+  place: 'dialog',
+};
 const answer = (option: RestOption): RestAnswer => {
   if (!option.ok) return { ok: false, reason: option.reason };
   const { forecast, meetingDay } = option;
@@ -59,8 +88,11 @@ export interface PlaySetup {
   world: World;
   content: ContentPack;
   balance: Balance;
-  /** The same rules that the session applies to a rest. */
+  /** The same rules that the session applies. */
   resting: Pick<Resting, 'options'>;
+  food: Pick<Food, 'isAt' | 'doubts' | 'ration'>;
+  collecting: Pick<Collecting, 'spots' | 'refusal'>;
+  forecast: (state: Readonly<GameState>) => MealForecast;
   options: PlayOptions;
   touch: boolean;
   download: (file: SaveFile) => void;
@@ -72,8 +104,10 @@ export interface RunningPlay extends Play {
   configure(options: PlayOptions): void;
   /** Forgets everything held. */
   dropInput: () => void;
-  /** Pressed on the world. Opens a place in reach and marks a farther one. */
-  pointAt(pos: Vec2): void;
+  /** What a press on this spot of the world means now. */
+  aimAt(pos: Vec2): Id | undefined;
+  /** Pressed on it in the world. Uses what is in reach and marks a farther place. */
+  pointAt(target: Id): void;
   leave: () => void;
   comeBack: () => void;
   setTouch(on: boolean): void;
@@ -85,8 +119,14 @@ interface Guide extends Pick<PlayView, 'way' | 'via'> {
   waypoint: Vec2 | undefined;
 }
 
-const portionsOf = (items: readonly PreyItem[]) =>
-  items.reduce((sum, item) => sum + item.remainingPortions, 0);
+type Refusal = Extract<Note, { kind: 'refused' }>['reason'];
+
+/** Prey on the ground or a herb to gather. */
+interface Thing extends Target {
+  kind: 'collectible';
+  look: SceneThing;
+}
+const isThing = (target: Target): target is Thing => target.kind === 'collectible';
 /** Eighths of a turn from north, clockwise. */
 const eighths = (x: number, y: number) => (Math.round((Math.atan2(x, -y) / Math.PI) * 4) + 8) % 8;
 const mix = (from: number, to: number, share: number) => from + (to - from) * share;
@@ -97,6 +137,9 @@ export function createPlay({
   content,
   balance,
   resting,
+  food,
+  collecting,
+  forecast,
   ...setup
 }: PlaySetup): RunningPlay {
   let { options, touch } = setup;
@@ -119,17 +162,22 @@ export function createPlay({
   let isAway = false;
   let chosen: string | undefined;
   let found: string | undefined;
+  let note: Note | undefined;
+  /** The last thing that the cat reached for. The next step answers. */
+  let asked: Id | undefined;
+  let news: readonly News[] | undefined;
   let warning: PlayView['warning'];
   let warningExpires = 0;
   let frameWarnings: NonNullable<PlayView['warning']> = [];
   let goal: Goal | undefined = state.world.target;
   let guide: Guide = NO_WAY;
-  let unknownPresses = 0;
   const accumulator = new Accumulator();
   const router = new InputRouter(() => options);
   const listeners = new Set<() => void>();
+  const reach = balance.movement.interactionRange;
   const places = content.pois.map(({ id, zone, x, y }): Target => {
-    return { id, kind: 'place', pos: { zone, x, y } };
+    const isSupply = id === PILE || id === HEALER_DEN;
+    return { id, kind: isSupply ? 'supply' : 'place', pos: { zone, x, y } };
   });
   const saver = createSaver({
     store: setup.store,
@@ -141,13 +189,39 @@ export function createPlay({
     },
   });
 
-  const targets = () => targetsInRange(state.player.pos, places, balance.movement.interactionRange);
+  const isOld = ({ spoilAtTick }: PreyItem) => calendarAt(spoilAtTick).day - state.day < 2;
+  const heap = (): SceneThing[] => {
+    const pile = places.find(({ id }) => id === PILE);
+    const isHere = pile?.pos.zone === state.player.pos.zone;
+    return isHere ? heapOf(state.freshKill, pile.pos, isOld) : [];
+  };
+  /** Everything in this zone that can be picked up. */
+  const things = (): Thing[] => {
+    const { zone } = state.player.pos;
+    const asThing = (look: SceneThing): Thing => ({
+      id: look.id,
+      kind: 'collectible',
+      pos: { zone, ...look.pos },
+      look,
+    });
+    return [
+      ...state.world.zones[zone].ground.map(({ item, pos }) =>
+        asThing({ id: item.id, kind: item.kind, pos, isOld: isOld(item) }),
+      ),
+      ...collecting
+        .spots(state)
+        .map(({ id, herb, x, y }) => asThing({ id, kind: herb, pos: { x, y }, isOld: false })),
+    ];
+  };
+  const targets = () => targetsInRange(state.player.pos, [...places, ...things()], reach);
   const currentTarget = (inReach = targets()) =>
     inReach.find(({ id }) => id === chosen) ?? inReach[0];
 
   const buildView = (): PlayView => {
     const { player, world: known } = state;
     const inReach = targets();
+    const target = currentTarget(inReach);
+    const pile = portionsOf(state.freshKill);
     const blocked = blockedPortal(state, world);
     const { way, via, waypoint } = guide;
     const [dx, dy] = waypoint
@@ -162,13 +236,17 @@ export function createPlay({
       y: Math.floor(player.pos.y),
       facing: eighths(player.facing.x, player.facing.y),
       maxStamina: maxStamina(player, balance),
-      bag: player.prey.length,
-      pile: portionsOf(state.freshKill),
-      target: currentTarget(inReach)?.id,
+      prey: player.prey,
+      herbs: player.herbs,
+      pile,
+      pileState: PILE_STATES[balance.food.bands.filter((from) => pile >= from).length] ?? 'good',
+      target: target?.id,
       targets: inReach.length,
+      thing: target && isThing(target) ? target.look.kind : undefined,
       blocked: blocked && world.portals.find(({ id }) => id === blocked.to)?.zone,
-      unknownPresses,
       found,
+      note,
+      news,
       warning,
       zones: known.zones,
       discoveries: known.discoveries,
@@ -184,6 +262,7 @@ export function createPlay({
       problem: status.kind === 'unsaved' ? status.problem : undefined,
       canSave: canSaveByHand(state),
       wake,
+      report: state.chronicle.reports.at(-1),
     };
   };
   let view = buildView();
@@ -199,7 +278,7 @@ export function createPlay({
     const [best] = content.pois
       .filter((poi) => (place ? poi.id === place : poi.zone === zone))
       .flatMap((poi) =>
-        standsAt(world, poi, balance.movement.interactionRange).flatMap((point) => {
+        standsAt(world, poi, reach).flatMap((point) => {
           const route = world.route(state.player.pos, { zone: poi.zone, ...point });
           return route ? [{ point, route }] : [];
         }),
@@ -212,26 +291,43 @@ export function createPlay({
     const via = world.portals.find(({ id }) => id === next.to)?.zone;
     return { way, via, waypoint: exitOf(next, world.grids[next.zone]) };
   };
+  const refuse = (reason: Refusal) => {
+    note = { kind: 'refused', reason };
+  };
+  /** Answers that something else has overtaken. */
+  const forget = (...reasons: Refusal[]) => {
+    if (note?.kind === 'refused' && reasons.includes(note.reason)) note = undefined;
+  };
   /** The simulation owns the goal. */
   const followGoal = () => {
     goal = state.world.target;
     guide = (goal && wayTo(goal)) ?? NO_WAY;
-    unknownPresses = 0;
+    forget('unknownPlace', 'tooFar');
+  };
+  /** For the next step. False if the session does not take it. */
+  const enqueue = (command: Command): boolean => {
+    seq += 1;
+    const { generation } = session;
+    const step = state.world.activeStep;
+    return session.enqueue({ generation, step, seq, command }).status === 'queued';
+  };
+  /** At once, for the panel on top. Undefined if it is not possible now. */
+  const transact = (panel: Panel, command: ModalCommand): readonly DomainFact[] | undefined => {
+    if (isAway || panels.at(-1) !== panel || session.view().dead) return undefined;
+    seq += 1;
+    const { generation, revision: expectedRevision } = session;
+    const outcome = session.transact({ generation, lease: panel, expectedRevision, seq, command });
+    if (outcome.status !== 'applied') return undefined;
+    state = session.snapshot();
+    before = state.player.pos;
+    return outcome.facts;
   };
   const setGoal = (next: Goal | undefined): boolean => {
     if (next && !(canTrack(state, next, content) && wayTo(next))) return false;
-    seq += 1;
-    const { generation } = session;
     const command = { type: 'Track', target: next } as const;
-    if (panels.at(-1) !== 'map') {
-      // The next step takes it, and only then does the marker change.
-      const step = state.world.activeStep;
-      return session.enqueue({ generation, step, seq, command }).status === 'queued';
-    }
-    const expectedRevision = session.revision;
-    const intent = { generation, lease: 'map', expectedRevision, seq, command };
-    if (session.transact(intent).status !== 'applied') return false;
-    state = session.snapshot();
+    // The next step takes it, and only then does the marker change.
+    if (panels.at(-1) !== 'map') return enqueue(command);
+    if (!transact('map', command)) return false;
     followGoal();
     publish();
     return true;
@@ -257,26 +353,32 @@ export function createPlay({
     return true;
   };
 
+  const hear = (facts: readonly DomainFact[]) => {
+    const heard = newsFrom(facts, state.player.pos.zone === 'camp');
+    if (heard.length > 0) news = heard;
+  };
   /** The same for a step and a rest. Only the way to show warnings differs. */
   const takeFacts = (facts: readonly DomainFact[]) => {
     for (const fact of facts) {
       if (fact.type === 'placeFound') {
         found = fact.payload.place;
-        unknownPresses = 0;
+        forget('unknownPlace');
       }
       // GDD §18.1: after the day's tasks and states exist, outside as well once safe.
       if (fact.type === 'dayOpened' && state.player.hp > 0) requestSave('day');
+      if (fact.type === 'herbPicked') note = { kind: 'herb', herb: fact.payload.kind };
+      if (fact.type === 'preyCollected') {
+        const { itemId, portions } = fact.payload;
+        const item = state.player.prey.find(({ id }) => id === itemId);
+        if (item) note = { kind: 'prey', prey: item.kind, portions };
+      }
     }
     if (state.world.target !== goal) followGoal();
   };
 
   const runStep = (): boolean => {
     if (saveQueued) return false;
-    for (const command of router.commands()) {
-      seq += 1;
-      const { generation } = session;
-      session.enqueue({ generation, step: state.world.activeStep, seq, command });
-    }
+    for (const command of router.commands()) enqueue(command);
     before = state.player.pos;
     const { state: next, facts, advanced } = session.step();
     state = next;
@@ -299,7 +401,13 @@ export function createPlay({
         frameWarnings = [...frameWarnings, { ...fact.payload, eventId: fact.eventId }];
     }
     takeFacts(facts);
+    hear(facts);
     if (before.zone !== state.player.pos.zone) followGoal();
+    if (advanced && asked !== undefined) {
+      // The cat may have walked on in the same moment.
+      canTake(asked);
+      asked = undefined;
+    }
     if (advanced && !session.view().paused && panels.length === 0 && !isAway && flushWhenSafe()) {
       return false;
     }
@@ -315,9 +423,10 @@ export function createPlay({
     accumulator.reset();
     before = state.player.pos;
   };
-  const hold = (owner: string, reason: 'user' | 'map' | 'dialog' | 'background') => {
+  const hold = (owner: string, reason: PauseReason) => {
     session.setLease({ type: 'acquire', owner, reason });
     router.clear();
+    asked = undefined;
     resetFrameClock();
   };
   const letGo = (owner: string) => {
@@ -328,9 +437,32 @@ export function createPlay({
   const open = (panel: Panel) => {
     if (panels.includes(panel)) return;
     panels = [...panels, panel];
-    hold(panel, panel === 'map' ? 'map' : panel === 'place' ? 'dialog' : 'user');
+    hold(panel, REASONS[panel] ?? 'user');
     publish();
   };
+  /** Says why not, unless an earlier press has already taken it. */
+  const canTake = (id: Id): boolean => {
+    const reason = collecting.refusal(state, id);
+    if (reason && reason !== 'gone') refuse(reason);
+    return !reason;
+  };
+  /** Opens a place in reach. A thing there is taken with the next step. */
+  const act = (target: Target) => {
+    const { id } = target;
+    chosen = id;
+    if (!isThing(target)) open('place');
+    else if (canTake(id)) {
+      asked = id;
+      const isHerb = content.herbSpots.some((spot) => spot.id === id);
+      enqueue(
+        isHerb ? { type: 'Interact', target: id, verb: GATHER } : { type: 'Collect', item: id },
+      );
+    }
+  };
+  const isInReach = (target: Target) => isInRange(state.player.pos, target, reach);
+  /** Undefined once it has been taken, or behind a passage. */
+  const targetOf = (id: Id): Target | undefined =>
+    [...places, ...things()].find((target) => target.id === id);
   const close = (panel: Panel) => {
     if (panels.at(-1) !== panel) return;
     panels = panels.slice(0, -1);
@@ -355,20 +487,10 @@ export function createPlay({
     if (hunger <= Math.min(...hungerWarnings)) return 'veryHungry';
     return hunger <= Math.max(...hungerWarnings) ? 'hungry' : undefined;
   };
-  const rest = (mode: RestMode): boolean => {
-    if (isAway || panels.at(-1) !== 'place' || session.view().dead) return false;
+  const rest: Play['rest'] = (mode) => {
     const was = state;
-    seq += 1;
-    const outcome = session.transact({
-      generation: session.generation,
-      lease: 'place',
-      expectedRevision: session.revision,
-      seq,
-      command: { type: 'Sleep', mode },
-    });
-    if (outcome.status !== 'applied') return false;
-    state = session.snapshot();
-    before = state.player.pos;
+    const facts = transact('place', { type: 'Sleep', mode });
+    if (!facts) return false;
     const [from, to] = [shown(was.player), shown(state.player)];
     wake = {
       mode,
@@ -378,10 +500,12 @@ export function createPlay({
         .map((stat) => ({ stat, before: from[stat], after: to[stat] }))
         .filter((change) => change.before !== change.after),
       hunger: hungerLevel(state.player.hunger),
-      newDay: outcome.facts.some(({ type }) => type === 'dayOpened'),
+      newDay: facts.some(({ type }) => type === 'dayOpened'),
     };
     replaceTop('place', 'rest');
-    takeFacts(outcome.facts);
+    takeFacts(facts);
+    // The report of a new day tells everything. After a nap the world does, once it moves on.
+    if (!wake.newDay) hear(facts);
     // The report holds the game, so this captures the exact morning.
     if (wake.newDay) flushWhenSafe();
     publish();
@@ -396,6 +520,13 @@ export function createPlay({
   return {
     look: state.player.appearance,
     atlas: content,
+    limits: {
+      prey: balance.food.preySlots,
+      herbs: balance.food.herbSlots,
+      pile: balance.food.pileCapacity,
+      stock: balance.herbs.maxStock,
+      rationDays: balance.food.ration.everyDays,
+    },
     view: () => view,
     vitals: () => session.view(),
     subscribe(onChange) {
@@ -411,17 +542,14 @@ export function createPlay({
       if (isAway || session.view().dead) return;
       const top = panels.at(-1);
       if (top) {
-        if (action === 'map' && top === 'map') close(top);
+        if (action === top && TOGGLED.includes(top)) close(top);
         return;
       }
       if (!router.press(source, action)) return;
-      if (action === 'pause' || action === 'map') open(action);
+      if (action === 'pause' || action === 'map' || action === 'bag') open(action);
       else if (action === 'interact') {
         const target = currentTarget();
-        if (target) {
-          chosen = target.id;
-          open('place');
-        }
+        if (target) act(target);
       } else if (action === 'cycle') {
         const inReach = targets();
         const index = inReach.findIndex(({ id }) => id === currentTarget(inReach)?.id);
@@ -429,24 +557,38 @@ export function createPlay({
       }
       publish();
     },
-    pointAt(pos) {
-      if (!canSteer()) return;
-      const { zone } = state.player.pos;
-      const near = (range: number) => targetsInRange({ zone, ...pos }, places, range);
-      const inReach = targets();
-      const pressed = near(PRESS_REACH).find((place) => inReach.includes(place));
-      if (pressed) {
-        chosen = pressed.id;
-        open('place');
-        return;
+    use(id) {
+      const target = targetOf(id);
+      if (!canSteer() || !target) return;
+      if (isInReach(target)) act(target);
+      else refuse('tooFar');
+      publish();
+    },
+    aimAt(pos) {
+      if (!canSteer()) return undefined;
+      const point = { zone: state.player.pos.zone, ...pos };
+      const near = nearestTo(point, targets(), PRESS_REACH);
+      const around = [
+        ...places.filter((place) => isInRange(point, place, MARK_REACH)),
+        ...things().filter((thing) => isInRange(point, thing, THING_REACH)),
+      ].filter((target) => !isInReach(target));
+      const farther = nearestTo(point, around, MARK_REACH);
+      // Things are small. Whoever points right at one does not mean the den beside it.
+      if (near && farther && isThing(farther)) {
+        return nearestTo(point, [near, farther], PRESS_REACH)?.id;
       }
-      const farther = near(MARK_REACH).find((place) => !inReach.includes(place));
-      if (!farther) return;
-      if (state.world.discoveries.includes(farther.id)) {
+      return (near ?? farther)?.id;
+    },
+    pointAt(id) {
+      const target = targetOf(id);
+      if (!canSteer() || !target) return;
+      if (isInReach(target)) act(target);
+      else if (isThing(target)) refuse('tooFar');
+      else if (state.world.discoveries.includes(id)) {
         // Marking the same place again changes nothing else.
-        unknownPresses = 0;
-        setGoal({ zone, place: farther.id });
-      } else unknownPresses += 1;
+        forget('unknownPlace', 'tooFar');
+        setGoal({ zone: target.pos.zone, place: id });
+      } else refuse('unknownPlace');
       publish();
     },
     grip: (source, vector) => canSteer() && router.grip(source, beyondDeadzone(vector)),
@@ -490,6 +632,29 @@ export function createPlay({
       };
     },
     rest,
+    supply() {
+      const { freshKill, tick, herbStock, schedule } = state;
+      const needs = Object.values(schedule.needs);
+      return {
+        atPile: food.isAt(state, PILE),
+        cats: needs.length,
+        fed: needs.filter(({ meal }) => meal !== undefined).length,
+        forecast: forecast(state),
+        oldest: oldestFresh(freshKill, tick)?.id,
+        doubts: { bag: food.doubts(state, 'bag'), pile: food.doubts(state, 'pile') },
+        herbs: herbStock,
+        ration: food.ration(state),
+      };
+    },
+    handle(command) {
+      const panel = panels.at(-1);
+      if (panel !== 'bag' && panel !== 'place') return false;
+      const facts = transact(panel, command);
+      if (!facts) return false;
+      takeFacts(facts);
+      publish();
+      return true;
+    },
     async save() {
       if (!canSaveByHand(state)) return;
       const { revision } = session;
@@ -559,6 +724,7 @@ export function createPlay({
             moving: !isPaused && before.zone === zone && (before.x !== x || before.y !== y),
           },
         ],
+        things: [...heap(), ...things().map(({ look }) => look)],
         zoom: options.zoom,
         motion: options.motion,
         outline: options.outline,

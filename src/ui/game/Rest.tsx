@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { RestMode } from '../../game/core/commands.ts';
 import { clockText } from '../time.ts';
+import { DayReport, reportTitle } from './DayReport.tsx';
 import { Panel } from './Panel.tsx';
 import type { Play, PlayView, RestAnswer, RestChoices as Choices, WakeReport } from './port.ts';
 
@@ -106,9 +107,9 @@ const SAVE_KEYS = {
   saved: 'wake.saved',
 } as const;
 
-/** Shown after a rest. A new day saves at once while this holds the game. */
+/** Shown after a rest. A new day reports the last one and saves while this holds the game. */
 export function WakePanel({ play, view, wake }: { play: Play; view: PlayView; wake: WakeReport }) {
-  const { save, problem } = view;
+  const { save, problem, report } = view;
   const close = () => {
     play.close('rest');
   };
@@ -121,17 +122,32 @@ export function WakePanel({ play, view, wake }: { play: Play; view: PlayView; wa
       tone="night"
       onClose={close}
       footer={
-        <button type="button" className="primary" data-first-focus="" onClick={close}>
-          {text('common.next')}
-        </button>
+        <>
+          <button type="button" className="primary" data-first-focus="" onClick={close}>
+            {text(wake.newDay ? 'report.begin' : 'common.next')}
+          </button>
+          {/* Stays, unlike the short message in the HUD, so nothing moves under a finger. */}
+          {wake.newDay && (
+            <p role="status" className="message">
+              {(save === 'pending' || save === 'saving' || save === 'saved') &&
+                text(SAVE_KEYS[save])}
+            </p>
+          )}
+        </>
       }
     >
       <p className="wake-time" id="wake-time">
         {text('wake.time', { day: wake.day, time: clockText(wake.minuteOfDay) })}
       </p>
-      {wake.newDay && <p>{text('wake.newDay')}</p>}
+      {wake.newDay && (
+        <p role="alert" className="problem">
+          {save === 'unsaved' &&
+            problem &&
+            [text('pause.unsaved'), text(`problem.${problem}`), retry()].join(' ')}
+        </p>
+      )}
       {wake.changes.length > 0 && (
-        <dl className="wake-changes">
+        <dl className="figures">
           {wake.changes.map(({ stat, before, after }) => (
             <div key={stat}>
               <dt>{text(STAT_KEYS[stat])}</dt>
@@ -148,18 +164,14 @@ export function WakePanel({ play, view, wake }: { play: Play; view: PlayView; wa
           {text(`wake.${wake.hunger}`)}
         </p>
       )}
-      {/* Stays, unlike the short message in the HUD, so nothing moves under a finger. */}
-      {wake.newDay && (
+      {wake.newDay && report && (
         <>
-          <p role="status" className="message">
-            {(save === 'pending' || save === 'saving' || save === 'saved') && text(SAVE_KEYS[save])}
-          </p>
-          <p role="alert" className="problem">
-            {save === 'unsaved' &&
-              problem &&
-              [text('pause.unsaved'), text(`problem.${problem}`), retry()].join(' ')}
-          </p>
+          <h3>{reportTitle(report)}</h3>
+          <DayReport report={report} />
         </>
+      )}
+      {wake.newDay && play.supply().forecast.emergency && (
+        <p className="notice">{text('news.emergency')}</p>
       )}
     </Panel>
   );

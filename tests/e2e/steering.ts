@@ -70,11 +70,11 @@ export async function middle(locator: Locator): Promise<Spot> {
   return { x: x + width / 2, y: y + height / 2 };
 }
 /** Where a place, or a spot so many tiles above it, is on the screen while the cat stands. */
-export function spotOf(page: Page, { player }: GameState, id: string, above = 0): Spot {
+export function spotOf(page: Page, { player }: GameState, at: string | Spot, above = 0): Spot {
   const screen = page.viewportSize();
-  const place = content.pois.find((poi) => poi.id === id);
+  const place = typeof at === 'string' ? content.pois.find((poi) => poi.id === at) : at;
   const map = content.zones.find((zone) => zone.id === player.pos.zone);
-  if (!screen || !place || !map) throw new Error(`${id} is not on the screen`);
+  if (!screen || !place || !map) throw new Error(`${JSON.stringify(at)} is not on the screen`);
   const still = { heading: undefined, nowMs: 0, motion: false, zoom: 1 };
   const view = new Camera().update({ zone: map.id, map, screen, player: player.pos, ...still });
   return {

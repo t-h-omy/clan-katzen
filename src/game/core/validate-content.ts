@@ -1,5 +1,5 @@
 import type { ContentPack, Effect, Place, Proof, QuestDef } from './content.ts';
-import { PREY_KINDS, ZONE_IDS } from './state.ts';
+import { HERBS, PREY_KINDS, ZONE_IDS } from './state.ts';
 
 /** Lists every broken reference or value. An empty list means the pack is usable. */
 export function validateContent(pack: ContentPack): string[] {
@@ -104,12 +104,20 @@ export function validateContent(pack: ContentPack): string[] {
     }
   }
 
-  for (const npc of pack.npcs) {
-    text(`npc:${npc.id}`, npc.nameKey);
-    for (const id of npc.mentorOf) {
-      if (id !== 'player') reference(`npc:${npc.id}`, 'npc', npcs, id);
+  for (const herb of HERBS) text('herb', `herb.${herb}`);
+
+  for (const { id, nameKey, mentorOf, nest } of pack.npcs) {
+    const path = `npc:${id}`;
+    text(path, nameKey);
+    for (const pupil of mentorOf) if (pupil !== 'player') reference(path, 'npc', npcs, pupil);
+    if (!pack.sockets.some((socket) => socket.id === nest && socket.tag === 'sleep')) {
+      report(path, `no nest ${nest}`);
     }
   }
+  unique(
+    'nest',
+    pack.npcs.map(({ nest }) => nest),
+  );
 
   const checkProof = (path: string, proof: Proof) => {
     switch (proof.kind) {

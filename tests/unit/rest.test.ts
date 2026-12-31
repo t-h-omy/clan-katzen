@@ -4,7 +4,7 @@ import { content } from '../../src/game/content/index.ts';
 import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
 import type { DomainFact, ModalCommand, RestMode } from '../../src/game/core/commands.ts';
 import type { Session } from '../../src/game/core/session.ts';
-import { createBoundary } from '../../src/game/systems/calendar.ts';
+import { calendarTasks, createBoundary } from '../../src/game/systems/calendar.ts';
 import { createResting, sleepingPlace } from '../../src/game/systems/rest.ts';
 import type { Rules } from '../../src/game/systems/session.ts';
 import { createSession } from '../../src/game/systems/session.ts';
@@ -45,7 +45,7 @@ function rester(session: Session) {
 }
 
 const baseRules = (extra: Partial<Rules> = {}): Rules => ({
-  boundary: createBoundary(balance),
+  boundary: createBoundary(calendarTasks(balance)),
   rest: resting.rule,
   ...extra,
 });

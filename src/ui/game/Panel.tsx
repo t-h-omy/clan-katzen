@@ -1,19 +1,24 @@
 import type { ReactNode, SyntheticEvent } from 'react';
 import { useId, useLayoutEffect, useRef } from 'react';
 
+const firstOf = (dialog: HTMLDialogElement) =>
+  dialog.querySelector<HTMLElement>('[data-first-focus]');
 /** Returns the moment of opening. */
 function show(dialog: HTMLDialogElement): number {
   dialog.showModal();
-  dialog.querySelector<HTMLElement>('[data-first-focus]')?.focus();
+  firstOf(dialog)?.focus();
   return performance.now();
 }
+/** An action can remove or disable the button that has just been pressed. */
+const isFocusLost = () =>
+  document.activeElement === document.body || document.activeElement?.matches(':disabled');
 
 /**
  * Native modal dialog, so the focus stays inside and Escape closes it. Without
  * `onClose` only its own buttons lead out. It starts on the control marked
  * `data-first-focus`. Otherwise the browser takes the first control, or the
- * content itself while that scrolls. A tone darkens the world slowly unless
- * motion is reduced.
+ * content itself while that scrolls. It returns there if the focused control is
+ * gone. A tone darkens the world slowly unless motion is reduced.
  */
 export function Panel({
   title,
@@ -47,6 +52,10 @@ export function Panel({
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
   }, []);
+  useLayoutEffect(() => {
+    // While a question lies on top, nothing below it can take the focus.
+    if (ref.current?.open && isFocusLost()) firstOf(ref.current)?.focus({ preventScroll: true });
+  });
   /** The styles know how long. The clock ends it, even if an animation stands still. */
   const isSettling = ({ currentTarget, timeStamp }: SyntheticEvent<HTMLDialogElement>) => {
     const settleMs = getComputedStyle(currentTarget).getPropertyValue('--settle-ms');

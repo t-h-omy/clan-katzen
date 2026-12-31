@@ -8,6 +8,7 @@ export const ACTIONS = [
   'interact',
   'cycle',
   'map',
+  'bag',
   'pause',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -29,6 +30,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   interact: { code: 'KeyE', label: 'E' },
   cycle: { code: 'Tab', label: 'Tab' },
   map: { code: 'KeyM', label: 'M' },
+  bag: { code: 'KeyI', label: 'I' },
   pause: { code: 'KeyP', label: 'P' },
 };
 
@@ -63,10 +65,31 @@ export function bind(bindings: Bindings, action: Action, key: Key): Bindings {
   return next;
 }
 
-/** Damaged or double bindings fall back together, because a mix could collide. */
+/** Letters that sit in the same place on German, English and French keyboards. */
+const SPARE = Array.from('BGHJKLNOPRTUVXCDEFIS');
+/** The usual key of an action, or a free one if the player gave that key away. */
+function freeKey(action: Action, taken: ReadonlySet<unknown>): Key | undefined {
+  const usual = DEFAULT_BINDINGS[action];
+  if (!taken.has(usual.code)) return usual;
+  const label = SPARE.find((letter) => !taken.has(`Key${letter}`));
+  return label === undefined ? undefined : { code: `Key${label}`, label };
+}
+
+/**
+ * Damaged or double bindings fall back together, because a mix could collide. An
+ * action that is newer than the stored set only adds its own key.
+ */
 export function readBindings(stored: unknown): Bindings {
   if (typeof stored !== 'object' || stored === null) return DEFAULT_BINDINGS;
-  const found = stored as Partial<Record<Action, Partial<Record<keyof Key, unknown>>>>;
+  const found = { ...stored } as Partial<Record<Action, Partial<Record<keyof Key, unknown>>>>;
+  const taken = new Set(ACTIONS.map((action) => found[action]?.code));
+  for (const action of ACTIONS) {
+    if (Object.hasOwn(found, action)) continue;
+    const key = freeKey(action, taken);
+    if (!key) return DEFAULT_BINDINGS;
+    found[action] = key;
+    taken.add(key.code);
+  }
   const keys = ACTIONS.map((action): Key | undefined => {
     const { code, label } = found[action] ?? {};
     if (typeof code !== 'string' || typeof label !== 'string') return undefined;

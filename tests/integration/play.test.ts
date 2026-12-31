@@ -1,29 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { startPlay } from '../../src/app/game.ts';
 import { content } from '../../src/game/content/index.ts';
-import { memoryBackend } from '../../src/game/persistence/backend.ts';
-import { createSlotStore } from '../../src/game/persistence/slot-store.ts';
 import { NORMALS, seatsOf } from '../../src/game/world/portals.ts';
 import { createWorld } from '../../src/game/world/world.ts';
 import { atDen } from '../fixtures/den.ts';
-import { sliceGame } from '../fixtures/game.ts';
-import { codecFixture, toObject } from '../fixtures/saves.ts';
-
-async function setup(state = sliceGame()) {
-  const store = createSlotStore(memoryBackend(), codecFixture());
-  const created = await store.create('1', 0, state, false);
-  if (!created.ok) throw new Error('fixture save failed');
-  const files: Uint8Array[] = [];
-  const play = startPlay(state, {
-    store,
-    slotId: '1',
-    revision: created.revision,
-    options: { zoom: 1, motion: true, outline: false, sprint: 'hold', sneak: 'toggle' },
-    touch: true,
-    download: (file) => files.push(file.bytes),
-  });
-  return { play, state, files, store };
-}
+import { sliceGame, stock } from '../fixtures/game.ts';
+import { pressAt, setup } from '../fixtures/play.ts';
+import { toObject } from '../fixtures/saves.ts';
 
 describe('running game', () => {
   it('saves on a safe camp return after 90 active seconds outside', async () => {
@@ -270,7 +252,9 @@ describe('running game', () => {
     state.tutorial.stage = 'done';
     state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
     state.player.hp = 24;
+    // Food in the pile would help sooner.
     state.player.hunger = 59;
+    stock(state, 0);
     state.world.zones.sand.visited = true;
     state.world.activeStep = 1800;
     state.world.playedTime = 90000;
@@ -308,8 +292,10 @@ describe('running game', () => {
     expect(play.vitals().dead).toBe(true);
     play.press('map', 'map');
     // The den of the warriors, still unknown.
-    play.pointAt({ x: 35.5, y: 15.5 });
-    expect(play.view()).toMatchObject({ panel: undefined, unknownPresses: 0 });
+    pressAt(play, { x: 35.5, y: 15.5 });
+    play.pointAt('warriorDen');
+    play.use('warriorDen');
+    expect(play.view()).toMatchObject({ panel: undefined, note: undefined });
     const saved = await store.inspect('1');
     expect(saved.status).toBe('ready');
     if (saved.status !== 'ready') throw new Error('checkpoint unavailable');
@@ -462,6 +448,7 @@ describe('running game', () => {
   });
 
   describe('a press on the world', () => {
+    const unknown = { kind: 'refused', reason: 'unknownPlace' };
     const warriorDen = { zone: 'camp', place: 'warriorDen' };
     const at = (id: string, dx = 0, dy = 0) => {
       const place = content.pois.find((poi) => poi.id === id);
@@ -476,7 +463,7 @@ describe('running game', () => {
       play.frame(0);
       let ms = 0;
       const press = (pos: { x: number; y: number }) => {
-        play.pointAt(pos);
+        pressAt(play, pos);
         ms += 50;
         play.frame(ms);
         return play.view().goal;
@@ -489,7 +476,7 @@ describe('running game', () => {
       const { x, y } = play.view();
       expect(press(at('warriorDen'))).toEqual(warriorDen);
       expect(press(at('warriorDen'))).toEqual(warriorDen);
-      expect(play.view()).toMatchObject({ x, y, panel: undefined, unknownPresses: 0 });
+      expect(play.view()).toMatchObject({ x, y, panel: undefined, note: undefined });
       expect(play.view().distance).toBeGreaterThan(10);
       // The next one replaces it.
       expect(press(at('leaderDen'))).toEqual({ zone: 'camp', place: 'leaderDen' });
@@ -518,12 +505,16 @@ describe('running game', () => {
       const { play, press } = await inCamp('warriorDen');
       press(at('warriorDen'));
       expect(press(at('leaderDen'))).toEqual(warriorDen);
-      expect(play.view().unknownPresses).toBe(1);
+      const first = play.view().note;
+      expect(first).toEqual(unknown);
       expect(press(at('leaderDen'))).toEqual(warriorDen);
-      expect(play.view().unknownPresses).toBe(2);
+      const second = play.view().note;
+      expect(second).toEqual(unknown);
+      // A new object, so it shows again for the whole time.
+      expect(second).not.toBe(first);
       // Open ground is no place at all.
       press({ x: 30, y: 20 });
-      expect(play.view().unknownPresses).toBe(2);
+      expect(play.view().note).toBe(second);
       play.dispose();
     });
 
@@ -532,19 +523,19 @@ describe('running game', () => {
       // The first step finds what lies right beside the cat.
       press({ x: 30, y: 20 });
       press(at('leaderDen'));
-      expect(play.view().unknownPresses).toBe(1);
+      expect(play.view().note).toEqual(unknown);
       expect(press(at('warriorDen'))).toEqual(warriorDen);
-      expect(play.view().unknownPresses).toBe(0);
+      expect(play.view().note).toBeUndefined();
       press(at('leaderDen'));
-      expect(play.view().unknownPresses).toBe(1);
+      expect(play.view().note).toEqual(unknown);
       // Also with the goal that was already there.
       expect(press(at('warriorDen'))).toEqual(warriorDen);
-      expect(play.view().unknownPresses).toBe(0);
+      expect(play.view().note).toBeUndefined();
       press(at('leaderDen'));
-      expect(play.view().unknownPresses).toBe(1);
+      expect(play.view().note).toEqual(unknown);
       play.open('map');
       expect(play.setGoal({ zone: 'sand' })).toBe(true);
-      expect(play.view().unknownPresses).toBe(0);
+      expect(play.view().note).toBeUndefined();
       play.dispose();
     });
 
@@ -553,10 +544,10 @@ describe('running game', () => {
       state.world.discoveries = [];
       const { play } = await setup(state);
       play.frame(0);
-      play.pointAt(at('elderDen'));
-      expect(play.view()).toMatchObject({ found: undefined, unknownPresses: 1 });
+      pressAt(play, at('elderDen'));
+      expect(play.view()).toMatchObject({ found: undefined, note: unknown });
       play.frame(50);
-      expect(play.view()).toMatchObject({ found: 'apprenticeDen', unknownPresses: 0 });
+      expect(play.view()).toMatchObject({ found: 'apprenticeDen', note: undefined });
       play.dispose();
     });
 
@@ -569,10 +560,10 @@ describe('running game', () => {
       play.frame(50);
       expect(play.view()).toMatchObject({ target: 'apprenticeDen', goal: warriorDen });
       // Beside it nothing happens, not even to the mark.
-      play.pointAt(at('apprenticeDen', 2));
+      pressAt(play, at('apprenticeDen', 2));
       play.frame(100);
-      expect(play.view()).toMatchObject({ panel: undefined, goal: warriorDen, unknownPresses: 0 });
-      play.pointAt(at('apprenticeDen', 1.4));
+      expect(play.view()).toMatchObject({ panel: undefined, goal: warriorDen, note: undefined });
+      pressAt(play, at('apprenticeDen', 1.4));
       expect(play.view().panel).toBe('place');
       play.close('place');
       play.frame(150);
@@ -585,12 +576,16 @@ describe('running game', () => {
       play.open('map');
       expect(press(at('warriorDen'))).toBeUndefined();
       expect(press(at('leaderDen'))).toBeUndefined();
+      // Not even if the press began before.
+      play.pointAt('warriorDen');
+      play.use('warriorDen');
+      expect(play.view()).toMatchObject({ panel: 'map', goal: undefined, note: undefined });
       play.close('map');
       play.leave();
       expect(press(at('warriorDen'))).toBeUndefined();
       expect(press(at('leaderDen'))).toBeUndefined();
       play.resume();
-      expect(play.view()).toMatchObject({ goal: undefined, unknownPresses: 0 });
+      expect(play.view()).toMatchObject({ goal: undefined, note: undefined });
       // The first picture after a pause only starts the clock.
       press({ x: 30, y: 20 });
       expect(press(at('warriorDen'))).toEqual(warriorDen);
@@ -605,7 +600,7 @@ describe('running game', () => {
       state.world.discoveries = ['hill', 'highRock'];
       const { play } = await setup(state);
       play.frame(0);
-      play.pointAt(at('hill'));
+      pressAt(play, at('hill'));
       play.frame(50);
       expect(play.view().goal).toEqual({ zone: 'wind', place: 'hill' });
       expect(play.view().distance).toBeGreaterThan(20);
@@ -647,12 +642,12 @@ describe('running game', () => {
     state.world.zones.sand.visited = true;
     const { play } = await setup(state);
     play.frame(0);
-    play.pointAt(training);
+    pressAt(play, training);
     play.grip('finger', NORMALS[portal.side]);
     play.frame(50);
-    expect(play.view()).toMatchObject({ zone: 'sand', unknownPresses: 1 });
+    expect(play.view()).toMatchObject({ zone: 'sand', note: { reason: 'unknownPlace' } });
     for (let ms = 100; play.view().zone !== 'camp' && ms < 3000; ms += 50) play.frame(ms);
-    expect(play.view()).toMatchObject({ zone: 'camp', found: undefined, unknownPresses: 0 });
+    expect(play.view()).toMatchObject({ zone: 'camp', found: undefined, note: undefined });
     play.dispose();
   });
 

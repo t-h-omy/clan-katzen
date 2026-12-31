@@ -1,6 +1,6 @@
 import { createContext } from 'react';
 import type { SaveEnvelope, SaveProblem, SlotId, StorageProblem } from '../game/core/save.ts';
-import type { Appearance } from '../game/core/state.ts';
+import type { Appearance, Herb, PreyKind } from '../game/core/state.ts';
 import type { Bindings } from './bindings.ts';
 
 /** What the screens need from the app. The app connects storage and painting. */
@@ -59,6 +59,8 @@ export interface CatArt {
     view: CatView & { timeMs: number; rim: boolean },
   ): void;
   portrait(canvas: HTMLCanvasElement, look: Appearance): void;
+  /** Prey or a herb, the same picture as in the world. Old prey is pale. */
+  thing(canvas: HTMLCanvasElement, kind: PreyKind | Herb, isOld: boolean): void;
   /** CSS background of a color choice. */
   fur(color: Appearance['baseColor']): string;
   eye(color: Appearance['leftEye']): string;

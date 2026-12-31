@@ -12,3 +12,27 @@
 | [Publication](planning/DEPLOYMENT.md) | Explicit approval and rights clearance for distribution | Closed to publication |
 
 For a new choice record the affected requirement, old and new behavior, alternatives, rationale, evidence, migration consequences, reviewer and status. Use the [ADR template](adr/0000-template.md) for consequential changes. Update GDD and changelog only with approval of product amendments.
+
+## K09 · The worst fed cat eats first
+
+| Field | Content |
+|---|---|
+| Requirement | [GDD §6.7](design/GDD.md) orders the common meals by priority and leaves ties open. [System rules](architecture/SYSTEMS.md) broke ties by ID. |
+| Before | Priority cats, then injured cats, then all others, each group by ID |
+| Now | The same groups. Inside a group the cat with the lowest nourishment eats first, the ID settles equal values. |
+| Alternatives | ID alone. A start that moves on every day, which ignores who went hungry. |
+| Rationale | With IDs alone the same cats miss their meal in every shortage. The last ones by ID are warriors, too weak cats do not hunt, and the pile shrinks further. |
+| Evidence | `npm run sim`, 20 seeds × 80 days without any help of the player: 79.4 % of all meals instead of 34.1 %, the worst ten days bring 109 instead of 15 of 160 meals, no cat is ever too weak to hunt instead of 69 days per run. With the expected help nothing changes. |
+| Migration | None. Saves carry the nourishment of every cat. |
+| Reviewer and status | Technical tie-break by the creating agent, read by a separate review agent. Implemented 2026-12-31. The owner can still reverse it in `mealOrder`. |
+
+## K09 · Smaller technical choices
+
+| Gap | Choice | Reason |
+|---|---|---|
+| Which hunting ground and which priority belong into the save | Neither. The ground follows from the day, the priority from role and injury at the meal. | A stored copy could contradict its source, for example after an injury at 11:59. |
+| Prey in a zone that nobody visits | It spoils and is booked like all other prey, at the same boundary. | GDD §6.7 counts from the day of the catch, whoever owns it. |
+| Several pieces dropped at one spot | Each lies on the first free spot beside the others, always in reach. More than 64 per zone are refused. | They would hide each other, and the save stays small. |
+| Pile in the world | One picture per three portions, at most 14, the oldest prey pale | Its state is visible without a panel. |
+| Weather of a later day in the forecast | Counts as clear | The forecast must not reveal random numbers. |
+| Key for the bag in key sets stored before | I, or the first free key if the player uses I for something else | No stored choice is overwritten, and no key does two things. |

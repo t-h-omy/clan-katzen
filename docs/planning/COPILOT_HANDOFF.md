@@ -9,10 +9,10 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 | Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
 | Abgeschlossen | Planungsimport, Freigaben, K01–K06 |
 | Offen | K07–K12 |
-| Unfertige Arbeit | K07 ist umgesetzt. Es fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. In K08 sind Kalender, Wetter, Bedürfnisse, Schlaf am eigenen Bau, der Tages-Speicherpunkt und der Todesbildschirm angebunden. Was noch fehlt, hängt an späteren Paketen: Tagesbericht und 80-Tage-Lauf (K09), Tutorialnächte aus dem Questzustand (K10/K11) und die übrigen Speicheranlässe. |
-| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue K07- und K08-Teilergebnisse stehen unten, zuletzt der Abschnitt „K07 Ziele mit der Maus markieren“. |
-| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 und K08 liefen deshalb nur das installierte Chrome und am 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft, die Abnahme offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
-| Nächster Schritt | K09 mit Fressen, Abgeben und Haufen. UI-01, UI-02 und SIM-04 bestehen lokal in Chrome und Firefox. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen und legt mehrere Finger auf. |
+| Unfertige Arbeit | K07 bis K09 sind umgesetzt. Es fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. Was in K08 noch fehlt, hängt an späteren Paketen: Tutorialnächte aus dem Questzustand (K10/K11) und die übrigen Speicheranlässe. In K09 fehlt der Knopf, mit dem man einer Katze eine Portion gibt (Regel und Tests sind da, er kommt mit den sichtbaren Katzen und dem Gespräch in K10), und bis zur Jagd in K11 füllt sich der Beutel nur durch Aufheben. |
+| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue Ergebnisse zu K07 bis K09 stehen unten, zuletzt der Abschnitt „K09 Fressen, Haufen und Versorgung“. |
+| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 bis K09 liefen deshalb nur das installierte Chrome und am 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft, die Abnahme offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
+| Nächster Schritt | K10 mit Queststand und Identität, sichtbaren Clankatzen, Mentorin, T01, Gespräch, erstem Questbuch und Hilfe. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `tests/fixtures/{den,loaded,play}.ts` liefern laufende Spiele mit versorgtem Clan, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf. |
 
 ## Fortsetzung nach Commit 8231909
 
@@ -26,10 +26,6 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 - Nach Erweiterung des Save-Guards bestanden 471 Unit- und Integrationstests, Typprüfung und Lint sowie Produktionsbuilds für `/` und `/clan-katzen/`. Ein ergänzter Integrationstest bestätigt, dass ein bei kritischer Gesundheit zurückgestellter Speicherpunkt nach ausreichender Lagerheilung geschrieben wird. Die Browserabnahme bleibt offen.
 - Ein weiterer Chromium-Lauf mit einem Worker erreichte mindestens elf Fälle, davon zehn erfolgreich; der Export-/Import-Fall überschritt das 90-Sekunden-Limit. Beim Neustart der Umgebung lag kein Gesamtergebnis vor. Fehlerkontext: Spielbildschirm nach Import bereits sichtbar; der vollständige Fall muss unter geeigneten Laufzeitbedingungen wiederholt werden. Nicht als bestanden werten.
 - Der zuvor abgelaufene Fall „Exportieren, löschen, importieren und laden“ bestand anschließend einzeln in System-Chromium auf dem Produktionsbuild unter `/clan-katzen/` mit einem Limit von 240 Sekunden (Laufzeit 2,3 Minuten). Dies ersetzt keine vollständige Browserprüfung und belegt weder Firefox noch WebKit.
-- Für K09 sind reine Hilfsfunktionen für die Übergabe ganzer Beutestücke, Verderb und den Verbrauch nach Verderbzeit, Fangzeit und numerischer ID vorbereitet. Sie sind noch nicht mit Befehlen, Benutzeroberfläche, Questfortschritt oder dem Scheduler verbunden. Der Scheduler muss Verderb bei allen Besitzern zum richtigen Zeitpunkt entfernen und buchen; abgelaufene Stücke bleiben bis dahin sichtbar und verbrauchen Platz. Verderb läuft auch im Tutorial nach GDD §6.7; die Tutorialsperre betrifft den Markierungsabbau. Die Aufrufer müssen Eigentum, eindeutige IDs, Sicherheit und Zustand autoritativ prüfen. K09 bleibt offen.
-- `spoilPresentOwners` berechnet Verluste für Spielertasche, Haufen und Bodengegenstände einschließlich unbesuchter Zonen, ohne den Eingangszustand zu ändern. Ungültige Zeitwerte und doppelte Item-IDs werden abgelehnt; verschiedene Stücke mit gleicher Fangwurzel bleiben getrennt. Die getrennten Belege müssen beim 06:00-Wechsel atomar dem Vortag zugeordnet werden, bevor der neue Tag eröffnet wird. Begleiterbeutel und persistentes Tagesbuch fehlen noch; die Funktion darf vor deren Anschluss nicht als vollständiger Scheduler-Handler verwendet werden.
-- `food-ledger.ts` ist ein isolierter Prototyp für die Haufenbilanz: tatsächliche Zu- und Abgänge, Verderb und abgewiesene Mengen werden getrennt geprüft; am Tagesende muss der errechnete Haufen zum tatsächlichen Bestand passen. Die vollständige Historie wird bei jedem Abschluss erneut auf Grenzen, Reihenfolge und doppelte Schlüssel geprüft. Der Prototyp ist noch nicht speicherbar oder angeschlossen: Vor Integration fehlen verlustfreie Kompaktierung, Quellenaufschlüsselung, die getrennte Buchung anderer Besitzer und die vollständige Tagesabrechnung. Das aktuelle Limit darf nicht zum stillen Verwerfen oder Blockieren normaler Spielaktionen führen. Der Prototyp akzeptiert nur ASCII-IDs bis 128 Zeichen, der vorhandene Save-Decoder aber längere und andere Zeichen; diese Verträge müssen ohne Verlust bestehender Spielstände abgestimmt werden.
-- Die vollständige Unit- und Integrationssuite bestand nach der Bilanzvorbereitung mit 502 Tests (`npx vitest run --maxWorkers=1 --testTimeout=20000`). Der Prototyp allein ist keine Abnahme von K09 oder des ersten Spieltags.
 - Sprint und Schleichen verwenden nun den zuletzt aktivierten Modus; nach dessen Freigabe greift ein noch aktiver anderer Modus wieder. Hold und Toggle sind durch Unit-Tests abgedeckt. Weiterhin offen sind unter anderem die vollständige hybride Pointerprüfung, Kartenmarkierung per Maus, HUD- und Screenreader-Abnahme, alle Zielgrößen und der gesamte End-to-End-Weg. Keine K07-Abnahme und kein fertiger erster Spieltag.
 
 ## K08 Schlaf und Tages-Speicherpunkt (2026-12-30)
@@ -67,10 +63,8 @@ Nachweise
 
 Offen
 
-- Tagesbericht mit „Neuen Tag beginnen“ (K09). Fressen ist noch nicht möglich, der Rat „Friss vorher etwas“ greift erst dann.
 - Die Versammlung selbst (K21). Bis dahin endet die Ruhe um 21:30, danach geschieht nichts Besonderes.
 - Tutorialnächte T03 und T06 aus dem Questzustand (K10/K11). Bis dahin erhält `createResting` keine Bereitschaft und diese Nächte bleiben gesperrt. Ebenso Pflicht-Speicherpunkt nach T03, Story- und Szenenanlässe.
-- `scripts/sim` mit dem 80-Tage-Lauf fehlt. Ohne Fressen verhungert die Katze vorher, der Lauf gehört deshalb zu K09 (BAL-01).
 - Schlafdarstellung (K12).
 - Die Ruheprüfung muss mit Kampf, laufenden Aktionen und Setpieces erweitert werden.
 
@@ -187,6 +181,76 @@ Bekannte Grenzen
 - Ein langer Druck auf die Karte löst auf Android ebenfalls das Kontextmenü aus und müsste das Ziel setzen. Geprüft ist das nicht.
 - Die Regel für Orte ohne Weg („Dorthin führt kein Weg.“) ist mit den heutigen Karten nicht auslösbar, weil jeder Ort erreichbar ist.
 
+## K09 Fressen, Haufen und Versorgung (2026-12-31)
+
+Regeln, im Spiel und in der Simulation dieselben (`src/app/rules.ts`)
+
+- Ein Tag läuft an den Grenzen aus GDD §3 und den Systemregeln ab. 06:00: Alles Alte verdirbt überall zugleich, der alte Tag wird abgeschlossen, Verletzte und Wild erholen sich, Kräuter wachsen nach, jede Katze hat wieder Bedarf, die Jäger des Tages stehen fest. 08:00 und 15:00 gehen sie los, 09:00 und 16:00 kommen sie zurück, 09:30 bei Bedarf die Notjagd. 12:00 fressen die fünf Schutzbedürftigen und die Verletzten, 18:00 alle übrigen. 16:00 sammelt und behandelt die Heilerin.
+- Jede Portion wird genau einmal gebucht (`src/game/core/ledger.ts`). Der Haufen muss immer gleich Anfang plus Zugänge minus Fressen minus Verderb sein, jede Katze frisst höchstens einmal am Tag, und jeder Bericht führt zum Anfang des nächsten Tages. `check-state.ts` prüft das bei jedem Laden und Speichern.
+- Gewöhnliche Jagden bringen 7 und 6 Portionen, im Training 9 und 8, verändert durch Regen, Jahreszeit und Schwierigkeit. Sie bestehen nur aus Tieren, die im Jagdgebiet des Tages leben und gerade unterwegs sind. Was nicht mehr auf den Haufen passt, entsteht nie.
+- Vor einer eigenen Mahlzeit warnt das Spiel, wenn Schutzbedürftige leer ausgingen oder wenn die Katze satt ist. Bestätigt sie trotzdem, kostet das einmal am Tag 3 Ruf, in T03 nichts.
+- Die Notration bei der Heilerin gibt es alle drei Tage, wenn Beutel und Haufen leer sind und Gesundheit unter 25 oder Hunger unter 10 liegt.
+- Abgelegte Beute liegt immer auf begehbarem Boden in Reichweite, nie in einer Wand oder unter einem Busch.
+- Frühere Spielstände der Schemaversion 1 ohne Versorgung bekommen beim Laden einen passenden Anfang (`src/app/slots/supply-defaults.ts`). Die Originalbytes bleiben unverändert, halb ausgefüllte Stände werden abgelehnt.
+
+Bedienung
+
+- „Beutel“ im HUD oder die Taste I: Beute mit Alter und Portionen, Kräuter, Fressen, Ablegen und im Lager Abgeben. I schließt ihn wieder, solange keine Rückfrage offen ist. Gespeicherte Tastenbelegungen behalten jede eigene Wahl.
+- Am Haufen: Bestand, heute Versorgte, Ausblick auf die nächste Mahlzeit, „Alles ablegen“, einzelne Stücke, Fressen. Bei fast vollem Haufen steht dort, wie viele Portionen noch passen und welches Stück zu groß ist. Beim Bau der Heilerin: Vorrat, „Kräuter abgeben“, Notration.
+- Das Ergebnis einer Aktion und der Grund, warum die wichtigste Aktion gerade nicht geht, stehen in getrennten Zeilen. Dieselbe Meldung zweimal hintereinander gilt als zwei Meldungen, auch für Screenreader.
+- Der Haufen liegt sichtbar in der Welt und wächst mit den Portionen. Abgelegte Beute und reife Kräuter liegen als Bilder da und lassen sich mit E, einem Klick oder einem Tipp nehmen. Beute am letzten Tag ist blass.
+- Ein Druck gilt dem, was beim Drücken dort lag (`src/ui/aim.ts`). Läuft die Katze vor dem Loslassen weiter, bekommt sie trotzdem das Gemeinte oder die Antwort „Zu weit entfernt.“ Ein Doppelklick nimmt ein Stück und öffnet nichts, ein gehaltenes Enter drückt einmal. Verschwindet der Knopf mit seiner Aktion, hat wieder das Spiel den Fokus.
+- Am Morgen zeigt der Bericht den vergangenen Tag, dann „Neuen Tag beginnen“. Derselbe Bericht steht im Pausenmenü. Im Lager melden kurze Hinweise, was die Jäger bringen und wenn der Vorrat knapp wird. Verdeckt ein Fenster sie, warten sie.
+- Auf kleinen Bildschirmen nehmen Fenster fast die ganze Fläche ein. Die wichtigste Aktion steht immer sichtbar unten.
+
+Entscheidungen
+
+- Innerhalb einer Gruppe frisst zuerst, wer am schlechtesten versorgt ist, erst danach entscheidet die ID. Die Systemregeln nannten nur die ID. Damit hungerten in jeder Knappheit dieselben Katzen, und ohne Hilfe des Spielers wurden nur 34 % statt 79 % der Mahlzeiten gedeckt. Begründung und Zahlen stehen im [Entscheidungsregister](../DECISIONS.md), umkehren lässt sich das in `mealOrder`.
+- Jagdgebiet und Vorrang stehen nicht im Spielstand, sie folgen aus Tag, Rolle und Verletzung. Weitere kleine Festlegungen stehen ebenfalls im Register.
+- Die Rückfrage kommt vor jeder einzelnen Portion. GDD §6.7 verlangt eine einmalige Warnung je Mahlzeit, und jedes Fressen gilt hier als Mahlzeit.
+- Die Heilerin behandelt eine Katze am Tag, auch wenn sie selbst verletzt oder unterwegs ist. Nur das Sammeln fällt dann aus.
+- Eine Notjagd des nächsten Morgens steht nicht im Ausblick, weil sie erst am Morgen feststeht.
+- Der abgetrennte Prototyp `food-ledger.ts` ist samt Test entfernt. Die Buchführung im Spielstand ersetzt ihn, ohne wachsende Historie.
+
+BAL-01 für die Versorgung (`npm run sim`, 20 Seeds × 80 Tage, zehn Spielweisen, 16.000 Tage, 6 bis 10 Sekunden)
+
+| Spielweise | Versorgt | Schlechteste zehn Tage | Haufen um 20:00 (min/Mitte/max) | Tage mit Hinweis auf knappen Vorrat | Eigene Mahlzeiten versagt |
+|---|---|---|---|---|---|
+| Nichts abgeben | 79,4 % | 109 von 160 | 0 / 0 / 15 | 98,8 % | 1.379 |
+| Erwartete Menge (5/3/6/8) | 100 % | 160 | 0 / 11 / 20 | 70,1 % | 0 |
+| Zehn mehr am Tag | 100 % | 160 | 26 / 28 / 28 | 0 % | 0 |
+| Jeden dritten Tag fehlt ein Jäger | 96,2 % | 143 | 0 / 0 / 20 | 94,4 % | 606 |
+| Nur Regen und Schnee | 100 % | 160 | 0 / 0 / 20 | 92,5 % | 780 |
+| Jeden Tag zehn | 100 % | 160 | 22 / 26 / 28 | 0 % | 0 |
+| Immer klares Wetter | 100 % | 160 | 18 / 18 / 20 | 0 % | 0 |
+| Drei Tage nichts, dann 10 und 11 | 97,8 % | 146 | 0 / 10 / 22 | 67,5 % | 320 |
+| Regelmäßig verletzte Katzen | 97,4 % | 151 | 0 / 0 / 20 | 92,1 % | 550 |
+| Hilfe erst nach 40 Tagen | 90,2 % | 109 | 0 / 0 / 15 | 98,8 % | 796 |
+
+- Kein Lauf hat einen Buchungsfehler, einen negativen Bestand oder eine zu schwache Katze. Drei Tage ohne Jagd lassen 5 Portionen übrig, zwei Jagdtage bringen den Haufen zurück auf 16.
+- Fehlt jeden dritten Tag ein Jäger, erreicht Seed 9 in seinen schlechtesten zehn Tagen 143 statt 144 Mahlzeiten. Das GDD nimmt belegte Abwesenheiten vom Ziel aus, deshalb ist nichts nachgestellt.
+- **Befund zur Balance, nichts geändert:** Mit der erwarteten Menge wird jede Katze satt, der Haufen erreicht um 20:00 aber nie den Normalwert 24 aus GDD §6.7, und an 70 % der Tage meldet das Spiel einen knappen Vorrat. Ursache ist der Regen, denn bei klarem Wetter kommt der Hinweis nie. Ob das so gewollt ist, muss der Auftraggeber entscheiden, sobald die Jagd aus K11 echte Mengen liefert.
+- Mit zehn Portionen mehr am Tag verderben 9,7 Portionen, und 4,9 passen nicht auf den Haufen.
+- Grenzmarker, Ereignisse und Kämpfe der Prüfung BAL-01 folgen mit ihren Paketen.
+
+Nachweise
+
+- Am 2026-12-31 bestanden 835 Unit- und Integrationstests, Typprüfung, Lint mit Abhängigkeitsregeln, Format, Inhaltsprüfung und beide Produktionsbuilds. `npm run sim` lief mit 16.000 Tagen ohne Buchungsfehler.
+- In Chrome bestanden alle 99 Browserfälle auf dem Produktionsbuild und dem Entwicklungsserver. In Firefox 162 bestanden 93 von 94 Fällen für den Produktionsbuild, der letzte wartet auf den Klick nach einem langen Druck, den nur Chrome schickt. Mit reinem Software-Rendering bestanden Essen, Zielen, Markieren, Größen und Eingabe in 71 von 71 Fällen, mit der breiten Schrift Verdana Essen, Größen und Ruhe in 32 von 32 Fällen.
+- Zwei getrennte Review-Agenten prüften Regeln und Bedienung nur lesend. Der Regel-Review spielte rund 99.500 Zufallsschritte, 117 Vergleiche zwischen Schlafen und Wachen und 7.500 mit vertauschter Reihenfolge und rechnete 14.400 Tagesberichte nach. Gefunden und behoben sind: abgelegte Beute in Hindernissen, danach ließ sich der Notexport nicht einlesen; ein Ausblick am Abend, der die Änderungen am Morgen vergaß; ein Clanfehler in einer bearbeiteten Datei, der erst spätere Speicherpunkte scheitern ließ; toter Code.
+- Der Bedien-Review sah sich die Fenster in fünf Größen und vier Textgrößen an, maß Kontraste ab 8,9 : 1 und 0,10 ms je Bild mit 64 Stücken. Gefunden und behoben sind: Drücke, die etwas anderes trafen als beim Drücken gemeint, Knöpfe am fast vollen Haufen, die nur scheitern konnten, die Beuteltaste während einer Rückfrage, ein verlorener Tastaturfokus, eine Meldung, die den Sperrgrund verdeckte, falsche Einzahl und wiederholte Meldungen, die kein Screenreader vorlas.
+- Beide Reviews zeigten Änderungen am Programm, die kein Test bemerkte. Jetzt schlagen bei allen 118 absichtlich eingebauten Regel- und Ablauffehlern und bei 14 Bedienfehlern Tests an, an der jeweils passenden Stelle.
+- Die gesamte Oberfläche hat nur der erstellende Agent und ein Review-Agent angesehen, keine Person.
+
+Bekannte Grenzen
+
+- Einer Katze Beute geben (`Give`) ist als Regel fertig und getestet. Der Knopf dazu kommt mit den sichtbaren Katzen und dem Gespräch in K10, auch die Körper der sechzehn Katzen sind bis dahin nicht zu sehen.
+- Bis zur Jagd in K11 füllt sich der Beutel nur durch Aufheben. In einem neuen Spiel gibt es deshalb noch keine eigene Beute. Die garantierte Maus für hungrige Katzen gehört ebenfalls zur Jagd.
+- Im Tagesbericht fehlen noch Freundschaften, Aufgaben und Grenzmarker, sie kommen mit ihren Paketen.
+- Bei 640 × 360 und 150 % Textgröße verdecken drei Touch-Knöpfe die untersten 6 Pixel der Morgenmeldung, der Text bleibt lesbar.
+- Verschwindet der Handeln-Hinweis, während ein Finger darauf liegt, geschieht beim Loslassen nichts.
+- Nicht geprüft sind WebKit, die Browser der CI, echte Geräte und Screenreader.
+
 ## Bewusste Abweichungen seit K02
 
 - `GameState` enthält erst die Felder der fertigen Pakete. Jedes Paket ergänzt seine Felder samt Prüfung in `check-state.ts`. Bis zur ersten Auslieferung bleibt die Schemaversion bei 1.
@@ -200,6 +264,9 @@ Bekannte Grenzen
 - Geschlafen wird in Interaktionsreichweite des eigenen Baus (`apprenticeDen` oder `warriorDen`), nicht an einem eigenen Schlafsockel.
 - Fenster überhören Drücke in den ersten 0,4 Sekunden (`--settle-ms` in `src/ui/base.css`), wie schon die Rückfragen in `src/ui/parts.tsx`. Die UX-Regeln nennen nur den umgekehrten Fall, dass der Klick zum Schließen nicht in die Welt gelangt.
 - Ein Druck wirkt nur dort, wo er begonnen hat, und die zweite Hälfte eines Doppeldrucks erreicht keinen neuen Bildschirm. GDD und UX-Regeln verlangten nur, dass keine Aktion hinter ein Fenster gelangt. Die genauere Regel steht jetzt in den UX-Regeln und der Architektur, Einzelheiten im Abschnitt „K07 Eingaben und Pausen im Browser“.
+- Innerhalb einer Versorgungsgruppe frisst zuerst die am schlechtesten versorgte Katze, die Systemregeln nannten nur die ID. Jagdgebiet und Vorrang der Jäger stehen nicht im Spielstand, sie folgen aus Tag, Rolle und Verletzung. Die im Datenvertrag genannten `rateRemainders` gibt es nicht, weil keine Rate einen Rest übrig lässt.
+- Der Haufen ist als wachsendes Bild in der Welt zu sehen, das GDD verlangt nur Zahl und Fenster. Die wichtigste Aktion eines Fensters steht in seiner Fußzeile, auf kleinen Bildschirmen nehmen Fenster fast die ganze Fläche ein.
+- Gespeicherte Tastenbelegungen aus früheren Ständen bekommen für neue Aktionen eine freie Taste, jede eigene Wahl bleibt.
 
 ## Offen aus K03
 

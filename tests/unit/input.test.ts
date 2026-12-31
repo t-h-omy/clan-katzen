@@ -160,6 +160,21 @@ describe('bindings', () => {
     }
   });
 
+  it('give a new action its usual key, or a free one if the player uses that already', () => {
+    const before = Object.fromEntries(
+      Object.entries(DEFAULT_BINDINGS).filter(([action]) => action !== 'bag'),
+    );
+    expect(readBindings(before)).toEqual(DEFAULT_BINDINGS);
+    const moved = { ...before, up: { code: 'KeyI', label: 'I' } };
+    const read = readBindings(moved);
+    expect(read).toMatchObject(moved);
+    expect(read.bag).toEqual({ code: 'KeyB', label: 'B' });
+    const codes = Object.values(read).map(({ code }) => code);
+    expect(new Set(codes).size).toBe(codes.length);
+    // Not an empty entry, which is damaged.
+    expect(readBindings({ ...moved, bag: undefined })).toEqual(DEFAULT_BINDINGS);
+  });
+
   it('show what the layout prints', () => {
     expect(keyFrom({ code: 'KeyY', key: 'z' })).toEqual({ code: 'KeyY', label: 'Z' });
     expect(keyFrom({ code: 'ShiftRight', key: 'Shift' }).label).toBe('Shift');

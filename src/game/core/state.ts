@@ -42,6 +42,18 @@ export const SKILLS = ['hunt', 'combat', 'woods'] as const;
 export const ADDRESSES = ['female', 'male', 'neutral'] as const;
 export const DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
 export const GAITS = ['idle', 'walk', 'sprint', 'crouch'] as const;
+export const ROLES = [
+  'leader',
+  'deputy',
+  'healer',
+  'warrior',
+  'apprentice',
+  'queen',
+  'kit',
+  'elder',
+] as const;
+/** Hunters return twice a day. */
+export const SHIFTS = ['morning', 'afternoon'] as const;
 export const TUTORIAL_IDS = ['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08'] as const;
 
 export type ZoneId = (typeof ZONE_IDS)[number];
@@ -57,6 +69,8 @@ export type Skill = (typeof SKILLS)[number];
 export type Address = (typeof ADDRESSES)[number];
 export type Difficulty = (typeof DIFFICULTIES)[number];
 export type Gait = (typeof GAITS)[number];
+export type Role = (typeof ROLES)[number];
+export type Shift = (typeof SHIFTS)[number];
 export type TutorialId = (typeof TUTORIAL_IDS)[number];
 
 export interface Vec2 {
@@ -84,6 +98,7 @@ export type Appearance = {
 };
 
 export const PREY_SOURCES = ['player', 'npc', 'companion', 'grant', 'event'] as const;
+export type PreySource = (typeof PREY_SOURCES)[number];
 export interface PreyItem {
   id: Id;
   kind: PreyKind;
@@ -92,7 +107,7 @@ export interface PreyItem {
   spoilAtTick: number;
   /** Survives splitting, dropping and transfer. */
   rootCatchId: Id;
-  source: (typeof PREY_SOURCES)[number];
+  source: PreySource;
   actorId: Id;
 }
 export interface HerbItem {
@@ -156,13 +171,14 @@ export interface FollowState {
 }
 export interface NpcState {
   id: Id;
-  role: string;
+  role: Role;
   clan: ClanId;
   pos: Position;
   facing: Vec2;
   gait: Gait;
   follow?: FollowState;
   relationship?: number;
+  /** Both only for cats that live from the pile. At zero a cat is too weak to hunt. */
   nourishment?: number;
   fedToday?: boolean;
   hp: number;
@@ -194,10 +210,17 @@ export interface GroundItem {
   item: PreyItem;
   pos: Position;
 }
+/** A picked herb spot. It leaves the list once a new bundle has grown. */
+export interface SpotState {
+  id: Id;
+  /** First dawn that may bring the next bundle. */
+  readyDay: number;
+}
 export interface ZoneState {
   population: number;
   visited: boolean;
   ground: GroundItem[];
+  spots: SpotState[];
 }
 /** A discovered place or an entrance to a known zone. Routes are rebuilt after load. */
 export interface MapTarget {
@@ -240,9 +263,59 @@ export interface Scheduled {
   owner: Id;
   priority: number;
 }
+/** A hunter's part in the supply of one day. */
+export interface Duty {
+  npc: Id;
+  shift: Shift;
+  /** Portions this hunter brings home. Settled on departure, a missing hunter brings none. */
+  share: number;
+  departed: boolean;
+}
+/** What one cat of the clan needs today. */
+export interface Demand {
+  /** Its only portion of the day. Absent while the cat is hungry. */
+  meal?: { tick: number; itemId: Id };
+}
+/**
+ * Portions of the running day. In the pile are `opening` and `incoming` less
+ * `eaten` and what spoiled there. Everything else never was in the pile.
+ */
+export interface DailyLedger {
+  opening: number;
+  incoming: Record<PreySource, number>;
+  eaten: { clan: number; player: number };
+  /** Straight from the bag, to a hungry cat or into the player's own mouth. */
+  direct: { clan: number; player: number };
+  spoiled: { pile: number; bag: number; ground: number };
+  /** What the hunters could not bring because the pile was full. */
+  refused: number;
+  /** Reputation at dawn. */
+  reputation: number;
+  /** The player ate although cats in need went short. Costs reputation once a day. */
+  breach: boolean;
+}
 export interface ScheduleState {
   due: Scheduled[];
   lastBoundary: number;
+  departures: Duty[];
+  needs: Record<Id, Demand>;
+  /** Day of the last emergency hunt and of the last ration, for their waiting times. */
+  emergencyDay?: number;
+  lastRationDay?: number;
+  daily: DailyLedger;
+}
+/** A finished day. Kept for the report and for looking back. */
+export interface DailyReport extends Omit<DailyLedger, 'reputation' | 'breach'> {
+  day: number;
+  closing: number;
+  cats: number;
+  fed: number;
+  reputationChange: number;
+}
+/** The last twenty days, oldest first. */
+export const MAX_REPORTS = 20;
+export interface ChronicleState {
+  reports: DailyReport[];
 }
 export interface TutorialState {
   stage: TutorialId | 'done';
@@ -297,6 +370,7 @@ export interface GameState {
   world: WorldState;
   tutorial: TutorialState;
   schedule: ScheduleState;
+  chronicle: ChronicleState;
   settings: GameplaySettings;
   checkpoint: CheckpointState;
 }

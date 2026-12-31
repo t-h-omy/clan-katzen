@@ -1,5 +1,5 @@
 import type { Id } from './ids.ts';
-import type { ClanId, ForeignClan, Herb, PreyKind, Skill, Vec2, ZoneId } from './state.ts';
+import type { ClanId, ForeignClan, Herb, PreyKind, Role, Skill, Vec2, ZoneId } from './state.ts';
 
 export type ActivityWindow = 'always' | 'day' | 'twilight' | 'rainOrEvening';
 
@@ -49,6 +49,9 @@ export interface Place extends Vec2 {
   id: Id;
   zone: ZoneId;
 }
+/** Places that food and healing depend on. */
+export const PILE = 'pile';
+export const HEALER_DEN = 'healerDen';
 export const POI_ICONS = [
   'rock',
   'den',
@@ -110,12 +113,20 @@ export interface PreyDef {
   fleeSpeed: number;
   habitats: ZoneId[];
   window: ActivityWindow;
+  /** Seldom seen in the season of bare leaves. */
+  rareInWinter: boolean;
+  /** Stays hidden while snow falls. */
+  hidesFromSnow: boolean;
 }
+/** Listed by rank. The warriors of the clan take turns hunting in this order. */
 export interface NpcDef {
   id: Id;
   nameKey: string;
-  role: string;
+  role: Role;
+  clan: ClanId;
   mentorOf: Id[];
+  /** Sleeping place, where a new game finds this cat. */
+  nest: Id;
 }
 
 export type Proof =

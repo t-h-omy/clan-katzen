@@ -7,9 +7,8 @@ export interface SpoilageReceipt {
 }
 
 /**
- * Partition the owners currently represented in GameState. This is not a full
- * scheduler handler: companion bags and a persisted daily ledger do not exist
- * yet. The future handler must include them and book every returned receipt.
+ * Takes expired prey from every owner in the state and lists it for the account
+ * of the day. Bags of companions must join the owners once they exist.
  */
 export function spoilPresentOwners(state: Readonly<GameState>, tick: number) {
   if (!Number.isSafeInteger(tick) || tick < 0) throw new RangeError('Invalid food time');
@@ -35,15 +34,13 @@ export function spoilPresentOwners(state: Readonly<GameState>, tick: number) {
     for (const { item } of spoiled) receipts.push({ owner: { kind: 'ground', zone }, item });
     zones[zone] = { ...current, ground: fresh };
   }
-  const next = {
-    ...state,
-    player: { ...state.player, prey: bag.fresh },
-    freshKill: pile.fresh,
-    world: { ...state.world, zones },
-  };
   return {
-    state: next,
+    state: {
+      ...state,
+      player: { ...state.player, prey: bag.fresh },
+      freshKill: pile.fresh,
+      world: { ...state.world, zones },
+    },
     receipts,
-    wastedPortions: receipts.reduce((sum, { item }) => sum + item.remainingPortions, 0),
   };
 }

@@ -1,22 +1,17 @@
 import type { ZoneDef } from '../../core/content.ts';
 import type { Detail } from '../../core/terrain.ts';
 import { DETAILS } from '../../core/terrain.ts';
-import type { Raster } from '../cat/render.ts';
 import { DOT, TILE } from './ground.ts';
 import { hills, scatter } from './noise.ts';
+import type { Prop, Shades } from './sketch.ts';
+import { Sketch } from './sketch.ts';
 
 export const VARIANTS = 4;
 /** Fences use the variant as a mask of connected neighbours. */
 export const FENCE = { east: 1, south: 2 } as const;
 
-export interface Prop {
-  raster: Raster;
-  /** Point that stands on the center of the tile's lower edge. */
-  anchor: { x: number; y: number };
-}
 export type PropKind = Exclude<Detail, 'none'>;
 
-type Shades = readonly [dark: number, low: number, middle: number, light: number];
 const LEAF: Shades = [0x24472f, 0x32603a, 0x467a45, 0x659653];
 const OAK: Shades = [0x24462a, 0x365f2f, 0x517a38, 0x769a48];
 const PINE: Shades = [0x17383a, 0x21494a, 0x2f5f5b, 0x4a7c70];
@@ -29,86 +24,6 @@ const BARK: Shades = [0x35261d, 0x50392a, 0x6d4f38, 0x8c6a4c];
 const WOOD: Shades = [0x5a4431, 0x7d6145, 0xa3835d, 0xc7a87c];
 const STONE: Shades = [0x4b4c51, 0x686a6e, 0x888a8b, 0xaeb0ab];
 const MOSS: Shades = [0x5c6338, 0x747a45, 0x919457, 0xb0ae70];
-const OUTLINE = 0x18231d;
-
-/** Dots of one picture, 0 where it stays clear. */
-class Sketch {
-  readonly #dots: Uint32Array;
-  readonly width: number;
-  readonly height: number;
-  constructor(width: number, height: number) {
-    this.width = width;
-    this.height = height;
-    this.#dots = new Uint32Array(width * height);
-  }
-
-  dot(x: number, y: number, color: number): void {
-    const [column, row] = [Math.round(x), Math.round(y)];
-    if (column < 0 || row < 0 || column >= this.width || row >= this.height) return;
-    this.#dots[row * this.width + column] = 0xff000000 | color;
-  }
-
-  box(x: number, y: number, width: number, height: number, color: number): void {
-    for (let row = 0; row < height; row += 1)
-      for (let column = 0; column < width; column += 1) this.dot(x + column, y + row, color);
-  }
-
-  line(x: number, y: number, toX: number, toY: number, color: number): void {
-    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(toX - x), Math.abs(toY - y))));
-    for (let at = 0; at <= steps; at += 1)
-      this.dot(x + ((toX - x) * at) / steps, y + ((toY - y) * at) / steps, color);
-  }
-
-  /** Uneven round mass, lit from the upper left. */
-  blob(x: number, y: number, rx: number, ry: number, shades: Shades, salt: number): void {
-    for (let row = Math.floor(y - ry - 1); row <= y + ry + 1; row += 1) {
-      for (let column = Math.floor(x - rx - 1); column <= x + rx + 1; column += 1) {
-        const [u, v] = [(column - x) / rx, (row - y) / ry];
-        const edge = 0.82 + hills(column, row, 3, salt) * 0.36;
-        if (u * u + v * v > edge * edge) continue;
-        const clump = (hills(column, row, 2.6, salt + 1) - 0.5) * 1.5;
-        const light = 1.65 - u * 0.75 - v * 1.25 + clump;
-        this.dot(column, row, shades[Math.min(3, Math.max(0, Math.floor(light)))] ?? 0);
-      }
-    }
-  }
-
-  /** Dark rim on all clear dots that touch the picture. */
-  rim(color = OUTLINE): void {
-    const before = this.#dots.slice();
-    const filled = (x: number, y: number) =>
-      x >= 0 && y >= 0 && x < this.width && y < this.height && before[y * this.width + x] !== 0;
-    for (let y = 0; y < this.height; y += 1)
-      for (let x = 0; x < this.width; x += 1)
-        if (
-          !filled(x, y) &&
-          (filled(x - 1, y) || filled(x + 1, y) || filled(x, y - 1) || filled(x, y + 1))
-        )
-          this.dot(x, y, color);
-  }
-
-  /** Soft shadow under the picture. */
-  shadow(x: number, y: number, rx: number, ry: number): void {
-    for (let row = Math.floor(y - ry); row <= y + ry; row += 1)
-      for (let column = Math.floor(x - rx); column <= x + rx; column += 1) {
-        const at = row * this.width + column;
-        if (row < 0 || column < 0 || row >= this.height || column >= this.width) continue;
-        if (((column - x) / rx) ** 2 + ((row - y) / ry) ** 2 <= 1 && this.#dots[at] === 0)
-          this.#dots[at] = 0x4a0d1712;
-      }
-  }
-
-  raster(): Raster {
-    const [width, height] = [this.width * DOT, this.height * DOT];
-    const data = new Uint8ClampedArray(width * height * 4);
-    for (let y = 0; y < height; y += 1)
-      for (let x = 0; x < width; x += 1) {
-        const dot = this.#dots[Math.floor(y / DOT) * this.width + Math.floor(x / DOT)] ?? 0;
-        data.set([(dot >> 16) & 255, (dot >> 8) & 255, dot & 255, dot >>> 24], (y * width + x) * 4);
-      }
-    return { width, height, data };
-  }
-}
 
 type Paint = (sketch: Sketch, x: number, foot: number, variant: number) => void;
 interface Plan {

@@ -9,9 +9,9 @@ test('sleep ends in a saved morning, and a quick second or held press does not s
 
   const report = page.getByRole('dialog', { name: 'Ausgeschlafen' });
   await expect(report).toContainText('Tag 10, 06:00 Uhr');
-  await expect(report).toContainText('Ein neuer Tag beginnt.');
+  await expect(report).toContainText('Tagesbericht für Tag 9');
   await expect(report).toContainText('Der Morgen ist gespeichert.');
-  await expect(report.getByRole('button', { name: 'Weiter' })).toBeFocused();
+  await expect(report.getByRole('button', { name: 'Neuen Tag beginnen' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(report).toBeHidden();
   const hud = page.getByRole('main', { name: 'Mondpfote', exact: true });

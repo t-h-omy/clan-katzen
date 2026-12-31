@@ -45,6 +45,7 @@ body {
 h1,
 h2,
 h3,
+h4,
 p,
 dl,
 dd {
@@ -53,7 +54,8 @@ dd {
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   font-family: Georgia, serif;
   font-weight: 600;
   line-height: 1.25;
@@ -69,6 +71,10 @@ h2 {
 
 h3 {
   font-size: 1.125rem;
+}
+
+h4 {
+  font-size: 1rem;
 }
 
 .stage {
@@ -570,6 +576,8 @@ canvas:is(.cat, .portrait) {
 /* Dialogs open away from the last press, so a double click cannot hit them. */
 dialog {
   width: min(100% - 32px, 28rem);
+  /* Browsers leave a margin that grows with the text. */
+  max-width: none;
   max-height: calc(100dvh - 32px);
   margin: auto auto 16px;
   padding: 16px;
@@ -1183,7 +1191,7 @@ kbd {
 .panel {
   /* A quick second press was meant for what opened the panel. See Panel.tsx. */
   --settle-ms: 400;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   margin: auto;
 }
 
@@ -1234,27 +1242,130 @@ kbd {
   }
 }
 
-.wake-time {
+.wake-time,
+.stock {
   font-size: 1.25rem;
   color: var(--amber);
 }
 
-.wake-changes {
-  display: grid;
-  gap: 4px;
-  margin: 0;
+/* Belong together and share a line while there is room. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 16px;
 }
 
-.wake-changes > div {
+/* Names on the left, values on the right. */
+.figures {
+  display: grid;
+  gap: 4px;
+}
+
+.figures > div {
   display: flex;
   justify-content: space-between;
   gap: 16px;
 }
 
-.wake-changes dd {
+.figures dd {
   position: relative;
-  margin: 0;
+  flex: none;
   font-variant-numeric: tabular-nums;
+}
+
+.actions > .message {
+  align-self: center;
+}
+
+/* Prey and herbs */
+
+.pieces,
+.bundles {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pieces > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+}
+
+.piece {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.age .icon {
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 4px;
+  vertical-align: -0.125em;
+}
+
+.age.old {
+  color: var(--alarm);
+}
+
+/* Only the names grow with the text, so columns of one width would cut them off. */
+.bundles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.bundles > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Big enough for a rabbit. The edges of the pictures are clear and may stick out. */
+.thing {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 76px;
+  height: 48px;
+}
+
+/* Has its own line above the buttons. They only move for an answer that needs more than one. */
+.outcome {
+  min-height: 1.5em;
+}
+
+.outcome,
+.actions > .note {
+  flex: 1 0 100%;
+}
+
+/* Small screens give a panel all they have. */
+@media (max-width: 480px), (max-height: 480px) {
+  .panel:not(.wide) {
+    width: min(100% - 16px, 36rem);
+    max-height: calc(100dvh - 16px);
+  }
+}
+
+@media (max-height: 480px) {
+  .day-report {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    column-gap: 24px;
+  }
+
+  /* No room to spare, so the line comes only when needed. */
+  .outcome:empty {
+    min-height: 0;
+    margin-bottom: -8px;
+  }
 }
 
 /* Only for reading aloud. On one line, so the words stay apart. */
@@ -1453,10 +1564,6 @@ kbd {
   justify-content: space-between;
   gap: 4px 8px;
   min-height: 48px;
-}
-
-.destination h4 {
-  margin: 0;
 }
 
 /* Keys */

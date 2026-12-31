@@ -8,13 +8,13 @@ import { indexedDbBackend } from '../../game/persistence/indexed-db.ts';
 import type { SlotStore } from '../../game/persistence/slot-store.ts';
 import { createSlotStore } from '../../game/persistence/slot-store.ts';
 import { recoverPositions } from '../../game/world/recover.ts';
-import { createWorld } from '../../game/world/world.ts';
 import { stateRules } from '../../game/systems/new-game.ts';
+import { world } from '../rules.ts';
 import { GAME_VERSION } from '../version.ts';
 import { creationDefaults } from './creation-defaults.ts';
+import { supplyDefaults } from './supply-defaults.ts';
 
 export const SCHEMA_VERSION = 1;
-const world = createWorld(content);
 
 function gameCodec(): Codec {
   const rules = stateRules(balance, content);
@@ -22,7 +22,7 @@ function gameCodec(): Codec {
     schemaVersion: SCHEMA_VERSION,
     gameVersion: GAME_VERSION,
     migrations: [],
-    readDefaults: creationDefaults,
+    readDefaults: (save) => supplyDefaults({ ...save, payload: creationDefaults(save) }, rules),
     check: (payload) => checkState(payload, rules),
     settle: (state) => recoverPositions(state, world, content.markers, balance.movement.radius),
     newId: () => crypto.randomUUID(),

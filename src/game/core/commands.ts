@@ -33,6 +33,11 @@ export type ModalCommand =
   | { type: 'DepositPrey'; items: Id[] }
   | { type: 'EatPortion'; item: Id; confirmed: boolean }
   | { type: 'Drop'; item: Id }
+  /** One portion from the bag for a cat in reach. */
+  | { type: 'Give'; target: Id; item: Id }
+  | { type: 'DeliverHerb'; items: Id[] }
+  /** The healer's own reserve for a cat that has nothing else. */
+  | { type: 'TakeRation' }
   | { type: 'Sleep'; mode: RestMode }
   | { type: 'Track'; target: MapTarget | undefined }
   | { type: 'SetGameplay'; options: GameplaySettings }
@@ -52,20 +57,40 @@ export interface ModalEnvelope {
   command: ModalCommand;
 }
 
+/** Owners are `player`, `pile`, `ground` or the ID of a cat. */
 export interface Transfer {
   itemId: Id;
   portions: number;
   source: Id;
   destination: Id;
 }
+export type StockCause =
+  'delivery' | 'hunt' | 'emergency' | 'clanMeal' | 'ownMeal' | 'gift' | 'spoilage';
 export interface Payloads {
   moved: { distance: number };
   scentChanged: { on: boolean };
   preyCaught: { preyId: Id; itemId: Id; kind: PreyKind; portions: number };
   missed: { attackId: Id };
+  /** `origin` is the first ID of the catch, which every split and transfer keeps. */
   preyDeposited: Transfer & { caughtAtTick: number; origin: Id };
+  preyDropped: Transfer;
+  preyCollected: Transfer;
   consumed: Transfer;
+  handedOver: Transfer;
+  preySpoiled: { pile: number; bag: number; ground: number };
+  /** Portions in the pile before and after one change. */
+  stockChanged: { before: number; after: number; cause: StockCause };
+  /** The one meal of this cat today. */
+  fed: { npc: Id; itemId: Id };
+  /** A hint, never a duty. `forecast` is what the next common meal is expected to leave. */
+  supplyLow: { stock: number; forecast: number };
+  /** Decided at dawn, the hunters return at 09:30. */
+  emergencyStarted: { day: number };
+  rationTaken: { day: number };
+  reputationChanged: { before: number; after: number; cause: 'ateFirst' };
   herbPicked: { spot: Id; kind: Herb };
+  herbsDelivered: { items: Id[]; before: number; after: number };
+  treated: { npc: Id; method: 'herb' | 'rest' };
   markerRefreshed: { markerId: Id; before: number; after: number };
   choiceMade: { nodeId: Id; choiceId: Id; instanceId: Id };
   npcTalked: { npcId: Id; nodeId: Id };

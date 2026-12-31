@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { SpoilageReceipt } from '../../src/game/systems/spoilage.ts';
 import { spoilPresentOwners } from '../../src/game/systems/spoilage.ts';
 import { sliceGame } from '../fixtures/game.ts';
+
+const wasted = (receipts: readonly SpoilageReceipt[]) =>
+  receipts.reduce((sum, { item }) => sum + item.remainingPortions, 0);
 
 describe('spoilage across present owners', () => {
   it('removes expired portions in bag, pile and unvisited zones exactly once', () => {
@@ -16,30 +20,22 @@ describe('spoilage across present owners', () => {
       pos: { zone: 'sand', x: 11, y: 12 },
     });
     const snapshot = structuredClone(state);
-    const before = spoilPresentOwners(state, 35999);
-    expect(before.wastedPortions).toBe(0);
+    expect(spoilPresentOwners(state, 35999).receipts).toEqual([]);
     const result = spoilPresentOwners(state, 36000);
     expect(result.state.player.prey).toEqual([]);
     expect(result.state.freshKill).toEqual([]);
     expect(result.state.world.zones.pine.ground).toEqual([]);
     expect(result.state.world.zones.sand.ground).toEqual(state.world.zones.sand.ground);
     expect(result.receipts).toHaveLength(13);
-    expect(
-      result.receipts
-        .filter(({ owner }) => owner.kind === 'pile')
-        .reduce((sum, { item }) => sum + item.remainingPortions, 0),
-    ).toBe(14);
+    expect(wasted(result.receipts.filter(({ owner }) => owner.kind === 'pile'))).toBe(14);
     expect(result.receipts[0]).toEqual({ owner: { kind: 'bag' }, item: state.player.prey[0] });
     expect(result.receipts.at(-1)).toEqual({
       owner: { kind: 'ground', zone: 'pine' },
       item: groundItem,
     });
-    expect(result.wastedPortions).toBe(17);
+    expect(wasted(result.receipts)).toBe(17);
     expect(state).toEqual(snapshot);
-    expect(spoilPresentOwners(result.state, 36000)).toMatchObject({
-      receipts: [],
-      wastedPortions: 0,
-    });
+    expect(spoilPresentOwners(result.state, 36000).receipts).toEqual([]);
   });
 
   it('rejects duplicate item ownership before making a change', () => {
@@ -64,7 +60,7 @@ describe('spoilage across present owners', () => {
     state.freshKill.push(second);
     const result = spoilPresentOwners(state, 36000);
     expect(result.receipts).toHaveLength(14);
-    expect(result.wastedPortions).toBe(18);
+    expect(wasted(result.receipts)).toBe(18);
     expect(
       result.receipts.filter(({ item }) => item.rootCatchId === first.rootCatchId),
     ).toHaveLength(2);

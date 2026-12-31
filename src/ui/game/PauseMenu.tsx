@@ -19,7 +19,7 @@ export function PauseMenu({
 }) {
   const [leaving, setLeaving] = useState(false);
   const [exported, setExported] = useState<Problem | 'done'>();
-  const { save, problem, canSave } = view;
+  const { save, problem, canSave, report } = view;
   const saved = useBrief(save === 'saved' ? save : undefined, SAVED_MS);
   const isBusy = save === 'saving' || save === 'pending';
   const resume = () => {
@@ -72,6 +72,16 @@ export function PauseMenu({
             <p id="save-locked" className="note">
               {text('pause.locked')}
             </p>
+          )}
+          {report && (
+            <button
+              type="button"
+              onClick={() => {
+                play.open('report');
+              }}
+            >
+              {text('pause.report')}
+            </button>
           )}
           <button type="button" onClick={() => void exportNow()}>
             {text(save === 'unsaved' ? 'pause.emergency' : 'pause.export')}

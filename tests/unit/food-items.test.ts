@@ -45,8 +45,7 @@ describe('food piece primitives', () => {
     const original = structuredClone({ bag, pile });
     const result = depositPieces(bag, pile, 5, counts, 0);
     expect(result.accepted).toEqual([large]);
-    expect(result.bag).toEqual([partial, small]);
-    expect(total(result.bag) + total(result.pile)).toBe(total(bag) + total(pile));
+    expect(result.pile).toEqual([...pile, large]);
     expect({ bag, pile }).toEqual(original);
   });
 
@@ -54,13 +53,13 @@ describe('food piece primitives', () => {
     const big = item('prey/1', 'rabbit', 3, 0, 101);
     const stale = item('prey/2', 'mouse', 1, 0, 100);
     const mouse = item('prey/3', 'mouse', 1);
-    const result = depositPieces([big, stale, mouse], [], 1, counts, 100);
-    expect(result.accepted).toEqual([]);
-    expect(result.bag).toEqual([big, stale, mouse]);
+    expect(depositPieces([big, stale, mouse], [], 1, counts, 100)).toEqual({
+      pile: [],
+      accepted: [],
+    });
     const freshMouse = { ...mouse, spoilAtTick: 101 };
     const next = depositPieces([big, stale, freshMouse], [], 1, counts, 100);
     expect(next.accepted).toEqual([freshMouse]);
-    expect(next.bag).toEqual([big, stale]);
   });
 
   it('consumes fresh prey by expiry, catch time and then ID', () => {
@@ -94,30 +93,29 @@ describe('food piece primitives', () => {
     expect(consumeOldest([later, earlier], 0).consumed).toBe('prey/2');
   });
 
-  it('separates spoilage exactly at its boundary and counts remaining portions', () => {
+  it('eats what was caught first, whatever the numbers of the IDs say', () => {
+    // A split piece gets a new number but keeps the time of its catch.
+    const split = item('prey/9', 'rabbit', 1, 10, 200);
+    const later = item('prey/3', 'mouse', 1, 20, 200);
+    expect(consumeOldest([later, split], 100).consumed).toBe('prey/9');
+  });
+
+  it('separates spoilage exactly at its boundary', () => {
     const old = item('prey/1', 'rabbit', 2, 0, 100);
     const newPrey = item('prey/2', 'squirrel', 2, 0, 101);
     const before = [old, newPrey];
-    expect(separateSpoiled(before, 99)).toEqual({
-      fresh: before,
-      spoiled: [],
-      wastedPortions: 0,
-    });
-    expect(separateSpoiled(before, 100)).toEqual({
-      fresh: [newPrey],
-      spoiled: [old],
-      wastedPortions: 2,
-    });
+    expect(separateSpoiled(before, 99)).toEqual({ fresh: before, spoiled: [] });
+    expect(separateSpoiled(before, 100)).toEqual({ fresh: [newPrey], spoiled: [old] });
     expect(before).toEqual([old, newPrey]);
   });
 
   it('expires day-one prey at the start of day three', () => {
     const old = item('prey/1', 'rabbit', 2, 0, 36000);
     const newer = item('prey/2', 'squirrel', 2, 18000, 54000);
-    expect(separateSpoiled([old, newer], 35999).wastedPortions).toBe(0);
+    expect(separateSpoiled([old, newer], 35999).spoiled).toEqual([]);
     const atDawn = separateSpoiled([old, newer], 36000);
-    expect(atDawn).toEqual({ fresh: [newer], spoiled: [old], wastedPortions: 2 });
-    expect(separateSpoiled(atDawn.fresh, 36000).wastedPortions).toBe(0);
+    expect(atDawn).toEqual({ fresh: [newer], spoiled: [old] });
+    expect(separateSpoiled(atDawn.fresh, 36000).spoiled).toEqual([]);
     expect(consumeOldest([old, newer], 36000).consumed).toBe('prey/2');
   });
 

@@ -32,11 +32,11 @@ export async function saveOf(payload: GameState) {
   if (!encoded.ok) throw new Error(encoded.details.join(', '));
   return { name: 'save.json', mimeType: 'application/json', buffer: Buffer.from(encoded.bytes) };
 }
-export async function importSave(page: Page, file: Awaited<ReturnType<typeof saveOf>>) {
+export async function importSave(page: Page, file: Awaited<ReturnType<typeof saveOf>>, slot = 1) {
   await page.goto('./');
   await button(page, 'Spielstände').click();
   const chooser = page.waitForEvent('filechooser');
-  await button(page, 'Importieren, Platz 1').click();
+  await button(page, `Importieren, Platz ${String(slot)}`).click();
   await (await chooser).setFiles(file);
   // The next press may hit the same spot. This soon it would count as half of a double press.
   await settled(page);
@@ -104,7 +104,8 @@ export const misfits = (page: Page) =>
 export const unreachable = (page: Page) =>
   page.evaluate(() => {
     const found: string[] = [];
-    const top = document.querySelector('dialog[open]') ?? document.body;
+    // A question lies within its panel and over it.
+    const top = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
     for (const element of top.querySelectorAll('button')) {
       if (!element.checkVisibility()) continue;
       element.scrollIntoView({ block: 'nearest', inline: 'nearest' });

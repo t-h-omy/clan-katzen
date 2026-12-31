@@ -1,22 +1,46 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
+import { gameRules, withSupply } from '../../src/app/rules.ts';
 import { openDurableStore, openGuestStore } from '../../src/app/slots/storage.ts';
+import { portionsOf } from '../../src/game/core/ledger.ts';
+import type { GameState } from '../../src/game/core/state.ts';
 import { emptyRecord } from '../../src/game/persistence/backend.ts';
 import { digest } from '../../src/game/persistence/codec.ts';
 import { indexedDbBackend } from '../../src/game/persistence/indexed-db.ts';
+import { createSession } from '../../src/game/systems/session.ts';
+import { atDen } from '../fixtures/den.ts';
 import { sliceGame } from '../fixtures/game.ts';
 import { codecFixture, encodeText, resign, toObject } from '../fixtures/saves.ts';
 
-/** Reconstruct the four fields absent from a K05/K06 creation save. */
-async function beforeMovement() {
+async function save(payload: GameState) {
   const codec = codecFixture({ gameVersion: '0.1.0' });
-  const encoded = await codec.encode({ slotId: '1', parentSaveId: null, payload: sliceGame() });
+  const encoded = await codec.encode({ slotId: '1', parentSaveId: null, payload });
   if (!encoded.ok) throw new Error(encoded.details.join());
-  return resign(encoded.bytes, ({ player, world }) => {
+  return encoded.bytes;
+}
+
+/** Everything that K09 added. Before it the camp was empty and its prey never spoiled. */
+function forgetSupply(state: GameState) {
+  state.npcs = {};
+  state.freshKill = sliceGame().freshKill;
+  Reflect.deleteProperty(state, 'chronicle');
+  for (const key of ['departures', 'needs', 'daily', 'emergencyDay']) {
+    Reflect.deleteProperty(state.schedule, key);
+  }
+  for (const zone of Object.values(state.world.zones)) {
+    zone.population = 1;
+    Reflect.deleteProperty(zone, 'spots');
+  }
+}
+
+/** Reconstruct the four fields absent from a K05/K06 creation save. */
+const beforeMovement = async () =>
+  resign(await save(sliceGame()), (state) => {
+    forgetSupply(state);
+    const { player, world } = state;
     for (const key of ['gait', 'regenAtStep', 'winded']) Reflect.deleteProperty(player, key);
     Reflect.deleteProperty(world, 'discoveries');
   });
-}
 
 describe('earlier schema 1 creation saves', () => {
   it('fills only missing movement and discovery defaults, leaving original bytes intact', async () => {
@@ -50,5 +74,55 @@ describe('earlier schema 1 creation saves', () => {
       expect(await load(changed)).toMatchObject({ problem: 'invalidState' });
     }
     expect(await store.inspect('1')).toMatchObject({ status: 'empty' });
+  });
+});
+
+describe('schema 1 saves from before the clan was fed', () => {
+  const load = async (file: Uint8Array<ArrayBuffer>) => {
+    const store = openGuestStore();
+    const result = await store.importFile('1', 0, file, { overwrite: false, migrate: false });
+    return result.ok ? result.envelope.payload : result;
+  };
+
+  it.each([
+    ['a first day at noon', 1, 12 * 60],
+    ['the evening of day nine', 9, 21 * 60],
+    ['an hour before dawn', 9, 5 * 60],
+  ])('brings cats, a good pile and the meals so far into %s', async (_, day, minute) => {
+    const old = atDen(day, minute);
+    // What such a game had played apart from the clan must stay.
+    old.player.hunger = 33;
+    old.world.discoveries = ['pile'];
+    const bytes = await resign(await save(old), forgetSupply);
+    const loaded = (await load(bytes)) as GameState;
+    expect(loaded).toMatchObject({ tick: old.tick, player: { hunger: 33 } });
+    expect(loaded.world.discoveries).toEqual(['pile']);
+    expect(Object.keys(loaded.npcs)).toHaveLength(16);
+    expect(loaded.schedule.lastBoundary).toBe(old.schedule.lastBoundary);
+    const fed = Object.values(loaded.npcs).filter(({ fedToday }) => fedToday);
+    expect(fed).toHaveLength(minute === 12 * 60 ? 5 : 16);
+    expect(portionsOf(loaded.freshKill)).toBe(minute === 12 * 60 ? 22 : 17);
+    expect(loaded.freshKill.every(({ spoilAtTick }) => spoilAtTick > loaded.tick)).toBe(true);
+    // From here on it is an ordinary game.
+    const session = createSession(loaded, gameRules, 1);
+    for (let step = 0; step < 800; step++) session.step();
+    const later = session.snapshot();
+    expect(later.tick).toBe(loaded.tick + 800);
+    expect(await load(await save(later))).toEqual(later);
+  });
+
+  it('refuses damaged games and those that carry only some of the new fields', async () => {
+    const bytes = await resign(await save(atDen(9, 21 * 60)), forgetSupply);
+    for (const damage of [
+      (state: GameState) => (state.player.hunger = 101),
+      (state: GameState) => (state.freshKill = [{} as never]),
+      (state: GameState) => (state.day = 8),
+      (state: GameState) => (state.chronicle = { reports: [] }),
+      (state: GameState) => (state.schedule.needs = {}),
+      (state: GameState) => (state.world.zones.camp.spots = []),
+      (state: GameState) => (state.npcs = withSupply(sliceGame()).npcs),
+    ]) {
+      expect(await load(await resign(bytes, damage))).toMatchObject({ problem: 'invalidState' });
+    }
   });
 });

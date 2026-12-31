@@ -57,10 +57,23 @@ describe('balance matches the documents', () => {
     expect([enemy.speed]).toEqual(numbers(speed));
   });
 
-  it.each(content.prey)('species $id', ({ id, portions, radius, fleeSpeed, labelKey }) => {
-    const [name, ...cells] = row(design, id, 7);
-    expect(content.texts[labelKey]).toBe(name);
-    expect([portions, radius, fleeSpeed]).toEqual(cells.slice(0, 3).flatMap(numbers));
+  it.each(content.prey)('species $id', (def) => {
+    const [name, portions, radius, speed, habitat = '', activity = ''] = row(design, def.id, 7);
+    expect(content.texts[def.labelKey]).toBe(name);
+    expect([def.portions, def.radius, def.fleeSpeed]).toEqual(
+      [portions, radius, speed].flatMap(numbers),
+    );
+    const zones = habitat.split(', ').map((zone) => zone.replace(' (eigene Seite)', ''));
+    // GDD §6.4 names the shrew as the fallback at the river as well.
+    if (def.id === 'shrew') zones.push('River');
+    expect([...def.habitats].sort()).toEqual(zones.map((zone) => zone.toLowerCase()).sort());
+    const windows = {
+      'alle Tageszeiten': 'always',
+      Tag: 'day',
+      'Morgen/Abend': 'twilight',
+      'Regen/Abend': 'rainOrEvening',
+    } as const;
+    expect(def.window).toBe(windows[activity as keyof typeof windows]);
   });
 
   it.each(content.zones)('zone $id', ({ id, width, height, labelKey }) => {
@@ -90,6 +103,13 @@ describe('balance matches the documents', () => {
     `maximal ${scent.activeMs / 1000} s, erneute Aktivierung nach ${de(scent.cooldownMs / 1000, 1)} s Cooldown; kein Zwangsstillstand, Bewegung ×${de(movement.scent, 2)}`,
     `alle ${spawns.attemptMs / 1000} realen Simsekunden, Erfolgswahrscheinlichkeit ${de(spawns.attemptChance, 1)}`,
     `−${de(-spawns.perCatch, 3)} pro Spielerfang, −${de(-spawns.perNpcPortion, 3)} pro NPC-Beuteportion, min ${de(spawns.populationMin, 2)}`,
+    `Maus Gewicht ${de(spawns.mouseWeight, 1)}`,
+    `täglich 06:00 +${de(spawns.recoveryPerDay, 2)} bis max ${de(spawns.populationMax, 1)}`,
+    `Haufen zu Tagesbeginn ≤${food.emergencyStock} und mindestens ${food.emergencyCats} NPCs Versorgung ≤${food.emergencyNourishment}`,
+    `am Tagesende mindestens ${food.emergencyMissed} NPCs unversorgt`,
+    `einmal pro ${food.emergencyEveryDays} Tage eine zusätzliche Notjagd um 09:30: +${food.emergencyPortions} Portionen`,
+    `einmal pro ${food.ration.everyDays} Tage eine Notration +${food.ration.hunger} Hunger aus separater Reserve`,
+    `nur HP <${food.ration.belowHp} oder Hunger <${food.ration.belowHunger}`,
     `Kapazität ${food.pileCapacity} Portionen`,
     `mit ${food.morningPortions.reduce((sum, share) => sum + share, 0)} + ${food.afternoonPortions} = 13 Portionen`,
     `kumulativ ${progress.xpLevels.join('/')}`,

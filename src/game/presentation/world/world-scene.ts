@@ -10,6 +10,8 @@ import { ANCHOR, CELL, catKey, renderCat } from '../cat/render.ts';
 import { Camera } from './camera.ts';
 import { paintGround, TILE } from './ground.ts';
 import { isFlat, paintProp, PROP_KINDS, propsOf, VARIANTS } from './props.ts';
+import type { ThingKind } from './things.ts';
+import { paintThing, THING_KINDS } from './things.ts';
 
 const ATLAS = 'props';
 const ATLAS_WIDTH = 1024;
@@ -23,8 +25,12 @@ const IDLE_MS = 420;
 const REACH = 4;
 const [AMBER, INK] = [0xffd56b, 0x17241e];
 const FLAT_DEPTH = -3;
+/** Below the mark, or a full pile would hide it. The front lies on what is behind it. */
+const THING_DEPTH = -2.5;
 const MARK_DEPTH = -2;
 const SHADOW_DEPTH = -1;
+/** A thing rests in the middle of its mark. */
+const THING_DROP = 4;
 
 interface Standing {
   image: Phaser.GameObjects.Image;
@@ -38,6 +44,7 @@ interface Walker {
   walked: number;
 }
 
+const thingName = (kind: ThingKind, isOld: boolean) => `thing/${kind}${isOld ? '/old' : ''}`;
 /** Nearest cardinal direction. Horizontal wins on exact diagonals. */
 function directionOf({ x, y }: Vec2): Direction {
   if (Math.abs(x) >= Math.abs(y)) return x < 0 ? 'west' : 'east';
@@ -52,6 +59,7 @@ export class WorldScene extends Phaser.Scene {
   #ground: Phaser.GameObjects.Image | undefined;
   #props: Standing[] = [];
   readonly #cats = new Map<string, Walker>();
+  readonly #things = new Map<string, Phaser.GameObjects.Image>();
   #marks: Phaser.GameObjects.Graphics | undefined;
   #anchors = new Map<string, Vec2>();
   #frames: FrameCache<string> | undefined;
@@ -112,6 +120,7 @@ export class WorldScene extends Phaser.Scene {
     });
     this.#shown = view;
     this.cameras.main.setZoom(view.tile / TILE).centerOn(view.x * TILE, view.y * TILE);
+    this.#drawThings(frame);
     this.#drawCats(frame, view.tile);
     this.#drawProps(frame, view, share);
     this.#drawMarks(frame);
@@ -147,12 +156,20 @@ export class WorldScene extends Phaser.Scene {
 
   #buildAtlas(): void {
     if (this.textures.exists(ATLAS)) return;
-    const pictures = PROP_KINDS.flatMap((kind) =>
-      Array.from({ length: VARIANTS }, (_, variant) => ({
-        name: `${kind}/${variant}`,
-        ...paintProp(kind, variant),
-      })),
-    ).sort((a, b) => b.raster.height - a.raster.height);
+    const pictures = [
+      ...PROP_KINDS.flatMap((kind) =>
+        Array.from({ length: VARIANTS }, (_, variant) => ({
+          name: `${kind}/${variant}`,
+          ...paintProp(kind, variant),
+        })),
+      ),
+      ...THING_KINDS.flatMap((kind) =>
+        [false, true].map((isOld) => ({
+          name: thingName(kind, isOld),
+          ...paintThing(kind, { isOld }),
+        })),
+      ),
+    ].sort((a, b) => b.raster.height - a.raster.height);
     let [x, y, row] = [0, 0, 0];
     const places = pictures.map(({ name, raster, anchor }) => {
       if (x + raster.width > ATLAS_WIDTH) [x, y, row] = [0, y + row + 1, 0];
@@ -171,6 +188,25 @@ export class WorldScene extends Phaser.Scene {
     }
     texture.refresh();
     texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  #drawThings({ things }: SceneFrame): void {
+    const present = new Set(things.map(({ id }) => id));
+    for (const [id, image] of this.#things) {
+      if (present.has(id)) continue;
+      image.destroy();
+      this.#things.delete(id);
+    }
+    for (const { id, kind, pos, isOld } of things) {
+      const name = thingName(kind, isOld);
+      const image = this.#things.get(id) ?? this.add.image(0, 0, ATLAS, name).setOrigin(0);
+      this.#things.set(id, image);
+      const anchor = this.#anchors.get(name) ?? { x: 0, y: 0 };
+      image
+        .setFrame(name)
+        .setPosition(pos.x * TILE - anchor.x, pos.y * TILE + THING_DROP - anchor.y)
+        .setDepth(THING_DEPTH + pos.y / 1000);
+    }
   }
 
   #drawCats(frame: SceneFrame, tile: number): void {

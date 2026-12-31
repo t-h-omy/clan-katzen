@@ -19,7 +19,7 @@ function changeTarget(current: WorldState, target: MapTarget | undefined): Chang
 export function createTracking(
   atlas: Pick<ContentPack, 'zones' | 'pois'>,
   range: number,
-): Pick<Rules, 'modal' | 'cleanup'> {
+): Required<Pick<Rules, 'modal' | 'cleanup'>> {
   const isReached = ({ zone, place }: MapTarget, pos: Position) => {
     if (zone !== pos.zone) return false;
     if (place === undefined) return true;

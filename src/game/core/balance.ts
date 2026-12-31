@@ -144,6 +144,8 @@ export interface Balance {
     attemptMs: number;
     attemptChance: number;
     mouseWeight: number;
+    /** For species that become rare in the season of bare leaves. */
+    winterWeight: number;
     populationMin: number;
     populationMax: number;
     perCatch: number;
@@ -158,17 +160,34 @@ export interface Balance {
     pileCapacity: number;
     start: { mouse: number; squirrel: number };
     bands: readonly number[];
-    mealsPerDay: number;
-    noonMeals: number;
+    /** One hunter each. The afternoon belongs to a single hunter. */
     morningPortions: readonly number[];
     afternoonPortions: number;
+    tutorial: { morningPortions: readonly number[]; afternoonPortions: number };
     spoilDays: number;
     startNourishment: number;
     maxNourishment: number;
+    /** Below this stock after the evening meal, or below this forecast, the clan asks for help. */
+    lowStock: number;
+    lowForecast: number;
+    /** Reputation lost for eating before cats in need. */
+    breachReputation: number;
     emergencyPortions: number;
     emergencyEveryDays: number;
-    startHerbs: number;
-    maxHerbs: number;
+    /** Hungry cats of the day before, or this stock with this many poorly fed cats. */
+    emergencyMissed: number;
+    emergencyStock: number;
+    emergencyCats: number;
+    emergencyNourishment: number;
+    ration: { hunger: number; everyDays: number; belowHp: number; belowHunger: number };
+  };
+  herbs: {
+    startStock: number;
+    maxStock: number;
+    /** The healer gathers alone only up to this stock. */
+    healerStock: number;
+    regrowDays: number;
+    winterChance: number;
   };
   progress: {
     xpLevels: readonly number[];

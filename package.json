@@ -17,6 +17,7 @@
     "typecheck": "tsc -p tsconfig.pure.json && tsc -p tsconfig.dom.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "validate": "node scripts/validate.ts",
+    "sim": "node scripts/sim/run.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

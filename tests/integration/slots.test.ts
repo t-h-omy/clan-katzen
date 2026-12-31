@@ -5,7 +5,7 @@ import { openDurableStore, openGuestStore } from '../../src/app/slots/storage.ts
 import { GAME_VERSION } from '../../src/app/version.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import type { Backend, SlotRecord } from '../../src/game/persistence/backend.ts';
-import { memoryBackend } from '../../src/game/persistence/backend.ts';
+import { emptyRecord, memoryBackend } from '../../src/game/persistence/backend.ts';
 import { DATABASE, indexedDbBackend } from '../../src/game/persistence/indexed-db.ts';
 import type { SlotStore } from '../../src/game/persistence/slot-store.ts';
 import { createSlotStore } from '../../src/game/persistence/slot-store.ts';
@@ -319,11 +319,16 @@ describe('opening storage', () => {
   });
 
   it('moves a cat out of a wall in its own slot and refuses the same file as an import', async () => {
-    const store = openGuestStore();
     const state = sliceGame();
-    // Middle of the high rock.
+    // Middle of the high rock, as a change of the map could leave it behind.
     Object.assign(state.player.pos, { x: 24.5, y: 8.5 });
-    expect(await store.create('1', 0, state, false)).toMatchObject({ ok: true });
+    const raw = await codecFixture().encode({ slotId: '1', parentSaveId: null, payload: state });
+    if (!raw.ok) throw new Error(raw.problem);
+    const factory = new IDBFactory();
+    const record = { ...emptyRecord('1'), revision: 1, current: raw.bytes };
+    await indexedDbBackend({ factory }).swap(0, record, '1');
+    const store = await openDurableStore(() => factory);
+    if (!store) throw new Error('no storage');
     const read = await store.inspect('1');
     if (read.status !== 'ready') throw new Error(read.status);
     expect(read.corrections).toHaveLength(1);
@@ -331,8 +336,6 @@ describe('opening storage', () => {
     expect({ ...read.envelope.payload, player: null }).toEqual({ ...state, player: null });
 
     const options = { overwrite: false, migrate: false };
-    const raw = await codecFixture().encode({ slotId: '1', parentSaveId: null, payload: state });
-    if (!raw.ok) throw new Error(raw.problem);
     expect(await store.importFile('2', 0, raw.bytes, options)).toMatchObject({
       ok: false,
       problem: 'invalidState',
@@ -342,6 +345,9 @@ describe('opening storage', () => {
     expect(await store.importFile('2', 0, exported.file.bytes, options)).toMatchObject({
       ok: true,
     });
+    // The game itself never writes such a save.
+    expect(await store.create('3', 0, state, false)).toMatchObject({ ok: true });
+    expect(await store.inspect('3')).toMatchObject({ status: 'ready', corrections: [] });
   });
 });
 

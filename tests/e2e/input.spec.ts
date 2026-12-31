@@ -219,8 +219,8 @@ test('changed keys work at once, swap on a conflict and survive a reload', async
   };
   await openSettings();
   await button(page, 'Nach oben: W').click();
-  await page.keyboard.press('KeyI');
-  await expect(button(page, 'Nach oben: I')).toBeVisible();
+  await page.keyboard.press('KeyU');
+  await expect(button(page, 'Nach oben: U')).toBeVisible();
   // Escape gives up the change, but stays in the settings.
   await button(page, 'Karte: M').click();
   await page.keyboard.press('Escape');
@@ -244,9 +244,9 @@ test('changed keys work at once, swap on a conflict and survive a reload', async
   await page.keyboard.down('KeyW');
   await stands(page);
   await page.keyboard.up('KeyW');
-  await page.keyboard.down('KeyI');
+  await page.keyboard.down('KeyU');
   await walks(page, 'north');
-  await page.keyboard.up('KeyI');
+  await page.keyboard.up('KeyU');
 
   await page.reload();
   await button(page, 'Fortsetzen').click();

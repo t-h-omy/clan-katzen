@@ -1,4 +1,6 @@
 import type { Appearance } from '../../core/state.ts';
+import type { ThingKind } from '../world/things.ts';
+import { paintThing as drawThing } from '../world/things.ts';
 import type { Direction, Pose } from './pose.ts';
 import { POSE_FRAMES } from './pose.ts';
 import type { Raster } from './render.ts';
@@ -26,4 +28,9 @@ export function paintPreview(
 
 export function paintPortrait(canvas: HTMLCanvasElement, look: Appearance): void {
   paint(canvas, renderPortrait(look));
+}
+
+/** Bigger than in the world, where a mouse is only a few pixels long. */
+export function paintThing(canvas: HTMLCanvasElement, kind: ThingKind, isOld: boolean): void {
+  paint(canvas, drawThing(kind, { isOld, dot: 3 }).raster);
 }

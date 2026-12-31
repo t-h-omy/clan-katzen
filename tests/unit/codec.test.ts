@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { TICKS_PER_DAY, calendarAt } from '../../src/game/core/clock.ts';
+import { closeLedger, openLedger } from '../../src/game/core/ledger.ts';
 import type { GameState, PreyItem } from '../../src/game/core/state.ts';
-import { PREY_KINDS, ZONE_IDS } from '../../src/game/core/state.ts';
+import { MAX_REPORTS, PREY_KINDS, ZONE_IDS } from '../../src/game/core/state.ts';
 import { MAX_SAVE_BYTES } from '../../src/game/persistence/codec.ts';
 import { canonicalize, parseStrict } from '../../src/game/persistence/json.ts';
 import { rulesForState, sliceGame } from '../fixtures/game.ts';
@@ -104,10 +105,11 @@ function largestGame(): GameState {
     Array.from({ length }, (_, i) => make(i));
   state.freshKill = fill(rulesForState.pileCapacity, () => item('mouse', 1));
   state.player.prey = fill(4, (i) => item(PREY_KINDS[i] ?? 'mouse', 1));
-  state.player.herbs = fill(3, () => ({
+  const { herbSpots } = rulesForState;
+  state.player.herbs = herbSpots.slice(0, 3).map(({ id, herb }) => ({
     id: `herb/${state.world.nextId++}`,
-    kind: 'yarrow' as const,
-    spotId: 'spot',
+    kind: herb,
+    spotId: id,
     gatheredTick: state.tick,
   }));
   for (const zone of ZONE_IDS) {
@@ -115,7 +117,31 @@ function largestGame(): GameState {
       item: item('mouse', 1),
       pos: { zone, x: 1.123456, y: 2.654321 },
     }));
+    state.world.zones[zone].spots = herbSpots
+      .filter((spot) => spot.zone === zone)
+      .map(({ id }) => ({ id, readyDay: 10_002 }));
   }
+  const full = rulesForState.pileCapacity;
+  const cats = Object.values(state.npcs);
+  const fed = cats.length;
+  state.chronicle.reports = fill(MAX_REPORTS, (index) => {
+    const daily = openLedger(full, 20);
+    daily.incoming.npc = fed;
+    daily.eaten.clan = fed;
+    return closeLedger(daily, {
+      day: 10_000 - MAX_REPORTS + index,
+      cats: fed,
+      fed,
+      reputation: 20,
+    });
+  });
+  for (const cat of cats) {
+    cat.fedToday = true;
+    state.schedule.needs[cat.id] = { meal: { tick: state.tick, itemId: 'prey/1' } };
+  }
+  state.schedule.daily = openLedger(full, 20);
+  state.schedule.daily.incoming.player = fed;
+  state.schedule.daily.eaten.clan = fed;
   state.schedule.due = fill(512, (i) => ({
     id: `job/${i + 1}`,
     atTick: state.tick + i,
@@ -149,6 +175,32 @@ describe('SAVE-01 envelope', () => {
     payload.player.hp = 101;
     const result = await codec.encode({ slotId: '1', parentSaveId: null, payload });
     expect(result).toMatchObject({ ok: false, problem: 'invalidState' });
+  });
+
+  it('writes nothing that it would refuse as a file', async () => {
+    // Everything left of the tenth tile stands in an obstacle, and there is no way out of row 5.
+    const strict = codecFixture({
+      settle: (state) => {
+        const { x, y } = state.player.pos;
+        if (y === 5) return { state, corrections: [], problems: ['player.pos: no legal point'] };
+        if (x >= 10) return { state, corrections: [], problems: [] };
+        const player = { ...state.player, pos: { ...state.player.pos, x: 10 } };
+        return { state: { ...state, player }, corrections: ['player.pos'], problems: [] };
+      },
+    });
+    const payload = sliceGame();
+    payload.player.pos = { zone: 'camp', x: 3, y: 20 };
+    const moved = await strict.encode({ slotId: '1', parentSaveId: null, payload });
+    if (!moved.ok) throw new Error('refused');
+    expect(moved.envelope.payload.player.pos).toEqual({ zone: 'camp', x: 10, y: 20 });
+    expect(payload.player.pos.x).toBe(3);
+    expect(await strict.decode(moved.bytes, 'file')).toMatchObject({ ok: true, corrections: [] });
+
+    payload.player.pos.y = 5;
+    expect(await strict.encode({ slotId: '1', parentSaveId: null, payload })).toMatchObject({
+      ok: false,
+      problem: 'invalidState',
+    });
   });
 });
 

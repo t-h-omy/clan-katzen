@@ -5,7 +5,7 @@ import { REST_MODES } from '../core/commands.ts';
 import type { Place } from '../core/content.ts';
 import type { Id } from '../core/ids.ts';
 import type { GameState } from '../core/state.ts';
-import { isInRange } from './interaction.ts';
+import { isNear } from './interaction.ts';
 import type { ApprovedPlan } from './rest-advance.ts';
 import { advanceRest } from './rest-advance.ts';
 import type { RestPlan } from './rest-plan.ts';
@@ -61,15 +61,7 @@ export function createResting(
     const place = sleepingPlace(state);
     const den = places.find(({ id }) => id === place);
     if (!den) throw new Error(`Missing sleeping place ${place}`);
-    const target = {
-      id: den.id,
-      kind: 'place' as const,
-      pos: { zone: den.zone, x: den.x, y: den.y },
-    };
-    return {
-      place,
-      atPlace: isInRange(state.player.pos, target, balance.movement.interactionRange),
-    };
+    return { place, atPlace: isNear(state, den, balance.movement.interactionRange) };
   };
   const forecast = (state: Readonly<GameState>, plan: ApprovedPlan): RestForecast => {
     const { completed, state: after } = advanceRest(state, plan, balance, plan.lessonReady, quiet);

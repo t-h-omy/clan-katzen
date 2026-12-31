@@ -47,7 +47,7 @@ const GATHERING = {
   60: ['gatheringClose'],
 } as const;
 
-type CalendarTask =
+export type CalendarTask =
   (typeof DAILY)[keyof typeof DAILY][number] | (typeof GATHERING)[keyof typeof GATHERING][number];
 const daily: Partial<Record<number, readonly CalendarTask[]>> = DAILY;
 const gathering: Partial<Record<number, readonly CalendarTask[]>> = GATHERING;

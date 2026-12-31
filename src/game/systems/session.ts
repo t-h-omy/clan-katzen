@@ -65,6 +65,8 @@ export type RestRule = (
   handlers: RestHandlers,
 ) => Delivered | undefined;
 export type QuestRule = (state: Readonly<GameState>, fact: DomainFact) => Change | undefined;
+/** Undefined means the command is not legal now. */
+export type ModalRule = (state: Readonly<GameState>, command: ModalCommand) => Change | undefined;
 export interface Rules {
   /** Data in use, recorded with every save. */
   versions?: Omit<CheckpointState, 'reasons'>;
@@ -77,8 +79,7 @@ export interface Rules {
   needs?: NeedsPhase;
   cleanup?: Phase;
   quests?: QuestRule;
-  /** Undefined means the command is not legal now. */
-  modal?: (state: Readonly<GameState>, command: ModalCommand) => Change | undefined;
+  modal?: ModalRule;
   /** Needed by `rest`, which crosses boundaries without live steps. */
   boundary?: BoundaryRule;
   /** A confirmed rest, applied as one transition between two steps. */

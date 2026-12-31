@@ -4,6 +4,7 @@ import type { CreatorDraft } from '../game/core/creator.ts';
 import { emptyDraft, isDraftChanged } from '../game/core/creator.ts';
 import type { SlotId } from '../game/core/save.ts';
 import type { GameState } from '../game/core/state.ts';
+import { aimOf } from '../ui/aim.ts';
 import type { Step, Tab } from '../ui/creator/Creator.tsx';
 import { brokenStep, Creator, STEPS } from '../ui/creator/Creator.tsx';
 import { GameScreen } from '../ui/game/GameScreen.tsx';
@@ -83,7 +84,15 @@ export function App({ host }: { host: CanvasHost }) {
     };
   }, []);
 
-  useEffect(guardPresses, []);
+  useEffect(
+    () =>
+      guardPresses((part, x, y) => {
+        if (!stageRef.current?.contains(part)) return part?.getAttribute('data-aim') ?? undefined;
+        const pos = mountRef.current?.stage?.toWorld(x, y);
+        return pos && live.current.game?.aimAt(pos);
+      }),
+    [],
+  );
 
   useEffect(() => {
     const parent = stageRef.current;
@@ -313,9 +322,9 @@ export function App({ host }: { host: CanvasHost }) {
       <div
         ref={stageRef}
         className="stage"
-        onClick={({ clientX, clientY }) => {
-          const pos = mountRef.current?.stage?.toWorld(clientX, clientY);
-          if (pos) game?.pointAt(pos);
+        onClick={(event) => {
+          const aim = aimOf(event);
+          if (aim !== undefined) game?.pointAt(aim);
         }}
       />
       {screen}

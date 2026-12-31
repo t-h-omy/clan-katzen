@@ -4,9 +4,24 @@ import { calendarAt, TICKS_PER_DAY } from '../core/clock.ts';
 import type { ContentPack } from '../core/content.ts';
 import type { CreatorDraft } from '../core/creator.ts';
 import { parseName } from '../core/creator.ts';
+import type { IdSource } from '../core/ids.ts';
 import { allocateId } from '../core/ids.ts';
 import { seedStreams } from '../core/rng.ts';
-import type { GameState, Position, PreyItem, PreyKind, ZoneId, ZoneState } from '../core/state.ts';
+import type {
+  GameState,
+  PlayerState,
+  Position,
+  PreyItem,
+  PreyKind,
+  TutorialState,
+  ZoneId,
+  ZoneState,
+} from '../core/state.ts';
+import { calendarIntervals } from '../world/calendar.ts';
+import { createCats } from './clan.ts';
+import { separateSpoiled } from './food-items.ts';
+import type { BoundaryRule } from './session.ts';
+import { openDay } from './supply.ts';
 
 export interface NewGame {
   draft: CreatorDraft;
@@ -21,16 +36,70 @@ export function stateRules(balance: Balance, content: ContentPack): StateRules {
     campHpHunger: balance.needs.campHpHunger,
     campHpEnergy: balance.needs.campHpEnergy,
     zones: content.zones,
+    herbSpots: content.herbSpots,
     preyPortions: Object.fromEntries(portions) as Record<PreyKind, number>,
     pileCapacity: balance.food.pileCapacity,
     spoilDays: balance.food.spoilDays,
-    npcIds: content.npcs.map(({ id }) => id),
+    npcs: content.npcs,
+    clanIds: content.npcs.filter(({ clan }) => clan === 'thunder').map(({ id }) => id),
     markerIds: content.markers.map(({ id }) => id),
     questIds: content.quests.map(({ id }) => id),
     pois: content.pois,
     catalogVersion: content.version,
     balanceVersion: balance.version,
   };
+}
+
+/** What the clan shares at the dawn of the given day when a game begins. */
+function startPile(ids: IdSource, day: number, { food }: Balance, content: ContentPack) {
+  const dawn = (day - 1) * TICKS_PER_DAY;
+  return (['mouse', 'squirrel'] as const).flatMap((kind) =>
+    Array.from({ length: food.start[kind] }, (): PreyItem => {
+      const id = allocateId(ids, 'prey');
+      return {
+        id,
+        kind,
+        remainingPortions: content.prey.find((def) => def.id === kind)?.portions ?? 1,
+        caughtAtTick: dawn,
+        spoilAtTick: dawn + food.spoilDays * TICKS_PER_DAY,
+        rootCatchId: id,
+        source: 'grant',
+        actorId: 'thunder',
+      };
+    }),
+  );
+}
+
+/**
+ * Lets a running game start over with a fed clan, as if this day had begun with
+ * it. `handle` repeats the hunts and meals of the day so far, so at 21:00 all
+ * have eaten and nobody starts out hungry. A pile that is still good is kept.
+ */
+export function beginSupply(
+  state: Readonly<GameState>,
+  handle: BoundaryRule,
+  balance: Balance,
+  content: ContentPack,
+): GameState {
+  const { tick, day, player, tutorial } = state;
+  const world = { ...state.world };
+  const npcs = createCats(content, balance);
+  const { fresh } = separateSpoiled(state.freshKill, tick);
+  const freshKill = fresh.length > 0 ? fresh : startPile(world, day, balance, content);
+  const today = openDay({ npcs, freshKill, player, tutorial }, day, balance, content);
+  const { due, lastBoundary } = state.schedule;
+  let next: GameState = {
+    ...state,
+    npcs,
+    world,
+    freshKill,
+    schedule: { due, lastBoundary, ...today },
+    chronicle: { reports: [] },
+  };
+  for (const { boundary } of calendarIntervals((day - 1) * TICKS_PER_DAY, tick)) {
+    if (boundary) next = { ...next, ...handle(next, boundary)?.patch };
+  }
+  return { ...next, schedule: { ...next.schedule, lastBoundary } };
 }
 
 /** Day 1 at 06:00. Throws on an invalid name, because the creator checks it first. */
@@ -43,27 +112,39 @@ export function newGame(
   if (!name.ok) throw new RangeError(`Invalid name: ${name.problem}`);
 
   const ids = { nextId: 1 };
-  const freshKill = (['mouse', 'squirrel'] as const).flatMap((kind) =>
-    Array.from({ length: balance.food.start[kind] }, (): PreyItem => {
-      const id = allocateId(ids, 'prey');
-      return {
-        id,
-        kind,
-        remainingPortions: content.prey.find((def) => def.id === kind)?.portions ?? 1,
-        caughtAtTick: 0,
-        spoilAtTick: balance.food.spoilDays * TICKS_PER_DAY,
-        rootCatchId: id,
-        source: 'grant',
-        actorId: 'thunder',
-      };
-    }),
-  );
+  const freshKill = startPile(ids, 1, balance, content);
+  const npcs = createCats(content, balance);
   const zones = content.zones.map(({ id }): [ZoneId, ZoneState] => [
     id,
-    { population: 1, visited: id === start.zone, ground: [] },
+    { population: 1, visited: id === start.zone, ground: [], spots: [] },
   ]);
-  const { needs, progress, borders } = balance;
+  const { needs, progress, borders, herbs } = balance;
   const skill = () => ({ xp: 0, earnedToday: 0 });
+  const player: PlayerState = {
+    id: 'player',
+    prefix: name.prefix,
+    apprenticeName: name.fullName,
+    currentName: name.fullName,
+    rank: 'apprentice',
+    appearance: { ...draft.appearance },
+    address: draft.address,
+    mentorId: 'birch',
+    pos: { ...start },
+    facing: { x: 0, y: 1 },
+    gait: 'idle',
+    hp: needs.maxHp,
+    stamina: needs.maxStamina,
+    regenAtStep: 0,
+    winded: false,
+    hunger: needs.startHunger,
+    energy: needs.startEnergy,
+    injury: 'none',
+    skills: { hunt: skill(), combat: skill(), woods: skill() },
+    reputation: progress.startReputation,
+    prey: [],
+    herbs: [],
+  };
+  const tutorial: TutorialState = { stage: 'T01', clockHeld: false, misses: 0 };
 
   return {
     version: 1,
@@ -72,35 +153,12 @@ export function newGame(
     weather: 'clear',
     windDirection: 0,
     rng: seedStreams(seed),
-    player: {
-      id: 'player',
-      prefix: name.prefix,
-      apprenticeName: name.fullName,
-      currentName: name.fullName,
-      rank: 'apprentice',
-      appearance: { ...draft.appearance },
-      address: draft.address,
-      mentorId: 'birch',
-      pos: { ...start },
-      facing: { x: 0, y: 1 },
-      gait: 'idle',
-      hp: needs.maxHp,
-      stamina: needs.maxStamina,
-      regenAtStep: 0,
-      winded: false,
-      hunger: needs.startHunger,
-      energy: needs.startEnergy,
-      injury: 'none',
-      skills: { hunt: skill(), combat: skill(), woods: skill() },
-      reputation: progress.startReputation,
-      prey: [],
-      herbs: [],
-    },
-    npcs: {},
+    player,
+    npcs,
     markers: {},
     clanRelations: { ...borders.relations },
     freshKill,
-    herbStock: balance.food.startHerbs,
+    herbStock: herbs.startStock,
     quests: {},
     world: {
       zones: Object.fromEntries(zones) as Record<ZoneId, ZoneState>,
@@ -110,8 +168,13 @@ export function newGame(
       playedTime: 0,
       processedThrough: 0,
     },
-    tutorial: { stage: 'T01', clockHeld: false, misses: 0 },
-    schedule: { due: [], lastBoundary: 0 },
+    tutorial,
+    schedule: {
+      due: [],
+      lastBoundary: 0,
+      ...openDay({ npcs, freshKill, player, tutorial }, 1, balance, content),
+    },
+    chronicle: { reports: [] },
     settings: { ...draft.settings },
     checkpoint: {
       reasons: ['creation'],

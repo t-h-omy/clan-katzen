@@ -164,9 +164,13 @@ export function createCodec(options: CodecOptions): Codec {
   };
 
   return {
-    async encode({ slotId, parentSaveId, payload }) {
-      const checked = options.check(payload);
+    async encode({ slotId, parentSaveId, payload: current }) {
+      const checked = options.check(current);
       if (!checked.ok) return reject('invalidState', ...checked.problems);
+      // Files are never corrected on import, so nothing may lie in an obstacle by then.
+      const { state, corrections, problems } = options.settle(checked.state);
+      if (problems.length > 0) return reject('invalidState', ...problems);
+      const payload = corrections.length > 0 ? state : checked.state;
       const [reason] = payload.checkpoint.reasons;
       if (!reason) return reject('invalidState', 'reason');
       const envelope: SaveEnvelope = {

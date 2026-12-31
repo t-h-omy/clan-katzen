@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { balance } from '../../src/game/balance/config.ts';
 import { calendarAt, tickAt, TICKS_PER_DAY } from '../../src/game/core/clock.ts';
 import { nextWord } from '../../src/game/core/rng.ts';
-import { calendarChange, createBoundary, createClock } from '../../src/game/systems/calendar.ts';
+import { calendarTasks, createBoundary, createClock } from '../../src/game/systems/calendar.ts';
 import { createSession } from '../../src/game/systems/session.ts';
 import {
   boundaryAt,
@@ -13,7 +13,8 @@ import {
 import { sliceGame } from '../fixtures/game.ts';
 import { codecFixture } from '../fixtures/saves.ts';
 
-const clock = createClock(createBoundary(balance));
+const handle = createBoundary(calendarTasks(balance));
+const clock = createClock(handle);
 
 function freePlay(tick: number) {
   const state = sliceGame();
@@ -75,7 +76,7 @@ describe('SIM-02 calendar intervals', () => {
     for (const { end, boundary } of intervals) {
       if (!boundary) throw new Error('Missing hour');
       const state = { ...skipped, tick: end, ...calendarAt(end) };
-      skipped = { ...state, ...calendarChange(state, boundary, balance).patch };
+      skipped = { ...state, ...handle(state, boundary)?.patch };
     }
     const { day, weather, windDirection, rng, schedule } = live.snapshot();
     expect(skipped).toMatchObject({ day, weather, windDirection, rng, schedule });
@@ -203,8 +204,8 @@ describe('SIM-03 calendar checks', () => {
       state.rng.world = seed;
       const boundary = boundaryAt(state.tick);
       if (!boundary) throw new Error('Missing afternoon');
-      const { patch } = calendarChange(state, boundary, balance, setpiece);
-      return { ...state, ...patch };
+      const inSetpiece = createBoundary(calendarTasks(balance, () => setpiece));
+      return { ...state, ...inSetpiece(state, boundary)?.patch };
     };
     expect(afternoon(3, 1).rng.world).toBe(1);
     expect(afternoon(4, 1, true).rng.world).toBe(1);

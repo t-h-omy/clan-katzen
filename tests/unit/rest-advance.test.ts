@@ -3,14 +3,14 @@ import { balance } from '../../src/game/balance/config.ts';
 import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
 import type { DomainFact } from '../../src/game/core/commands.ts';
 import type { GameState } from '../../src/game/core/state.ts';
-import { createBoundary } from '../../src/game/systems/calendar.ts';
+import { calendarTasks, createBoundary } from '../../src/game/systems/calendar.ts';
 import { advanceRest } from '../../src/game/systems/rest-advance.ts';
 import { planRest } from '../../src/game/systems/rest-plan.ts';
 import type { RestHandlers } from '../../src/game/systems/session.ts';
 import { createSession } from '../../src/game/systems/session.ts';
 import { sliceGame } from '../fixtures/game.ts';
 
-const boundary = createBoundary(balance);
+const boundary = createBoundary(calendarTasks(balance));
 /** Stamps facts like the session, but without quests. */
 const deliver: RestHandlers['deliver'] = (state, drafts) => ({
   state,

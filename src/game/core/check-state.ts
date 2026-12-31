@@ -3,6 +3,7 @@ import { APPRENTICE_SUFFIX } from './creator.ts';
 import type { ContentPack } from './content.ts';
 import { idSequence } from './ids.ts';
 import type { Id } from './ids.ts';
+import { balanceOf, portionsOf } from './ledger.ts';
 import { STREAMS } from './rng.ts';
 import { orderReasons } from './save.ts';
 import { canTrack } from './tracking.ts';
@@ -15,12 +16,15 @@ import {
   GAITS,
   HERBS,
   INJURIES,
+  MAX_REPORTS,
   PREY_KINDS,
   PREY_SOURCES,
   QUEST_STATUSES,
   RANKS,
+  ROLES,
   SAVE_REASONS,
   SCHEDULE_KINDS,
+  SHIFTS,
   SKILLS,
   TUTORIAL_IDS,
   WEATHERS,
@@ -29,6 +33,11 @@ import {
 import type {
   Appearance,
   CheckpointState,
+  ChronicleState,
+  DailyLedger,
+  DailyReport,
+  Demand,
+  Duty,
   FollowState,
   GameplaySettings,
   GameState,
@@ -46,6 +55,7 @@ import type {
   Scheduled,
   ScheduleState,
   SkillState,
+  SpotState,
   TutorialState,
   Vec2,
   WorldState,
@@ -53,13 +63,14 @@ import type {
 } from './state.ts';
 
 /** Catalog facts a saved game must agree with. */
-export interface StateRules extends Pick<ContentPack, 'zones' | 'pois'> {
+export interface StateRules extends Pick<ContentPack, 'zones' | 'pois' | 'herbSpots' | 'npcs'> {
   campHpHunger: number;
   campHpEnergy: number;
   preyPortions: Record<PreyKind, number>;
   pileCapacity: number;
   spoilDays: number;
-  npcIds: readonly Id[];
+  /** Those that live from the pile. */
+  clanIds: readonly Id[];
   markerIds: readonly Id[];
   questIds: readonly Id[];
   catalogVersion: number;
@@ -238,7 +249,7 @@ const player = object<PlayerState>(
 const npc = object<NpcState>(
   {
     id: text,
-    role: text,
+    role: oneOf(ROLES),
     clan: oneOf(CLAN_IDS),
     pos: position,
     facing: vector,
@@ -297,7 +308,17 @@ const zoneState = object<ZoneState>({
   population: number(0.35, 1),
   visited: flag,
   ground: list(object<GroundItem>({ item: preyItem, pos: position }), 64),
+  spots: list(object<SpotState>({ id: text, readyDay: integer(1) }), 64),
 });
+const portions = integer(0);
+const account = {
+  opening: portions,
+  incoming: keyed(PREY_SOURCES, portions),
+  eaten: object<DailyLedger['eaten']>({ clan: portions, player: portions }),
+  direct: object<DailyLedger['direct']>({ clan: portions, player: portions }),
+  spoiled: object<DailyLedger['spoiled']>({ pile: portions, bag: portions, ground: portions }),
+  refused: portions,
+};
 
 const shape = object<GameState>({
   version: literal(1),
@@ -341,18 +362,48 @@ const shape = object<GameState>({
     clockHeld: flag,
     misses: integer(0),
   }),
-  schedule: object<ScheduleState>({
-    due: list(
-      object<Scheduled>({
-        id: text,
-        atTick: tick,
-        kind: oneOf(SCHEDULE_KINDS),
-        owner: text,
-        priority: integer(0),
+  schedule: object<ScheduleState>(
+    {
+      due: list(
+        object<Scheduled>({
+          id: text,
+          atTick: tick,
+          kind: oneOf(SCHEDULE_KINDS),
+          owner: text,
+          priority: integer(0),
+        }),
+        512,
+      ),
+      lastBoundary: tick,
+      departures: list(
+        object<Duty>({ npc: text, shift: oneOf(SHIFTS), share: portions, departed: flag }),
+        6,
+      ),
+      needs: record(
+        object<Demand>(
+          { meal: object<NonNullable<Demand['meal']>>({ tick, itemId: text }) },
+          'meal',
+        ),
+      ),
+      emergencyDay: integer(1),
+      lastRationDay: integer(1),
+      daily: object<DailyLedger>({ ...account, reputation: percent, breach: flag }),
+    },
+    'emergencyDay',
+    'lastRationDay',
+  ),
+  chronicle: object<ChronicleState>({
+    reports: list(
+      object<DailyReport>({
+        ...account,
+        day: integer(1),
+        closing: portions,
+        cats: integer(0, 64),
+        fed: integer(0, 64),
+        reputationChange: number(-100, 100),
       }),
-      512,
+      MAX_REPORTS,
     ),
-    lastBoundary: tick,
   }),
   settings: object<GameplaySettings>({
     difficulty: oneOf(DIFFICULTIES),
@@ -366,6 +417,70 @@ const shape = object<GameState>({
     balanceVersion: integer(1),
   }),
 });
+
+const isAllocated = (id: Id, { nextId }: Pick<WorldState, 'nextId'>): boolean => {
+  const sequence = idSequence(id);
+  return sequence !== undefined && sequence < nextId;
+};
+
+/** Every cat has one entry, and what was eaten, brought and lost explains the pile. */
+function checkSupply(state: GameState, rules: StateRules, report: Report): void {
+  const { npcs, schedule, chronicle, day } = state;
+  const dawn = (day - 1) * TICKS_PER_DAY;
+  for (const { id } of rules.npcs) {
+    if (!Object.hasOwn(npcs, id)) report(`npcs.${id}`, 'missing');
+  }
+  let fed = 0;
+  for (const id of rules.clanIds) {
+    const cat = npcs[id];
+    const need = schedule.needs[id];
+    if (!cat) continue;
+    if (cat.nourishment === undefined || cat.fedToday === undefined || !need) {
+      report(`npcs.${id}`, 'incomplete supply');
+      continue;
+    }
+    const { meal } = need;
+    if (meal) fed += 1;
+    if (cat.fedToday !== (meal !== undefined)) report(`npcs.${id}`, 'fed without a meal');
+    if (meal && (meal.tick < dawn || meal.tick > state.tick)) {
+      report(`schedule.needs.${id}`, 'meal of another day');
+    }
+    if (meal && !isAllocated(meal.itemId, state.world)) {
+      report(`schedule.needs.${id}`, 'meal without prey');
+    }
+  }
+  for (const id of Object.keys(schedule.needs)) {
+    if (!rules.clanIds.includes(id)) report(`schedule.needs.${id}`, 'unknown cat');
+  }
+  const hunters = schedule.departures.map(({ npc: id }) => id);
+  if (new Set(hunters).size !== hunters.length) report('schedule.departures', 'listed twice');
+  if (hunters.some((id) => !rules.clanIds.includes(id))) {
+    report('schedule.departures', 'unknown hunter');
+  }
+  const { daily } = schedule;
+  if (balanceOf(daily) !== portionsOf(state.freshKill)) {
+    report('schedule.daily', 'does not match the pile');
+  }
+  if (daily.eaten.clan + daily.direct.clan !== fed) {
+    report('schedule.daily', 'does not match the meals');
+  }
+  for (const key of ['emergencyDay', 'lastRationDay'] as const) {
+    if ((schedule[key] ?? 0) > day) report(`schedule.${key}`, 'in the future');
+  }
+  chronicle.reports.forEach((entry, index, all) => {
+    const path = `chronicle.reports.${index}`;
+    if (entry.day >= day || entry.day <= (all[index - 1]?.day ?? 0)) report(path, 'out of order');
+    const next = all[index + 1] ?? { day, opening: daily.opening };
+    if (
+      balanceOf(entry) !== entry.closing ||
+      entry.eaten.clan + entry.direct.clan !== entry.fed ||
+      entry.fed > entry.cats ||
+      (next.day === entry.day + 1 && next.opening !== entry.closing)
+    ) {
+      report(path, 'inconsistent');
+    }
+  });
+}
 
 function checkRelations(state: GameState, rules: StateRules, report: Report): void {
   const calendar = calendarAt(state.tick);
@@ -413,29 +528,33 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
   const instance = (path: string, id: Id) => {
     if (seen.has(id)) report(path, `duplicate ID ${id}`);
     seen.add(id);
-    const sequence = idSequence(id);
-    if (sequence === undefined || sequence >= world.nextId) report(path, `unallocated ID ${id}`);
+    if (!isAllocated(id, world)) report(path, `unallocated ID ${id}`);
   };
   const prey = (path: string, item: PreyItem) => {
     instance(path, item.id);
+    if (!isAllocated(item.rootCatchId, world)) report(path, 'unknown catch');
     const caughtDay = calendarAt(item.caughtAtTick).day;
     if (item.remainingPortions > rules.preyPortions[item.kind]) report(path, 'too many portions');
     if (item.caughtAtTick > state.tick) report(path, 'caught in the future');
     if (item.spoilAtTick !== (caughtDay - 1 + rules.spoilDays) * TICKS_PER_DAY) {
       report(path, 'wrong spoil time');
-    }
+    } else if (item.spoilAtTick <= state.tick) report(path, 'already spoiled');
   };
   cat.prey.forEach((item, index) => {
     prey(`player.prey.${index}`, item);
   });
-  cat.herbs.forEach((item, index) => {
-    instance(`player.herbs.${index}`, item.id);
+  cat.herbs.forEach(({ id, kind, spotId, gatheredTick }, index) => {
+    const path = `player.herbs.${index}`;
+    instance(path, id);
+    if (rules.herbSpots.find((spot) => spot.id === spotId)?.herb !== kind) {
+      report(path, 'does not grow there');
+    }
+    if (gatheredTick > state.tick) report(path, 'gathered in the future');
   });
   state.freshKill.forEach((item, index) => {
     prey(`freshKill.${index}`, item);
   });
-  const portions = state.freshKill.reduce((sum, item) => sum + item.remainingPortions, 0);
-  if (portions > rules.pileCapacity) report('freshKill', 'over capacity');
+  if (portionsOf(state.freshKill) > rules.pileCapacity) report('freshKill', 'over capacity');
   for (const zone of ZONE_IDS) {
     world.zones[zone].ground.forEach(({ item, pos }, index) => {
       const path = `world.zones.${zone}.ground.${index}`;
@@ -443,15 +562,27 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
       inside(path, pos);
       if (pos.zone !== zone) report(path, 'listed under another zone');
     });
+    const { spots } = world.zones[zone];
+    if (new Set(spots.map(({ id }) => id)).size !== spots.length) {
+      report(`world.zones.${zone}.spots`, 'listed twice');
+    }
+    for (const { id, readyDay } of spots) {
+      const path = `world.zones.${zone}.spots.${id}`;
+      if (rules.herbSpots.find((spot) => spot.id === id)?.zone !== zone) report(path, 'unknown');
+      if (readyDay <= state.day) report(path, 'overdue');
+    }
   }
+  checkSupply(state, rules, report);
 
   const own = (path: string, key: string, id: Id) => {
     if (key !== id) report(path, 'key differs from ID');
   };
-  for (const [key, { id, pos }] of Object.entries(state.npcs)) {
+  for (const [key, { id, pos, role, clan }] of Object.entries(state.npcs)) {
     own(`npcs.${key}`, key, id);
     inside(`npcs.${key}`, pos);
-    if (!rules.npcIds.includes(id)) report(`npcs.${key}`, 'unknown NPC');
+    const def = rules.npcs.find((known) => known.id === id);
+    if (!def) report(`npcs.${key}`, 'unknown NPC');
+    else if (def.role !== role || def.clan !== clan) report(`npcs.${key}`, 'wrong role or clan');
   }
   for (const [key, { id, pos }] of Object.entries(state.markers)) {
     own(`markers.${key}`, key, id);

@@ -1,10 +1,13 @@
 import type { Bindings } from '../../ui/bindings.ts';
 import { actionOf } from '../../ui/bindings.ts';
+import { TOGGLED } from '../../ui/game/port.ts';
 import type { RunningPlay } from '../play.ts';
 
 /** Tab moves the focus unless the world itself has it. */
 const isWorldFocused = () =>
   document.activeElement === document.body || document.activeElement?.tagName === 'MAIN';
+/** A question lies on top of a panel. Only its own buttons and Escape answer it. */
+const isAsking = () => document.querySelector('dialog[open]:not(.panel)') !== null;
 
 /** Connects keyboard and page events with the game. Returns the way to disconnect. */
 export function listen(play: RunningPlay, bindings: () => Bindings): () => void {
@@ -29,7 +32,9 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
       return;
     }
     const action = actionOf(bindings(), event.code);
-    if (!action || away || (panel && action !== 'map')) return;
+    if (!action || away) return;
+    // The key that has opened a panel closes it again. All others belong to its buttons.
+    if (panel && (action !== panel || !TOGGLED.includes(panel) || isAsking())) return;
     if (
       event.code === 'Tab' &&
       (event.shiftKey || !isWorldFocused() || (action === 'cycle' && targets < 2))

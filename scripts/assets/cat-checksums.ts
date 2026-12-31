@@ -9,15 +9,20 @@ import type { Pose } from '../../src/game/presentation/cat/pose.ts';
 import { DIRECTIONS, POSE_FRAMES } from '../../src/game/presentation/cat/pose.ts';
 import { renderCat, renderPortrait } from '../../src/game/presentation/cat/render.ts';
 
-const SOURCES = ['palette.ts', 'pose.ts', 'render.ts'];
+/** One checksum over files below src, in the given order. */
+export function sourceChecksum(...files: readonly string[]): string {
+  const hash = createHash('sha256');
+  for (const file of files) {
+    hash.update(readFileSync(new URL(`../../src/${file}`, import.meta.url)));
+  }
+  return hash.digest('hex');
+}
 
 export function catChecksums(): { source: string; output: string } {
-  const source = createHash('sha256');
-  for (const file of SOURCES) {
-    source.update(
-      readFileSync(new URL(`../../src/game/presentation/cat/${file}`, import.meta.url)),
-    );
-  }
+  const folder = 'game/presentation/cat';
+  const source = sourceChecksum(
+    ...['palette', 'pose', 'render'].map((name) => `${folder}/${name}.ts`),
+  );
   const output = createHash('sha256');
   for (const pose of Object.keys(POSE_FRAMES) as Pose[]) {
     for (const direction of DIRECTIONS) {
@@ -32,7 +37,7 @@ export function catChecksums(): { source: string; output: string } {
       output.update(renderPortrait(look).data);
     }
   }
-  return { source: source.digest('hex'), output: output.digest('hex') };
+  return { source, output: output.digest('hex') };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) console.log(catChecksums());

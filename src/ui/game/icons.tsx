@@ -10,6 +10,9 @@ const PATHS = {
   snow: 'M11 2h2v20h-2zM2 11h20v2H2zM5 6l1-1 13 13-1 1zM18 5l1 1L6 19l-1-1z',
   pause: 'M5 4h5v16H5zm9 0h5v16h-5z',
   save: 'M3 3h16l2 2v16H3zm4 1v6h10V4zm1 10v6h8v-6z',
+  bag: 'M8 3h8l-2 4c4 2 7 6 7 10 0 3-3 4-9 4s-9-1-9-4c0-4 3-8 7-10zm1 6v2h6V9z',
+  clock:
+    'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm-1 2v6l4 3 1-2-3-2V7z',
   map: 'm3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6 0v12l6 2V7z',
   sprint: 'm3 5 8 7-8 7zm9 0 9 7-9 7z',
   sneak: 'M2 17c1-6 6-8 12-8l1-4 3 3h3l1 4-3 2v4h-3v-3H8v3H5v-3z',

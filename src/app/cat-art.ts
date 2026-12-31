@@ -1,5 +1,5 @@
 import { EYES, FUR, TORTOISESHELL } from '../game/presentation/cat/palette.ts';
-import { paintPortrait, paintPreview } from '../game/presentation/cat/preview.ts';
+import { paintPortrait, paintPreview, paintThing } from '../game/presentation/cat/preview.ts';
 import type { CatArt } from '../ui/ports.ts';
 
 const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
@@ -28,6 +28,7 @@ export function createCatArt(
   return {
     cat: paintPreview,
     portrait: paintPortrait,
+    thing: paintThing,
     fur(color) {
       if (color !== 'tortoiseshell') return css(FUR[color][2]);
       const [first, second] = TORTOISESHELL.map((part) => css(FUR[part][2]));

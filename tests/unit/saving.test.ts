@@ -4,9 +4,14 @@ import { TICKS_PER_HOUR } from '../../src/game/core/clock.ts';
 import type { SaveReason } from '../../src/game/core/state.ts';
 import { DIFFICULTIES, WEATHERS } from '../../src/game/core/state.ts';
 import { integrateNeeds } from '../../src/game/systems/needs.ts';
-import { canCheckpoint, canSaveByHand, canSaveVitals } from '../../src/game/systems/saving.ts';
+import {
+  canCheckpoint,
+  canSaveByHand,
+  canSaveVitals,
+  PER_PORTION,
+} from '../../src/game/systems/saving.ts';
 import { createSession } from '../../src/game/systems/session.ts';
-import { sliceGame } from '../fixtures/game.ts';
+import { caught, freeGame, sliceGame } from '../fixtures/game.ts';
 
 describe('checkpoint safety', () => {
   it('refuses critical health without proven recovery and permits a retry after recovery', () => {
@@ -14,6 +19,7 @@ describe('checkpoint safety', () => {
     state.tutorial.stage = 'done';
     state.player.hp = 24;
     state.player.hunger = 20;
+    state.freshKill = [];
     expect(canSaveByHand(state)).toBe(false);
     const session = createSession(state, {}, 1);
     expect(session.capture(['return'])).toEqual({ ok: false, reason: 'illegal' });
@@ -65,6 +71,27 @@ describe('checkpoint safety', () => {
     expect(canSaveVitals(state)).toBe(false);
     state.player.energy = 35;
     state.player.hunger = 59.99;
+    state.freshKill = [];
+    expect(canSaveVitals(state)).toBe(false);
+  });
+
+  it('counts the food in the bag and in the pile as recovery, but only in camp', () => {
+    expect(PER_PORTION).toBe(balance.needs.hungerPerPortion);
+    const state = freeGame(4, 12 * 60);
+    Object.assign(state.player, { hp: 1, hunger: 20, energy: 35 });
+    state.freshKill = [];
+    expect(canSaveVitals(state)).toBe(false);
+    const mouse = caught(state);
+    state.freshKill = [mouse];
+    expect(canSaveVitals(state)).toBe(true);
+    state.player.hunger = 19.99;
+    expect(canSaveVitals(state)).toBe(false);
+    state.player.prey = [caught(state)];
+    expect(canSaveVitals(state)).toBe(true);
+    state.player.pos.zone = 'sand';
+    expect(canSaveVitals(state)).toBe(false);
+    // Starving comes first. After a meal the same state may be saved.
+    Object.assign(state.player, { hunger: 0, pos: { ...state.player.pos, zone: 'camp' } });
     expect(canSaveVitals(state)).toBe(false);
   });
 

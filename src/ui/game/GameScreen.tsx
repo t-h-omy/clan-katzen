@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Preferences } from '../ports.ts';
 import { Settings } from '../start/Settings.tsx';
+import { BagPanel } from './Bag.tsx';
+import { ReportPanel } from './DayReport.tsx';
 import { DeathPanel } from './DeathPanel.tsx';
 import { Hud } from './Hud.tsx';
 import { Panel } from './Panel.tsx';
@@ -31,7 +33,8 @@ export function GameScreen({
   const view = usePlayView(play);
   const vitals = useVitals(play);
   const [portraitSeen, setPortraitSeen] = useState(false);
-  const { panel, target } = view;
+  const { panel, target, report } = view;
+  const { day } = vitals;
 
   const hud = (
     <Hud play={play} view={view} bindings={preferences.bindings} minimap={preferences.minimap}>
@@ -75,8 +78,10 @@ export function GameScreen({
     <>
       {hud}
       {panel === 'pause' && <PauseMenu play={play} view={view} onLeave={onLeave} />}
+      {panel === 'report' && report && <ReportPanel play={play} report={report} />}
       {panel === 'map' && <WorldMap play={play} view={view} />}
-      {panel === 'place' && target && <PlacePanel play={play} id={target} />}
+      {panel === 'bag' && <BagPanel play={play} view={view} day={day} />}
+      {panel === 'place' && target && <PlacePanel play={play} view={view} id={target} day={day} />}
       {panel === 'rest' && view.wake && <WakePanel play={play} view={view} wake={view.wake} />}
       {view.away && (
         <Panel

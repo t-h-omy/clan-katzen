@@ -1,7 +1,7 @@
 import type { RawEnvelope } from '../../game/persistence/codec.ts';
 import type { Json, JsonObject } from '../../game/persistence/json.ts';
 
-const isRecord = (value: Json | undefined): value is JsonObject =>
+export const isRecord = (value: Json | undefined): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** K05/K06 only wrote new characters, before movement and the first map discoveries. */

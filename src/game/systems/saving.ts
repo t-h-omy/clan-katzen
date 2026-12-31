@@ -1,14 +1,22 @@
+import { portionsOf } from '../core/ledger.ts';
 import type { GameState, SaveReason } from '../core/state.ts';
 
+/** Hunger stilled by one portion, as in the balance data. A test compares them. */
+export const PER_PORTION = 40;
+
 /**
- * Until food, hazards and emergency recovery are implemented, a critical cat
- * needs a protected tutorial or enough resources for safe camp recovery.
- * The conservative margins allow at least an hour of healing on every profile.
+ * A starving cat has to eat first. A critical one needs a protected tutorial or
+ * all it takes to recover in camp, where the food in reach counts as eaten. The
+ * margins allow at least an hour of healing on every profile. The ration of the
+ * healer is left out: once it is eaten, the same rule holds without it.
  */
-export const canSaveVitals = ({ player, tutorial }: Readonly<GameState>): boolean => {
+export const canSaveVitals = ({ player, tutorial, freshKill }: Readonly<GameState>): boolean => {
   if (player.hp <= 0 || player.hunger <= 0) return false;
   if (player.hp >= 25 || tutorial.stage !== 'done') return true;
-  return player.pos.zone === 'camp' && player.hunger >= 60 && player.energy >= 35;
+  const food = portionsOf(player.prey) + portionsOf(freshKill);
+  return (
+    player.pos.zone === 'camp' && player.hunger + food * PER_PORTION >= 60 && player.energy >= 35
+  );
 };
 
 /** Saving by hand needs the safety of the camp. */

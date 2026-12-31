@@ -68,6 +68,7 @@ function TouchButton({
   icon,
   label,
   on,
+  aim,
   disabled = false,
 }: {
   play: Play;
@@ -75,6 +76,8 @@ function TouchButton({
   icon: IconName;
   label: string;
   on?: boolean;
+  /** What it would act on now. A double tap acts on nothing else. */
+  aim?: string | undefined;
   disabled?: boolean;
 }) {
   const hasActed = useRef(false);
@@ -86,6 +89,7 @@ function TouchButton({
       type="button"
       aria-label={label}
       aria-pressed={on}
+      data-aim={aim}
       disabled={disabled}
       onPointerDown={(event) => {
         // This throws for an imitated pointer, so only the click that follows acts.
@@ -141,6 +145,7 @@ export function TouchControls({ play, view }: { play: Play; view: PlayView }) {
           action="interact"
           icon="act"
           label={text('touch.act')}
+          aim={view.target}
           disabled={!view.target}
         />
       </div>

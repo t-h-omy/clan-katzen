@@ -2,12 +2,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { content } from '../../src/game/content/index.ts';
+import type { DailyReport } from '../../src/game/core/state.ts';
 import { PlacePanel } from '../../src/ui/game/PlacePanel.tsx';
 import type {
   Play,
   PlayView,
   RestAnswer,
   RestChoices,
+  Supply,
   WakeReport,
 } from '../../src/ui/game/port.ts';
 import { WakePanel } from '../../src/ui/game/Rest.tsx';
@@ -28,9 +30,15 @@ const offer = (changes: Partial<Offer> = {}): RestAnswer => ({
 function placePanel(choices: Partial<RestChoices>, id = 'apprenticeDen') {
   const all = { place: 'apprenticeDen', night: no, nap: no, gathering: no, ...choices };
   const play = { atlas: content, restOptions: () => all } as unknown as Play;
-  return renderToStaticMarkup(createElement(PlacePanel, { play, id }));
+  return renderToStaticMarkup(
+    createElement(PlacePanel, { play, view: {} as PlayView, id, day: 9 }),
+  );
 }
-function wakePanel(wake: Partial<WakeReport>, view: Partial<PlayView> = {}) {
+function wakePanel(
+  wake: Partial<WakeReport>,
+  view: Partial<PlayView> = {},
+  { emergency = false } = {},
+) {
   const report: WakeReport = {
     mode: 'night',
     day: 10,
@@ -42,7 +50,7 @@ function wakePanel(wake: Partial<WakeReport>, view: Partial<PlayView> = {}) {
   };
   return renderToStaticMarkup(
     createElement(WakePanel, {
-      play: {} as Play,
+      play: { supply: () => ({ forecast: { emergency } }) as Supply } as Play,
       view: { save: 'idle', problem: undefined, ...view } as PlayView,
       wake: report,
     }),
@@ -169,13 +177,46 @@ describe('rest in the place panel', () => {
 describe('report after a rest', () => {
   it('shows only what changed and reads the arrow as words', () => {
     const html = wakePanel({ changes: [{ stat: 'hunger', before: 90, after: 77 }] });
-    expect(plain(html)).toContain('Ausgeschlafen Tag 10, 06:00 Uhr Ein neuer Tag beginnt.');
+    expect(plain(html)).toContain('Ausgeschlafen Tag 10, 06:00 Uhr Hunger');
     expect(html).toContain('<span aria-hidden="true">90 → 77</span>');
     expect(html).toContain('<span class="spoken">von 90 auf 77</span>');
     expect(html).not.toContain('Gesundheit');
     expect(wakePanel({})).not.toContain('<dl');
-    expect(buttonsOf(html)).toMatchObject([{ label: 'Weiter', primary: true, first: true }]);
+    expect(buttonsOf(html)).toMatchObject([
+      { label: 'Neuen Tag beginnen', primary: true, first: true },
+    ]);
     expect(html).toContain('aria-describedby="wake-time"');
+  });
+
+  it('sums up the finished day of the clan', () => {
+    const report: DailyReport = {
+      day: 9,
+      opening: 14,
+      incoming: { npc: 10, player: 4, companion: 1, event: 2, grant: 0 },
+      eaten: { clan: 14, player: 1 },
+      direct: { clan: 0, player: 2 },
+      spoiled: { pile: 1, bag: 1, ground: 0 },
+      refused: 0,
+      closing: 15,
+      cats: 16,
+      fed: 14,
+      reputationChange: 0,
+    };
+    const text = plain(wakePanel({}, { report }));
+    expect(text).toContain(
+      'Tagesbericht für Tag 9 Von dir gebracht 5 Portionen Vom Clan gejagt 12 Portionen ' +
+        'Gefressen 17 Portionen Verdorben 2 Portionen Versorgte Katzen 14/16 ' +
+        'Haufen am Morgen 15 Portionen',
+    );
+    // Only what has happened.
+    expect(text).not.toContain('Notjagd');
+    expect(text).not.toContain('Ruf');
+    const hard = { ...report, incoming: { ...report.incoming, grant: 1 }, reputationChange: -3 };
+    const told = plain(wakePanel({}, { report: hard }, { emergency: true }));
+    expect(told).toContain('Aus der Notjagd 1 Portion ');
+    expect(told).toContain('Dein Ruf −3');
+    expect(told).toContain('Der Clan hungert. Eine Notjagd ist unterwegs.');
+    expect(plain(wakePanel({ mode: 'nap', newDay: false }, { report }))).not.toContain('bericht');
   });
 
   it.each([
@@ -203,6 +244,7 @@ describe('report after a rest', () => {
   it('claims nothing about saving after a rest without a new day', () => {
     const html = plain(wakePanel({ mode: 'nap', newDay: false }, { save: 'saved' }));
     expect(html).toContain('Ausgeruht');
+    expect(html).toContain('Weiter');
     expect(html).not.toContain('gespeichert');
   });
 });

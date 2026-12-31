@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { gameRules, startPlay } from '../../src/app/game.ts';
+import { startPlay } from '../../src/app/game.ts';
+import { gameRules } from '../../src/app/rules.ts';
 import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
