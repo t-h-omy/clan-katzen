@@ -12,6 +12,7 @@ import { stateRules } from '../../game/systems/new-game.ts';
 import { world } from '../rules.ts';
 import { GAME_VERSION } from '../version.ts';
 import { creationDefaults } from './creation-defaults.ts';
+import { huntDefaults } from './hunt-defaults.ts';
 import { questDefaults } from './quest-defaults.ts';
 import { supplyDefaults } from './supply-defaults.ts';
 
@@ -23,9 +24,11 @@ function gameCodec(): Codec {
     schemaVersion: SCHEMA_VERSION,
     gameVersion: GAME_VERSION,
     migrations: [],
+    // Oldest first. The last ones check everything before they feed the clan.
     readDefaults: (save) => {
-      const lessons = questDefaults({ ...save, payload: creationDefaults(save) });
-      return supplyDefaults({ ...save, payload: lessons }, rules);
+      const steps = [creationDefaults, questDefaults, huntDefaults];
+      const payload = steps.reduce((now, fill) => fill({ ...save, payload: now }), save.payload);
+      return supplyDefaults({ ...save, payload }, rules);
     },
     check: (payload) => checkState(payload, rules),
     settle: (state) => recoverPositions(state, world, content.markers, balance.movement.radius),

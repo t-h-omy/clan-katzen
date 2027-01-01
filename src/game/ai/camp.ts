@@ -1,5 +1,6 @@
 import type { Balance } from '../core/balance.ts';
 import { quantize, STEP_MS } from '../core/clock.ts';
+import { HALF } from '../core/compass.ts';
 import type { ContentPack, Habit } from '../core/content.ts';
 import type { Id } from '../core/ids.ts';
 import type { FollowState, GameState, NpcState, Position, Vec2, ZoneId } from '../core/state.ts';
@@ -10,7 +11,7 @@ import { findPath, isLineClear } from '../world/path.ts';
 import { exitOf, isInTrigger, NORMALS, seatsOf } from '../world/portals.ts';
 import { slide } from '../world/slide.ts';
 import type { World } from '../world/world.ts';
-import { between, HALF, isDry, NO_WAY, scaled, SECONDS, toward } from './steering.ts';
+import { between, isDry, NO_WAY, scaled, SECONDS, toward } from './steering.ts';
 
 type State = Readonly<GameState>;
 
@@ -31,6 +32,9 @@ export const NOTICE = 2.5;
 const AHEAD = 1.1;
 const LEAVES = 0.7;
 const REPATH_STEPS = 500 / STEP_MS;
+/** A guide that has stopped goes on once the player is this close again. */
+const WAITS = 3.5;
+type Pace = 'stroll' | 'walk' | 'sprint';
 
 export interface Goal {
   pos: Position;
@@ -46,6 +50,10 @@ export interface CampRules {
   speaker: (state: State) => Id | undefined;
   /** Where the hunters of this day go, one after the other. */
   huntingGrounds: (day: number) => readonly ZoneId[];
+  /** Zone to which this cat leads the player. */
+  leads: (state: State, cat: Id) => ZoneId | undefined;
+  /** Where a cat that waits for the player does so, unless it is at its post. */
+  station: (state: State, cat: Id) => Id | undefined;
 }
 /** What each cat does now, for one step. */
 export interface CampDay {
@@ -54,6 +62,8 @@ export interface CampDay {
   seen: (cat: NpcState, spots: readonly Vec2[]) => NpcState;
   /** Cats elsewhere are where they want to be. Those that come from there arrive. */
   unseen: (cat: NpcState) => NpcState;
+  /** Walks ahead of the player to a passage. Undefined for a cat that leads nowhere from here. */
+  leading: (cat: NpcState, spots: readonly Vec2[]) => NpcState | undefined;
 }
 export type CampLife = (state: State) => CampDay;
 
@@ -72,8 +82,8 @@ const open = ({ x, y }: Vec2): Vec2 => ({ x, y: Math.abs(y) });
 export function createCampLife(
   { npcs, sockets }: Pick<ContentPack, 'npcs' | 'sockets'>,
   world: World,
-  { movement }: Balance,
-  { speaker, huntingGrounds }: CampRules,
+  { movement, companions }: Balance,
+  { speaker, huntingGrounds, leads, station }: CampRules,
 ): CampLife {
   const { radius } = movement;
   const places = new Map(sockets.map(({ id, zone, x, y }) => [id, { zone, x, y }]));
@@ -100,6 +110,22 @@ export function createCampLife(
     ...at(id, 'idle'),
     isUrgent: true,
   }));
+  /** The passage behind which another zone lies, or else the first one on the way there. */
+  const passage = (from: Position, target: ZoneId) => {
+    const { portals, grids } = world;
+    const landings = portals.filter(({ zone }) => zone === target);
+    const beside = portals.find(
+      ({ zone, to }) => zone === from.zone && landings.some(({ id }) => id === to),
+    );
+    if (beside) return beside;
+    const [best] = landings
+      .flatMap((landing) => {
+        const [seat] = seatsOf(landing, grids[target]);
+        return world.route(from, { zone: target, ...seat }) ?? [];
+      })
+      .sort((a, b) => a.tiles - b.tiles);
+    return portals.find(({ id }) => id === best?.portals[0]);
+  };
   const isExit = (grid: Grid, tile: number) =>
     tile >= 0 &&
     world.portals.some(
@@ -134,7 +160,12 @@ export function createCampLife(
       const seat = at(def.seat, isSpeaker ? 'idle' : 'sit');
       return { ...seat, watches: isSpeaker ? undefined : placeOf(stage) };
     }
-    if (binding?.kind === 'quest') return post;
+    if (binding?.kind === 'quest') {
+      const spot = station(state, id);
+      return spot === undefined ? post : { ...at(spot, 'sit'), isUrgent: true };
+    }
+    // It neither hunts nor sleeps. The player finds it at its post.
+    if (binding?.kind === 'companion') return post;
     const { minuteOfDay } = state;
     const isNight = minuteOfDay >= BEDTIME + late || minuteOfDay < DAYBREAK + late;
     return huntOf(state, id) ?? (isNight ? nest : post);
@@ -168,7 +199,7 @@ export function createCampLife(
     let plans = 1;
     const occupied: Vec2[] = [player.pos, ...Object.values(state.npcs).map(({ pos }) => pos)];
 
-    const walk = (cat: NpcState, to: Vec2, isUrgent: boolean, spots: readonly Vec2[]) => {
+    const walk = (cat: NpcState, to: Vec2, pace: Pace, spots: readonly Vec2[]) => {
       const tile = tileAt(grid, to);
       let { path, goal, repathAtStep, stuckSteps } = cat.follow ?? NO_WAY;
       const isStraight = isLineClear(grid, cat.pos, to, radius, isDry(grid));
@@ -192,15 +223,14 @@ export function createCampLife(
 
       const direction = around(grid, cat.pos, toward(cat.pos, next), spots);
       const water = grid.shallow[tileAt(grid, cat.pos)] === 1 ? movement.shallowWater : 1;
-      const speed = isUrgent ? movement.walk : movement.stroll;
-      const length = Math.min(between(cat.pos, next), speed * water * SECONDS);
+      const length = Math.min(between(cat.pos, next), movement[pace] * water * SECONDS);
       const pos = slide(grid, cat.pos, scaled(direction, length), radius);
       const isStuck = between(pos, cat.pos) < length / 4;
       return {
         ...cat,
         pos: { zone, ...pos },
         facing: direction,
-        gait: 'walk' as const,
+        gait: pace === 'sprint' ? pace : ('walk' as const),
         follow: {
           ...follow,
           path: path.length > 0 && between(pos, next) < THERE ? path.slice(1) : path,
@@ -232,18 +262,19 @@ export function createCampLife(
             spots.some((spot) => spot !== cat.pos && between(spot, goal.pos) < 2 * radius);
           const isThere =
             distance <= (cat.follow ? THERE : NEARLY) || (distance <= BESIDE && isTaken());
-          return isThere ? rest(cat, goal) : walk(cat, goal.pos, goal.isUrgent, spots);
+          const pace = goal.isUrgent ? 'walk' : 'stroll';
+          return isThere ? rest(cat, goal) : walk(cat, goal.pos, pace, spots);
         }
         // Out of sight behind the passage it is where it wanted to go.
         const known = cat.follow?.goal ?? -1;
         if (isExit(grid, known)) {
           const exit = centerOf(grid, known);
           if (between(cat.pos, exit) < LEAVES) return standing(cat, goal.pos, open(cat.facing));
-          return walk(cat, exit, true, spots);
+          return walk(cat, exit, 'walk', spots);
         }
         const [first] = world.route(cat.pos, goal.pos)?.portals ?? [];
         const portal = world.portals.find(({ id }) => id === first);
-        return portal ? walk(cat, exitOf(portal, grid), true, spots) : cat;
+        return portal ? walk(cat, exitOf(portal, grid), 'walk', spots) : cat;
       },
       unseen(cat) {
         const goal = goalOf(cat);
@@ -265,6 +296,21 @@ export function createCampLife(
         occupied.push(seat);
         const inward = { x: 0 - outward.x, y: 0 - outward.y };
         return standing(cat, { zone, ...seat }, inward);
+      },
+      leading(cat, spots) {
+        const target = leads(state, cat.id);
+        const portal = target !== undefined && target !== zone && passage(cat.pos, target);
+        if (!portal) return undefined;
+        // Beside the opening, so that the player can pass.
+        const pos = { zone, ...seatsOf(portal, grid)[1] };
+        const waits: Goal = { pos, habit: 'idle', isUrgent: true, watches: player.pos };
+        const [own, distance] = [between(cat.pos, pos), between(cat.pos, player.pos)];
+        const isBehind = between(player.pos, pos) > own;
+        const patience = cat.follow?.moving ? companions.hurry : WAITS;
+        const isThere = own <= (cat.follow ? THERE : NEARLY);
+        if (isThere || (isBehind && distance > patience)) return rest(cat, waits);
+        const isLate = !isBehind && distance > WAITS;
+        return walk(cat, pos, isLate ? 'sprint' : 'walk', spots);
       },
     };
   };

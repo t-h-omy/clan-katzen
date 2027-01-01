@@ -1,10 +1,12 @@
+import type { TextKey } from '../../game/content/de.ts';
 import type { ModalCommand, RestMode } from '../../game/core/commands.ts';
-import type { ContentPack, DialogOption } from '../../game/core/content.ts';
+import type { ContentPack } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
 import type { HudView } from '../../game/core/session.ts';
 import type {
   Appearance,
   DailyReport,
+  GameplaySettings,
   GameState,
   Herb,
   HerbItem,
@@ -15,13 +17,25 @@ import type {
   Vec2,
   ZoneId,
 } from '../../game/core/state.ts';
+import type { Visits } from '../../game/core/tracking.ts';
 import type { Action } from '../bindings.ts';
 import type { Problem } from '../ports.ts';
 
 /** What the game screen needs from the running game. */
 
 export type Panel =
-  'pause' | 'settings' | 'help' | 'report' | 'map' | 'bag' | 'quests' | 'place' | 'rest' | 'talk';
+  | 'pause'
+  | 'settings'
+  | 'aids'
+  | 'help'
+  | 'report'
+  | 'map'
+  | 'bag'
+  | 'quests'
+  | 'place'
+  | 'rest'
+  | 'talk'
+  | 'coach';
 /** Panels whose own key closes them again. */
 export const TOGGLED: readonly Panel[] = ['map', 'bag', 'quests'];
 export type Atlas = Pick<
@@ -31,11 +45,19 @@ export type Atlas = Pick<
 export type Goal = MapTarget;
 /** Where the arrow leads: to the player's own mark, or else to the next aim of the quest. */
 export interface Lead extends Goal {
-  /** A cat instead of a place, and where it is. */
+  /** A cat instead of a place, or prey to catch or to pick up again. */
   npc?: Id;
+  prey?: PreyKind;
+  /** Where that is. */
   pos?: Vec2;
 }
 
+export interface TalkOption {
+  id: Id;
+  label: TextKey;
+  /** Why this answer is not possible now. */
+  lock: TextKey | undefined;
+}
 /** One page of a talk. */
 export interface TalkPage {
   kind: 'page';
@@ -52,7 +74,7 @@ export interface TalkPage {
   /** Shows the name that the cat has just been given. */
   card: 'name' | undefined;
   /** Answers to the question, once everything before it has been said. */
-  options: readonly DialogOption[];
+  options: readonly TalkOption[];
   /** Whether the player could share a meal with this cat now. */
   meal: 'possible' | 'over' | undefined;
   /** What this everyday talk has changed. */
@@ -86,6 +108,8 @@ export type RestAnswer =
 export interface RestChoices extends Record<RestMode, RestAnswer> {
   /** Den where the player may lie down. */
   place: Id;
+  /** The lesson of the day is done, so the player may sleep until the next one. */
+  isDayDone: boolean;
 }
 /** What the last rest did. */
 export interface WakeReport {
@@ -98,6 +122,8 @@ export interface WakeReport {
   hunger: 'hungry' | 'veryHungry' | undefined;
   /** The rest crossed 06:00 and a new day began. */
   newDay: boolean;
+  /** This sleep was the last thing to do for it. */
+  lesson: Id | undefined;
 }
 
 /** Words for the portions in the pile, from none to plenty. */
@@ -149,10 +175,29 @@ export type Note =
   | { kind: 'aim'; lead: Lead }
   | { kind: 'prey'; prey: PreyKind; portions: number }
   | { kind: 'herb'; herb: Herb }
-  | {
-      kind: 'refused';
-      reason: 'bagFull' | 'herbsFull' | 'tooFar' | 'unknownPlace' | 'noQuest' | 'noAim';
-    };
+  /** Without room in the bag the catch stays where it is. */
+  | { kind: 'caught'; prey: PreyKind; portions: number; isLying: boolean }
+  | { kind: 'missed' | 'drinking' }
+  /** What the water has given back. */
+  | { kind: 'drank'; stamina: number }
+  | { kind: 'refused'; reason: RefusalReason };
+export type RefusalReason =
+  | 'bagFull'
+  | 'herbsFull'
+  | 'tooFar'
+  | 'unknownPlace'
+  | 'noQuest'
+  | 'noAim'
+  /** Too little stamina, or no energy left to jump at all. */
+  | 'tired'
+  | 'exhausted'
+  /** Prey on the land of another clan. */
+  | 'foreign'
+  /** In the middle of a jump. */
+  | 'busy'
+  | 'noseTired'
+  /** Walked away from the water too early. */
+  | 'notDrunk';
 /** What happens in the clan while the world moves on. */
 export type News =
   | { kind: 'day'; day: number }
@@ -193,9 +238,10 @@ export interface PlayView {
   found: Id | undefined;
   /** The newest answer. New objects each time, so the same one shows again. */
   note: Note | undefined;
+  /** The newest ones. An empty list takes back all that still wait to be shown. */
   news: readonly News[] | undefined;
   warning: readonly { stat: 'hunger' | 'energy'; threshold: number; eventId: Id }[] | undefined;
-  zones: GameState['world']['zones'];
+  zones: Visits;
   discoveries: readonly Id[];
   /** Chosen on the map or in the world. */
   goal: Goal | undefined;
@@ -211,11 +257,24 @@ export interface PlayView {
   distance: number;
   sprint: boolean;
   sneak: boolean;
+  /** What a jump would catch now. */
+  quarry: PreyKind | undefined;
+  /** Why the cat cannot jump. */
+  jumpLock: 'tired' | 'exhausted' | undefined;
+  scent: 'off' | 'on' | 'rest';
+  /** Kinds of what the player smells now. */
+  smells: readonly ('prey' | 'herb')[];
+  /** Eighths of a turn from north, clockwise: where the air carries every scent. */
+  wind: number;
+  /** Difficulty and aids belong to the game, not to the device. */
+  settings: GameplaySettings;
   /** The last input came from a finger, not from a mouse or a key. */
   touch: boolean;
   save: 'idle' | 'pending' | 'saving' | 'saved' | 'unsaved';
   problem: Problem | undefined;
   canSave: boolean;
+  /** In the middle of a jump, or drinking. */
+  isBusy: boolean;
   /** Report of the last rest, kept until the next one. */
   wake: WakeReport | undefined;
   /** The last finished day of the clan. */
@@ -249,6 +308,18 @@ export interface Checkpoint {
   lostMs: number | undefined;
 }
 
+/** Where the mentor sees the prey of the lesson. */
+export interface Hint {
+  /** Who says so. */
+  npc: Id;
+  /** The mentor has already helped before. */
+  isAgain: boolean;
+  /** It has fled, and another one comes there. */
+  isGone: boolean;
+  /** Eighths of a turn from north, clockwise, and tiles as the crow flies. */
+  bearing: number;
+  distance: number;
+}
 export interface Limits {
   /** Pieces and bundles in the bag. */
   readonly prey: number;
@@ -258,6 +329,9 @@ export interface Limits {
   readonly stock: number;
   /** Days between two rations. */
   readonly rationDays: number;
+  /** Stamina for one jump, and what the water gives back. */
+  readonly jumpCost: number;
+  readonly drink: number;
 }
 
 export interface Play {
@@ -288,6 +362,14 @@ export interface Play {
   restOptions(): RestChoices;
   /** Rests from the open place panel. False when that is not possible now. */
   rest(mode: RestMode): boolean;
+  /** Read while the panel of the mentor is open. */
+  hint(): Hint | undefined;
+  /** From the open panel of the aids or of the mentor. False when that is not possible now. */
+  setAids(change: Partial<Pick<GameplaySettings, 'huntAssist' | 'aimAssist'>>): boolean;
+  /** Read while the place panel is open: whether the water refreshes again. */
+  isWaterFresh(): boolean;
+  /** Goes from the open place panel to the water. Whoever keeps still for a moment drinks. */
+  drink: () => void;
   /** Read while a panel is open. */
   supply(): Supply;
   /** From the open bag or place panel. False when that is not possible now. */

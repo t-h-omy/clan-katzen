@@ -9,6 +9,19 @@ import { keysOf } from './tasks.ts';
 const TOPICS: readonly { title: TextKey; keys?: TextKey; touch?: TextKey; more?: TextKey }[] = [
   { title: 'help.move', keys: 'help.move.keys', touch: 'help.move.touch' },
   { title: 'help.act', keys: 'help.act.keys', touch: 'help.act.touch', more: 'help.act.more' },
+  {
+    title: 'help.scent',
+    keys: 'help.scent.keys',
+    touch: 'help.scent.touch',
+    more: 'help.scent.more',
+  },
+  {
+    title: 'help.stalk',
+    keys: 'help.stalk.keys',
+    touch: 'help.stalk.touch',
+    more: 'help.stalk.more',
+  },
+  { title: 'help.hunt', keys: 'help.hunt.keys', touch: 'help.hunt.touch', more: 'help.hunt.more' },
   { title: 'help.map', keys: 'help.map.keys', touch: 'help.map.touch', more: 'help.map.more' },
   {
     title: 'help.quests',
@@ -36,7 +49,7 @@ export function HelpPanel({
   const close = () => {
     play.close('help');
   };
-  const names = keysOf(bindings);
+  const names = { ...keysOf(bindings), cost: play.limits.jumpCost };
   return (
     <Panel
       title={text('help.title')}

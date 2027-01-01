@@ -17,6 +17,7 @@ const species = (
   window,
   rareInWinter,
   hidesFromSnow: id === 'frog',
+  canFly: id === 'thrush' || id === 'sparrow',
 });
 
 export const prey: PreyDef[] = [

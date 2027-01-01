@@ -1,6 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { gameRules, withSupply } from '../../src/app/rules.ts';
+import { huntDefaults } from '../../src/app/slots/hunt-defaults.ts';
 import { questDefaults } from '../../src/app/slots/quest-defaults.ts';
 import { openDurableStore, openGuestStore } from '../../src/app/slots/storage.ts';
 import { content } from '../../src/game/content/index.ts';
@@ -14,7 +15,9 @@ import { joinLessons } from '../../src/game/systems/quests.ts';
 import { createSession } from '../../src/game/systems/session.ts';
 import { atDen } from '../fixtures/den.ts';
 import { sliceGame } from '../fixtures/game.ts';
+import { lessonAt } from '../fixtures/lesson.ts';
 import { codecFixture, encodeText, resign, toObject } from '../fixtures/saves.ts';
+import { walkingGame } from '../fixtures/walk.ts';
 
 async function save(payload: GameState) {
   const codec = codecFixture({ gameVersion: '0.1.0' });
@@ -23,8 +26,20 @@ async function save(payload: GameState) {
   return encoded.bytes;
 }
 
+/** Everything that K11 added. Before it nobody could hunt, and one lesson was all there was. */
+function forgetHunt(state: GameState) {
+  for (const key of ['species', 'scent', 'drinkAtStep', 'action']) {
+    Reflect.deleteProperty(state.player, key);
+  }
+  Reflect.deleteProperty(state.tutorial, 'preyAtStep');
+  for (const zone of Object.values(state.world.zones)) Reflect.deleteProperty(zone, 'prey');
+  const { T01 } = state.quests;
+  state.quests = T01 ? { T01 } : {};
+}
+
 /** Everything that K10 added. Before it nobody knew the player and no border was marked. */
 function forgetLessons(state: GameState) {
+  forgetHunt(state);
   state.quests = {};
   state.markers = {};
   for (const cat of Object.values(state.npcs)) {
@@ -150,12 +165,57 @@ describe('schema 1 saves from before the clan was fed', () => {
     expect(await load(await save(loaded))).toEqual(loaded);
   });
 
+  it('brings the hunt into a game in the middle of its first lesson', async () => {
+    const old = lessonAt('home');
+    const loaded = (await load(await resign(await save(old), forgetHunt))) as GameState;
+    // Nothing else has changed: the first lesson goes on where it was.
+    expect(loaded).toEqual(old);
+    expect(loaded.quests).toHaveProperty('T01');
+    expect(loaded.quests).not.toHaveProperty('T02');
+  });
+
+  it('goes on with the second lesson where the training used to end', async () => {
+    const old = lessonAt('over');
+    // Such a game ran on freely, with nobody waiting for anything.
+    const bytes = await resign(await save(old), (state) => {
+      forgetHunt(state);
+      for (const cat of Object.values(state.npcs)) Reflect.deleteProperty(cat, 'binding');
+    });
+    const loaded = (await load(bytes)) as GameState;
+    expect(loaded.quests['T02']).toMatchObject({ status: 'active', stepIndex: 0 });
+    expect(loaded.npcs['birch']?.binding).toEqual({ kind: 'companion', id: 'T02' });
+    expect(loaded.world.zones.sand.prey).toEqual([]);
+    expect(loaded.player).toMatchObject({ species: [], scent: { isOn: false, step: 0 } });
+    expect(await load(await save(loaded))).toEqual(loaded);
+    const game = walkingGame(loaded);
+    game.leaveFor('sand');
+    game.wait(100);
+    expect(game.now().quests['T02']).toMatchObject({ stepIndex: 1 });
+  });
+
+  it('refuses a game that has lost the hunt but some of its fields', async () => {
+    const bytes = await save(lessonAt('over'));
+    for (const keep of [
+      (state: GameState) => (state.player.species = []),
+      (state: GameState) => (state.player.scent = { isOn: false, step: 0 }),
+      (state: GameState) => (state.tutorial.preyAtStep = 0),
+      (state: GameState) => (state.world.zones.sand.prey = []),
+    ]) {
+      const damaged = await resign(bytes, (state) => {
+        forgetHunt(state);
+        keep(state);
+      });
+      expect(await load(damaged)).toMatchObject({ problem: 'invalidState' });
+    }
+  });
+
   it('fills nothing in for any other version of the game', async () => {
     const bytes = await resign(await save(atDen(9, 21 * 60)), forgetLessons);
     const old = JSON.parse(new TextDecoder().decode(bytes)) as RawEnvelope;
     expect(questDefaults(old).quests).toHaveProperty('T01');
     for (const other of [{ schemaVersion: 2 }, { gameVersion: '0.2.0' }]) {
       expect(questDefaults({ ...old, ...other })).toBe(old.payload);
+      expect(huntDefaults({ ...old, ...other })).toBe(old.payload);
     }
   });
 

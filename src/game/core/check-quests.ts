@@ -1,7 +1,7 @@
 import type { ContentPack, QuestDef } from './content.ts';
 import type { Id } from './ids.ts';
 import { idSequence } from './ids.ts';
-import { isMet, isStepDone, isUnderWay, stepsFrom, waitingCats } from './quests.ts';
+import { boundCats, isMet, isStepDone, isUnderWay, stepsFrom } from './quests.ts';
 import type { GameState, NpcState, QuestInstance, QuestStatus } from './state.ts';
 import { TUTORIAL_IDS } from './state.ts';
 
@@ -14,8 +14,14 @@ export interface QuestRules extends Pick<ContentPack, 'quests' | 'markers' | 'ac
 }
 type Report = (path: string, message: string) => void;
 
-/** No rule brings a quest into any other one yet. */
-const STATUSES: readonly QuestStatus[] = ['active', 'ready', 'completed'];
+/**
+ * No rule brings a quest into any other one yet. One whose rules come later stays available,
+ * unless the game has entered the training behind it.
+ */
+const statusesOf = ({ isAhead, report }: QuestDef): readonly QuestStatus[] => {
+  if (isAhead) return ['available', 'completed'];
+  return report ? ['active', 'ready', 'completed'] : ['active', 'completed'];
+};
 
 const isAllocated = (id: Id, { nextId }: GameState['world']): boolean => {
   const sequence = idSequence(id);
@@ -26,7 +32,7 @@ const isUnique = (ids: readonly Id[]) => new Set(ids).size === ids.length;
 function checkQuest(state: GameState, quest: QuestInstance, def: QuestDef, report: Report): void {
   const path = `quests.${quest.id}`;
   const { status, stepIndex, objectives, choices, bindings, processedEventIds } = quest;
-  if (!STATUSES.includes(status)) report(path, `cannot be ${status}`);
+  if (!statusesOf(def).includes(status)) report(path, `cannot be ${status}`);
   const goals = def.steps.flatMap((step) => step.objectives);
   if (
     Object.keys(objectives).length !== goals.length ||
@@ -39,9 +45,14 @@ function checkQuest(state: GameState, quest: QuestInstance, def: QuestDef, repor
   const all = stepsFrom(def, 0);
   const at = all.findIndex((step) => step === def.steps[stepIndex]);
   const done = all.findIndex((step) => !isStepDone(step, objectives));
-  const expected = status === 'active' ? done : all.length - 1;
-  if (at < 0 || at !== expected || (status !== 'active' && done >= 0)) {
+  const isOpen = status === 'active' || status === 'available';
+  const expected = isOpen ? done : all.length - 1;
+  if (at < 0 || at !== expected || (!isOpen && done >= 0)) {
     report(path, 'step does not fit the progress');
+  }
+  const ahead = isOpen ? all.slice(expected + 1).flatMap((step) => step.objectives) : [];
+  if (ahead.some(({ id, since }) => since !== 'questStart' && (objectives[id] ?? 0) > 0)) {
+    report(path, 'progress before its step');
   }
 
   const answers = goals.flatMap((goal) => (goal.proof.kind === 'choice' ? [goal] : []));
@@ -109,10 +120,12 @@ export function checkQuests(state: GameState, rules: QuestRules, report: Report)
     const cat = npcs[id];
     if (cat) checkBond(state, cat, rules, report);
   }
-  const waiting = waitingCats(quests, rules.quests);
+  const bound = boundCats(quests, rules.quests);
   for (const { id, binding } of Object.values(npcs)) {
-    const quest = binding?.kind === 'quest' ? binding.id : undefined;
-    if (quest !== waiting.get(id)) report(`npcs.${id}`, 'does not match its quest');
+    const part = bound.get(id);
+    const isFree = binding?.kind !== 'quest' && !rules.quests.some((def) => def.id === binding?.id);
+    const fits = part ? part.kind === binding?.kind && part.id === binding.id : isFree;
+    if (!fits) report(`npcs.${id}`, 'does not match its quest');
   }
   if (schedule.daily.helped > rules.helpPerDay) report('schedule.daily', 'helped too often');
 

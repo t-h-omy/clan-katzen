@@ -13,6 +13,69 @@ interface Spot {
 }
 
 export const hudOf = (page: Page) => page.getByRole('main', { name: 'Mondpfote', exact: true });
+export const taskOf = (page: Page) => page.getByRole('region', { name: 'Aufgaben' });
+/** What the banner asks for. Screen readers get the same words once more, out of sight. */
+export const hintOf = (page: Page, words: string) =>
+  taskOf(page).locator('.task-hint', { hasText: words });
+/** What it says for a moment about something that has just been done. */
+export const metOf = (page: Page, words: string) =>
+  taskOf(page).locator('.task-met', { hasText: words });
+/** The touch button for a jump. Its name also says what that costs or why it does not work. */
+export const pawOf = (page: Page) => button(page, /^Springen/);
+/** Loads this game like a player who has brought it along as a file. */
+export async function start(page: Page, state: GameState, slot = 1) {
+  await importSave(page, await saveOf(state), slot);
+  await button(page, `Laden, Platz ${String(slot)}`).click();
+  await expect(hudOf(page)).toBeFocused();
+  // By then the world has been drawn, and the same spot may be pressed again.
+  await runOn(page, 500);
+}
+/** Turns the page, but not so fast that it counts as the second half of a press. */
+export async function turnTo(page: Page, talk: Locator, words: string) {
+  await settled(page);
+  await page.keyboard.press('KeyE');
+  await expect(talk).toContainText(words);
+}
+
+/** The keys for each direction of the arrow, clockwise from north. */
+const KEYS = ['W', 'WD', 'D', 'DS', 'S', 'SA', 'A', 'AW'];
+/** Steers like a player who looks at nothing but the arrow. */
+export function byArrow(page: Page) {
+  let held = '';
+  const hold = async (keys: string) => {
+    for (const key of held) if (!keys.includes(key)) await page.keyboard.up(`Key${key}`);
+    for (const key of keys) if (!held.includes(key)) await page.keyboard.down(`Key${key}`);
+    held = keys;
+  };
+  return {
+    /** Takes the keys for this moment. Without an arrow it stands still. */
+    steer: async () => {
+      const angle = await page.evaluate(() => {
+        const arrow = document.querySelector('.task .arrow path');
+        return /rotate\((\d+)/.exec(arrow?.getAttribute('transform') ?? '')?.[1];
+      });
+      await hold((angle !== undefined && KEYS[Number(angle) / 45]) || '');
+    },
+    stop: () => hold(''),
+  };
+}
+export async function followArrow(page: Page, until: Locator) {
+  const { steer, stop } = byArrow(page);
+  await expect(async () => {
+    // The arrow rests for a moment while the banner shows what has just been done.
+    await steer();
+    expect(await until.isVisible()).toBe(true);
+  }).toPass({ timeout: 60_000, intervals: [40] });
+  await stop();
+}
+/** Follows the arrow until this thing is in reach. Whoever has walked past it turns back. */
+export async function reach(page: Page, name: RegExp) {
+  const thing = button(page, name);
+  await expect(async () => {
+    await followArrow(page, thing);
+    expect(await thing.isVisible()).toBe(true);
+  }).toPass({ timeout: 90_000 });
+}
 
 /** Starts at the den. The goal lies straight in the north and shows how far away it is. */
 export async function startWalk(page: Page, by: 'click' | 'tap' = 'click', state = atDen(9, 1260)) {
@@ -22,7 +85,7 @@ export async function startWalk(page: Page, by: 'click' | 'tap' = 'click', state
   await button(page, 'Laden, Platz 1')[by]();
   await expect(hudOf(page)).toBeFocused();
   // Whoever taps faster than this double taps, and the second half reaches nothing.
-  await settled(page);
+  await runOn(page, 500);
 }
 async function tilesLeft(page: Page): Promise<number> {
   const goal = await page.locator('.goal').innerText();
@@ -210,6 +273,9 @@ const readSlot = (page: Page) =>
     db.close();
     return { revision, text: new TextDecoder().decode(current) };
   }, DATABASE);
+/** The game as it lies on the disk. */
+export const savedGame = async (page: Page): Promise<GameState> =>
+  (JSON.parse((await readSlot(page)).text) as { payload: GameState }).payload;
 /** Saves in the open pause menu and returns the whole state. */
 export async function saveNow(page: Page): Promise<GameState> {
   const { revision } = await readSlot(page);
@@ -218,6 +284,5 @@ export async function saveNow(page: Page): Promise<GameState> {
   await settled(page);
   await pause.getByRole('button', { name: 'Speichern' }).press('Enter');
   await expect.poll(async () => (await readSlot(page)).revision).toBe(revision + 1);
-  const { payload } = JSON.parse((await readSlot(page)).text) as { payload: GameState };
-  return payload;
+  return savedGame(page);
 }

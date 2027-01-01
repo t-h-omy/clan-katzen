@@ -10,6 +10,9 @@ import type { RestPlan } from './rest-plan.ts';
 import { planRest } from './rest-plan.ts';
 import type { RestHandlers } from './session.ts';
 
+/** Whoever only waits for the evening gets hungry and tired like in play. */
+const ACTIVITY = { night: 'sleep', nap: 'nap', gathering: 'sleep', evening: 'awake' } as const;
+
 export type ApprovedPlan = Extract<RestPlan, { ok: true }>;
 export interface RestResult {
   state: GameState;
@@ -70,12 +73,14 @@ export function advanceRest(
     throw new RangeError('Stale rest plan');
   const { mode } = plan;
   let state = clone(initial);
+  // Whoever lies down has finished jumping.
+  delete state.player.action;
   const facts: DomainFact[] = [];
   for (const interval of calendarIntervals(plan.start, plan.end)) {
     let tick = interval.start;
     while (tick < interval.end) {
       const context: NeedContext = {
-        activity: mode === 'nap' ? 'nap' : 'sleep',
+        activity: ACTIVITY[mode],
         weather: state.weather,
         difficulty: state.settings.difficulty,
         safeCamp: true,

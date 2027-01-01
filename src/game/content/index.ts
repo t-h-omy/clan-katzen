@@ -1,10 +1,10 @@
 import type { ContentPack } from '../core/content.ts';
 import { de } from './de.ts';
 import { dialogs } from './dialogs.ts';
-import { npcs } from './npcs.ts';
+import { npcs, strangers } from './npcs.ts';
 import { portals } from './portals.ts';
 import { prey } from './prey.ts';
-import { achievements, quests } from './quests.ts';
+import { achievements, encounters, quests } from './quests.ts';
 import { authored, zones } from './zones.ts';
 
 export const content: ContentPack = {
@@ -12,6 +12,7 @@ export const content: ContentPack = {
   zones,
   prey,
   npcs,
+  strangers,
   quests,
   portals,
   pois: authored.flatMap(({ pois }) => pois),
@@ -19,7 +20,7 @@ export const content: ContentPack = {
   markers: authored.flatMap(({ markers }) => markers),
   herbSpots: authored.flatMap(({ herbSpots }) => herbSpots),
   spawns: authored.flatMap(({ spawns }) => spawns),
-  encounters: [],
+  encounters,
   achievements,
   dialogs,
   texts: de,

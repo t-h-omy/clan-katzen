@@ -1,14 +1,15 @@
-import type { Locator, Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { tickAt } from '../../src/game/core/clock.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { caught, sliceGame } from '../fixtures/game.ts';
+import { hunting } from '../fixtures/hunt.ts';
 import { lessonAt } from '../fixtures/lesson.ts';
 import { beforeDawn } from '../fixtures/loaded.ts';
 import { walkingGame } from '../fixtures/walk.ts';
 import {
   button,
   createCat,
+  dialog,
   fillDisk,
   importSave,
   misfits,
@@ -21,44 +22,18 @@ import {
   stored,
   unreachable,
 } from './helpers.ts';
-import { atOnce, hudOf, middle, spotOf } from './steering.ts';
-
-const taskOf = (page: Page) => page.getByRole('region', { name: 'Aufgaben' });
-const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
-async function start(page: Page, state: GameState) {
-  await importSave(page, await saveOf(state));
-  await button(page, 'Laden, Platz 1').click();
-  await expect(hudOf(page)).toBeFocused();
-  await settled(page);
-}
-/** Turns the page, but not so fast that it counts as the second half of a press. */
-async function turnTo(page: Page, talk: Locator, words: string) {
-  await settled(page);
-  await page.keyboard.press('KeyE');
-  await expect(talk).toContainText(words);
-}
-
-/** The keys for each direction of the arrow, clockwise from north. */
-const KEYS = ['W', 'WD', 'D', 'DS', 'S', 'SA', 'A', 'AW'];
-/** Walks like a player who looks at nothing but the arrow. */
-async function followArrow(page: Page, until: Locator) {
-  let held = '';
-  const hold = async (keys: string) => {
-    for (const key of held) if (!keys.includes(key)) await page.keyboard.up(`Key${key}`);
-    for (const key of keys) if (!held.includes(key)) await page.keyboard.down(`Key${key}`);
-    held = keys;
-  };
-  await expect(async () => {
-    const angle = await page.evaluate(() => {
-      const arrow = document.querySelector('.task .arrow path');
-      return /rotate\((\d+)/.exec(arrow?.getAttribute('transform') ?? '')?.[1];
-    });
-    // It rests for a moment while the banner shows what has just been done.
-    await hold((angle !== undefined && KEYS[Number(angle) / 45]) || '');
-    expect(await until.isVisible()).toBe(true);
-  }).toPass({ timeout: 60_000, intervals: [40] });
-  await hold('');
-}
+import {
+  atOnce,
+  followArrow,
+  hudOf,
+  middle,
+  reach,
+  spotOf,
+  start,
+  taskOf,
+  turnTo,
+} from './steering.ts';
+import { test } from './test.ts';
 
 test('the first lesson leads by its arrow from the new cat to the saved report', async ({
   page,
@@ -75,14 +50,15 @@ test('the first lesson leads by its arrow from the new cat to the saved report',
     await page.keyboard.down(way);
     await page.waitForTimeout(1000);
     await page.keyboard.up(way);
-    expect(await task.textContent()).toContain('✓ Laufen');
+    // The tick stays only for a moment, which a busy machine may miss.
+    expect(await task.textContent()).toMatch(/✓ Laufen|Geh zum Hochstein/);
   }).toPass({ timeout: 60_000, intervals: [0] });
   await expect(task).toContainText('Geh zum Hochstein und sprich mit Eschenstern.');
   // Every game earns this one at once, but nothing gets ahead of the ceremony.
   const award = page.getByText('Erfolg: Wächter des Waldes');
   await expect(award).toBeHidden();
 
-  await followArrow(page, button(page, /Mit Eschenstern sprechen/));
+  await reach(page, /Mit Eschenstern sprechen/);
   await page.keyboard.press('KeyE');
   const leader = dialog(page, 'Eschenstern');
   await expect(leader).toContainText('Heute beginnt dein Weg als Schüler des DonnerClans.');
@@ -111,7 +87,7 @@ test('the first lesson leads by its arrow from the new cat to the saved report',
     await followArrow(page, task.locator('.task-met', { hasText: met }));
   }
   await expect(task).toContainText('Berichte Birkenfeder. Sie wartet beim Frischbeutehaufen.');
-  await followArrow(page, button(page, /Mit Birkenfeder sprechen/));
+  await reach(page, /Mit Birkenfeder sprechen/);
   await page.keyboard.press('KeyE');
   await expect(mentor).toContainText('Gut gemacht, Mondpfote.');
   await turnTo(page, mentor, '2/2');
@@ -122,7 +98,7 @@ test('the first lesson leads by its arrow from the new cat to the saved report',
   await page.keyboard.press('Enter');
   await expect(done).toBeHidden();
   await expect(hudOf(page)).toBeFocused();
-  await expect(task).toBeHidden();
+  await expect(task).toContainText('Folge Birkenfeder in die Sandkuhle.');
 
   // All of it is on disk, and reading about it repeats nothing.
   const saved = await stored(page);
@@ -131,7 +107,7 @@ test('the first lesson leads by its arrow from the new cat to the saved report',
   await expect(hudOf(page)).toBeFocused();
   await page.keyboard.press('KeyJ');
   const book = dialog(page, 'Aufgaben');
-  await expect(book.getByRole('listitem')).toHaveText([
+  await expect(book.getByRole('listitem').filter({ hasText: /erledigt|Tag 1/ })).toHaveText([
     /Deine Schülerernennung, erledigt/,
     /Wächter des Waldes.*Tag 1/,
   ]);
@@ -286,7 +262,7 @@ test('a report that cannot be saved holds the game, tells why and tries again', 
   await page.reload();
   await button(page, 'Fortsetzen').click();
   await expect(hudOf(page)).toBeFocused();
-  await expect(taskOf(page)).toBeHidden();
+  await expect(taskOf(page)).toContainText('Folge Birkenfeder in die Sandkuhle.');
 });
 
 test('the questbook, a key and the own mark take turns in leading the arrow', async ({ page }) => {
@@ -342,7 +318,7 @@ test('help names the keys and is there from the pause and the questbook', async 
   await start(page, lessonAt('over'));
   await page.keyboard.press('Escape');
   await settled(page);
-  await dialog(page, 'Pause').getByRole('button', { name: 'Hilfe' }).click();
+  await dialog(page, 'Pause').getByRole('button', { name: 'Hilfe', exact: true }).click();
   const help = dialog(page, 'Hilfe');
   await expect(help).toBeVisible();
   await settled(page);
@@ -359,7 +335,7 @@ test('help names the keys and is there from the pause and the questbook', async 
   await page.keyboard.press('Escape');
   await page.keyboard.press('KeyJ');
   const book = dialog(page, 'Aufgaben');
-  await expect(book).toContainText('Gerade hast du keine Aufgabe.');
+  await expect(book).toContainText('Die erste Jagd');
   await settled(page);
   await book.getByRole('button', { name: 'Hilfe' }).click();
   await expect(help).toBeVisible();
@@ -431,16 +407,19 @@ test.describe('with touch', () => {
   test('a cat without a meal takes a portion, and the clan notices', async ({ page }) => {
     const state = lessonAt('over');
     state.player.prey = [caught(state, 'squirrel')];
+    const elder = state.npcs['elder1'];
+    if (!elder) throw new Error('no elder');
+    state.player.pos = { ...elder.pos, x: elder.pos.x + 1 };
     await start(page, state);
     await page.touchscreen.tap(30, 20);
-    await button(page, 'Mit Birkenfeder sprechen').tap();
-    const mentor = dialog(page, 'Birkenfeder');
+    await button(page, 'Mit Wurzelohr sprechen').tap();
+    const talk = dialog(page, 'Wurzelohr');
     await settled(page);
-    const share = mentor.getByRole('button', { name: 'Eine Portion geben' });
+    const share = talk.getByRole('button', { name: 'Eine Portion geben' });
     await share.tap();
-    await expect(mentor.getByRole('status')).toHaveText('Freundschaft mit Birkenfeder +4 · Ruf +1');
+    await expect(talk.getByRole('status')).toHaveText('Freundschaft mit Wurzelohr +5 · Ruf +1');
     await expect(share).toBeHidden();
-    await expect(mentor.getByRole('button', { name: 'Weiter' })).toBeFocused();
+    await expect(talk.getByRole('button', { name: 'Weiter' })).toBeFocused();
   });
 });
 
@@ -455,6 +434,16 @@ const withMark = (): GameState => {
   state.world.target = { zone: 'camp', place: 'pile' };
   return state;
 };
+/** A mouse in front of a cat that cannot carry it. */
+const fullBag = (): GameState =>
+  hunting(2, (state) => {
+    state.player.prey = Array.from({ length: 4 }, () => caught(state));
+  });
+/** A mouse in front of a cat that cannot jump any more. */
+const wornOut = (): GameState =>
+  hunting(2, ({ player }) => {
+    Object.assign(player, { energy: 0, stamina: 0 });
+  });
 /** The last minute of a day. The way leads to an own mark. */
 const markedNight = (): GameState => {
   const state = beforeDawn();
@@ -470,6 +459,7 @@ const MESSAGES: readonly {
   says: string;
   make: () => GameState;
   key?: string;
+  tap?: RegExp;
   isFull?: boolean;
 }[] = [
   {
@@ -486,7 +476,9 @@ const MESSAGES: readonly {
   { says: 'Frischbeutehaufen, 1', make: withMark },
   { says: 'Nächstes Ziel: Frischbeutehaufen.', make: withMark, key: 'KeyF' },
   { says: 'Nächstes Ziel: Birkenfeder.', make: () => lessonAt('report'), key: 'KeyF' },
-  { says: 'Dafür musst du an keinen bestimmten Ort.', make: sliceGame, key: 'KeyF' },
+  { says: 'Das geht gleich hier. Sieh dich um.', make: sliceGame, key: 'KeyF' },
+  { says: 'Maus gefangen: 1 Portion. Beutel voll.', make: fullBag, tap: /^Springen/ },
+  { says: 'Du bist zu müde zum Springen.', make: wornOut, tap: /^Springen/ },
   { says: 'Nicht gespeichert.', make: markedNight, isFull: true },
   { says: 'Tag 10 beginnt.', make: markedNight, isFull: true },
 ];
@@ -562,24 +554,20 @@ test.describe('on every screen', () => {
         await check(`help ${at}`);
         await settled(page);
         await help.getByText('Handeln und sprechen').tap();
-        await expect(help).toContainText('Tipp darauf oder auf die Pfote.');
+        await expect(help).toContainText(
+          'Tipp darauf oder unten rechts auf den Knopf mit dem Ring.',
+        );
         await check(`topic ${at}`);
       }
     });
 
-    test(`the largest messages keep clear of the buttons at ${String(width)}×${String(height)}`, async ({
-      page,
-    }) => {
-      test.setTimeout(240_000);
-      await page.setViewportSize({ width, height });
-      for (const [index, { says, make, key, isFull }] of MESSAGES.entries()) {
+    for (const { says, make, key, tap, isFull } of MESSAGES) {
+      test(`“${says}” keeps clear of the buttons at ${String(width)}×${String(height)}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
         const state = make();
         await importSave(page, await saveOf(state));
-        if (index > 0) {
-          await expect(button(page, 'Ersetzen')).toBeVisible();
-          await settled(page);
-          await button(page, 'Ersetzen').click();
-        }
         await expect(page.getByText('Platz 1 wurde importiert.')).toBeVisible();
         await setScale(page, 150);
         await page.goto('./');
@@ -588,23 +576,26 @@ test.describe('on every screen', () => {
         await expect(hudOf(page)).toBeFocused();
         await page.touchscreen.tap(width / 4, 12);
         if (height > width) await button(page, 'Trotzdem spielen').tap();
-        if (key) {
-          await expect(page.locator('.banner', { hasText: 'DonnerClan-Lager' })).toBeHidden();
-          await page.keyboard.down(key);
+        if (key ?? tap) {
+          const arrival = /DonnerClan-Lager|Sandkuhle/;
+          await expect(page.locator('.banner', { hasText: arrival })).toBeHidden();
         }
+        if (key) await page.keyboard.down(key);
+        // A locked button says why it does not work.
+        if (tap) await button(page, tap).tap({ force: true });
         await expect(page.locator('.hud-messages').getByText(says)).toBeVisible();
         if (key) await page.keyboard.up(key);
         expect(await overlaps(page), says).toEqual([]);
         expect(await misfits(page), says).toEqual([]);
         // In portrait there is not enough room for the own cat too, unless the task is folded.
-        if (height > width) continue;
+        if (height > width) return;
         const own = spotOf(page, state, state.player.pos, 0.4);
         const hidden = await page.evaluate(
           ({ x, y }) => document.elementFromPoint(x, y)?.closest('.task, .goal')?.className,
           own,
         );
         expect(hidden, says).toBeUndefined();
-      }
-    });
+      });
+    }
   }
 });

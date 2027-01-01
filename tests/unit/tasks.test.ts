@@ -58,13 +58,15 @@ describe('what a task says', () => {
     expect(hintOf(lesson(1), renamed, true)).toBe(hintOf(lesson(1), renamed, false));
   });
 
-  it('has a full sentence for every step of every quest', () => {
+  it('has a full sentence for every step of every quest and for its report', () => {
     for (const def of content.quests) {
       for (const touch of [false, true]) {
-        for (let stepIndex = 0; stepIndex <= def.steps.length; stepIndex += 1) {
-          const quest = { ...lesson(0).quest, defId: def.id, stepIndex };
-          expect(hintOf({ def, quest }, DEFAULT_BINDINGS, touch)).toMatch(/^[^{}]+\.$/);
-        }
+        const tell = (change: Partial<QuestInstance>) =>
+          hintOf({ def, quest: { ...lesson(0).quest, ...change } }, DEFAULT_BINDINGS, touch);
+        def.steps.forEach((_, stepIndex) => {
+          expect(tell({ stepIndex })).toMatch(/^[^{}]+\.$/);
+        });
+        if (def.report) expect(tell({ status: 'ready' })).toMatch(/^[^{}]+\.$/);
       }
     }
   });
@@ -127,7 +129,7 @@ describe('help', () => {
   const pageFor = (touch: boolean, bindings = DEFAULT_BINDINGS) =>
     renderToStaticMarkup(
       createElement(HelpPanel, {
-        play: {} as Play,
+        play: { limits: { jumpCost: 10 } } as Play,
         view: { touch } as PlayView,
         bindings,
       }),
@@ -139,7 +141,7 @@ describe('help', () => {
 
   it('has the same topics for keys and for thumbs, each with something to read', () => {
     const [keys, touch] = [topics(pageFor(false)), topics(pageFor(true))];
-    expect(keys).toHaveLength(9);
+    expect(keys).toHaveLength(12);
     expect(touch.map(({ title }) => title)).toEqual(keys.map(({ title }) => title));
     for (const { body } of [...keys, ...touch]) {
       expect(body).toMatch(/<p>.+<\/p>/);

@@ -1,4 +1,4 @@
-import type { Habit, NpcDef } from '../core/content.ts';
+import type { Habit, NpcDef, StrangerDef } from '../core/content.ts';
 import { DEFAULT_APPEARANCE } from '../core/creator.ts';
 import type { Id } from '../core/ids.ts';
 import type { Appearance, Role } from '../core/state.ts';
@@ -177,4 +177,16 @@ export const npcs: NpcDef[] = [
     ['postLinden', 'sleep'],
     look('cream', 'green', { body: 'stocky', whiteMarkings: 'chestAndPaws' }),
   ),
+];
+
+/** GDD §10.2. Each package adds those that it brings into the game. */
+export const strangers: StrangerDef[] = [
+  {
+    id: 'windWarrior2',
+    nameKey: 'npc.windWarrior2',
+    roleKey: 'npc.windWarrior2.role',
+    role: 'warrior',
+    clan: 'wind',
+    look: look('white', 'yellow', { body: 'slim' }),
+  },
 ];

@@ -98,11 +98,14 @@ function remainder(left: number): string {
 export function PilePanel({ play, view, day }: { play: Play; view: PlayView; day: number }) {
   const { status, eat, deposit, question } = useHands(play);
   const { oldest, fed, cats, forecast } = play.supply();
-  const { prey, pile } = view;
+  const { prey, pile, lead } = view;
   const { fits, hint } = roomFor(view, play.limits.pile);
   let refusal: string | undefined;
-  if (prey.length === 0) refusal = text('bag.noPrey');
-  else if (!prey.some(fits)) refusal = hint;
+  if (prey.length === 0) {
+    refusal = text('bag.noPrey');
+    // A lesson that waits for some also shows the way.
+    if (lead?.prey) refusal += ` ${text('supply.follow')}`;
+  } else if (!prey.some(fits)) refusal = hint;
   return (
     <DeliveryPanel
       play={play}

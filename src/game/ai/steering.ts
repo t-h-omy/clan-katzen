@@ -3,8 +3,6 @@ import type { FollowState, Vec2 } from '../core/state.ts';
 import type { Grid } from '../world/grid.ts';
 
 export const SECONDS = STEP_MS / 1000;
-/** Length of a diagonal step to each side. Rounded down, so nothing turned gets longer than one. */
-export const HALF = 0.707106;
 
 export const between = (a: Vec2, b: Vec2): number => {
   const [dx, dy] = [b.x - a.x, b.y - a.y];

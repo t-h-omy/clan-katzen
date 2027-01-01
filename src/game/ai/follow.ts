@@ -1,6 +1,8 @@
 import type { Balance } from '../core/balance.ts';
 import { quantize, STEP_MS } from '../core/clock.ts';
+import { COMPASS } from '../core/compass.ts';
 import type { FollowState, GameState, NpcState, Vec2 } from '../core/state.ts';
+import { isOpenZone } from '../core/tracking.ts';
 import { tileAt } from '../world/grid.ts';
 import { findPath, isLineClear } from '../world/path.ts';
 import { isLegal } from '../world/recover.ts';
@@ -8,18 +10,7 @@ import { slide } from '../world/slide.ts';
 import { isHidden } from '../world/visibility.ts';
 import type { World } from '../world/world.ts';
 import type { CampLife } from './camp.ts';
-import { between, HALF, isDry, NO_WAY, scaled, SECONDS, toward } from './steering.ts';
-
-const AROUND: readonly Vec2[] = [
-  { x: 0, y: -1 },
-  { x: HALF, y: -HALF },
-  { x: 1, y: 0 },
-  { x: HALF, y: HALF },
-  { x: 0, y: 1 },
-  { x: -HALF, y: HALF },
-  { x: -1, y: 0 },
-  { x: -HALF, y: -HALF },
-];
+import { between, isDry, NO_WAY, scaled, SECONDS, toward } from './steering.ts';
 
 /** Out of everybody's way. */
 const GONE: Vec2 = { x: Infinity, y: Infinity };
@@ -38,7 +29,7 @@ export function createFollowing(world: World, { movement, companions }: Balance,
     const { pos, facing } = state.player;
     const grid = world.grids[pos.zone];
     const front = ({ x, y }: Vec2) => x * facing.x + y * facing.y;
-    return [...AROUND]
+    return [...COMPASS]
       .sort((a, b) => front(a) - front(b))
       .map((direction) => ({
         x: quantize(pos.x + direction.x * companions.warpDistance),
@@ -147,6 +138,10 @@ export function createFollowing(world: World, { movement, companions }: Balance,
     };
   };
 
+  /** One wrong step would spoil the jump of the player. */
+  const hold = (npc: NpcState): NpcState =>
+    npc.gait === 'idle' || npc.gait === 'crouch' ? npc : { ...npc, gait: 'idle' };
+
   /** Cats that overlap part slowly. The player is never held up. */
   const giveWay = (npc: NpcState, firm: readonly Vec2[]): NpcState => {
     const grid = world.grids[npc.pos.zone];
@@ -163,12 +158,16 @@ export function createFollowing(world: World, { movement, companions }: Balance,
   return (state: Readonly<GameState>): { patch: Partial<GameState> } | undefined => {
     const { zone } = state.player.pos;
     const day = camp?.(state);
+    const isJumping = state.player.action?.kind === 'pounce';
     const isCompanion = ({ binding }: NpcState) => binding?.kind === 'companion';
     const npcs = { ...state.npcs };
     // A loaded game may know its cats in another order. Nothing may depend on that.
     const everybody = Object.values(state.npcs).sort((a, b) => (a.id < b.id ? -1 : 1));
     for (const npc of everybody) {
-      if (day && npc.pos.zone !== zone && !isCompanion(npc)) npcs[npc.id] = day.unseen(npc);
+      // A companion waits where the player has left it, but nobody could fetch it from
+      // behind a closed passage. It may have been hunting there when its quest began.
+      const isWaiting = isCompanion(npc) && isOpenZone(state, npc.pos.zone);
+      if (day && npc.pos.zone !== zone && !isWaiting) npcs[npc.id] = day.unseen(npc);
     }
     const present = everybody
       .map((npc) => npcs[npc.id] ?? npc)
@@ -177,9 +176,12 @@ export function createFollowing(world: World, { movement, companions }: Balance,
     const spots: Vec2[] = [state.player.pos, ...present.map(({ pos }) => pos)];
     present.forEach((npc, index) => {
       const own = index + 1;
-      let moved = isCompanion(npc) ? follow(state, npc, spots) : (day?.seen(npc, spots) ?? npc);
+      const isWith = isCompanion(npc);
+      const lead = () => (isJumping ? hold(npc) : day?.leading(npc, spots));
+      const led = isWith ? lead() : day?.seen(npc, spots);
+      let moved = led ?? (isWith ? follow(state, npc, spots) : npc);
       const isHere = moved.pos.zone === zone;
-      const isPassing = moved.gait === 'walk' && !isCompanion(npc);
+      const isPassing = led !== undefined && (moved.gait === 'walk' || moved.gait === 'sprint');
       // Of two overlapping cats only the later one moves.
       if (isHere && !isPassing) moved = giveWay(moved, spots.slice(0, own));
       spots[own] = isHere ? moved.pos : GONE;

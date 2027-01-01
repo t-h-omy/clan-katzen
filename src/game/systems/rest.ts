@@ -29,6 +29,8 @@ export interface RestOptions {
   place: Id;
   /** The player stands close enough to lie down there. */
   atPlace: boolean;
+  /** The lesson of the day is done, so the player may sleep until the next one. */
+  isDayDone: boolean;
   plans: Record<RestMode, RestOption>;
 }
 export interface Resting {
@@ -48,9 +50,8 @@ const quiet: RestHandlers = {
 
 /**
  * Rest at the den of the current rank. `lessonReady` must read the current
- * quest state on every call. Until K10/K11 provide lessons, nothing is ready,
- * so a tutorial night stays locked. Combat, timed actions and setpieces must
- * extend this guard when they exist, like the save guard.
+ * quest state on every call. Combat and setpieces must extend this guard when
+ * they exist, like the save guard.
  */
 export function createResting(
   balance: Balance,
@@ -84,6 +85,7 @@ export function createResting(
       const entries = REST_MODES.map((mode) => [mode, option(mode)] as const);
       return {
         ...atDen(state),
+        isDayDone: ready,
         plans: Object.fromEntries(entries) as Record<RestMode, RestOption>,
       };
     },

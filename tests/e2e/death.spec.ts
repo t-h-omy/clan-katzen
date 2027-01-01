@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
 import { atDen } from '../fixtures/den.ts';
 import {
@@ -11,6 +11,7 @@ import {
   sleepTillMorning,
   stored,
 } from './helpers.ts';
+import { test } from './test.ts';
 
 /** Two seconds before hunger takes the last health, at D10 09:57. */
 function starvingSave() {
@@ -66,6 +67,15 @@ const parts = (page: Page) => {
     hud: page.getByRole('main', { name: 'Mondpfote', exact: true, includeHidden: true }),
   };
 };
+/**
+ * The end comes two seconds of the game after loading. They last longer on a busy
+ * computer, because the game moves only while it draws.
+ */
+const endOf = async (page: Page) => {
+  const found = parts(page);
+  await expect(found.death).toBeVisible({ timeout: 20_000 });
+  return found;
+};
 
 test('death never saves and leads back to the last checkpoint or to the menu', async ({ page }) => {
   await importSave(page, await starvingSave());
@@ -73,7 +83,7 @@ test('death never saves and leads back to the last checkpoint or to the menu', a
   const saved = await stored(page);
   await button(page, 'Laden, Platz 1').click();
 
-  const { death, told, reload, hud } = parts(page);
+  const { death, told, reload, hud } = await endOf(page);
   await expect(told).toHaveText(
     'Dein letzter Speicherpunkt: Tag 10, 09:56 Uhr, DonnerClan-Lager.' +
       'Seitdem hast du weniger als eine Minute gespielt.',
@@ -108,7 +118,7 @@ test('death never saves and leads back to the last checkpoint or to the menu', a
   await expect(hud).toBeFocused();
 
   // The same moment leads to the same end.
-  await expect(death).toBeVisible();
+  await endOf(page);
   await readable(death);
   await death.getByRole('button', { name: 'Zum Hauptmenü' }).click();
   await expect(heading(page, 'Clan-Katzen')).toBeVisible();
@@ -122,7 +132,7 @@ test('after death the save of another tab is named before it is loaded', async (
 }) => {
   await importSave(page, await starvingSave());
   await button(page, 'Laden, Platz 1').click();
-  const { death, told, reload, hud } = parts(page);
+  const { death, told, reload, hud } = await endOf(page);
   await expect(told).toContainText('Tag 10, 09:56 Uhr');
 
   const other = await context.newPage();
@@ -163,7 +173,7 @@ test('after death a damaged save leads to the earlier one', async ({ page }) => 
   const saved = await stored(page);
   await button(page, 'Laden, Platz 1').click();
 
-  const { death, told } = parts(page);
+  const { death, told } = await endOf(page);
   await expect(told).toHaveText(
     'Dein letzter Speicherpunkt lässt sich nicht laden. In deinen Spielständen siehst du, was noch da ist.',
   );
@@ -186,7 +196,7 @@ test('after death a failed read can be repeated and names the save before it loa
   await lockStorage(page);
   await button(page, 'Laden, Platz 1').click();
 
-  const { death, told, reload } = parts(page);
+  const { death, told, reload } = await endOf(page);
   await expect(death.getByRole('alert')).toHaveText(
     'Der Speicherpunkt konnte nicht gelesen werden. Bitte versuche es erneut.',
   );

@@ -19,7 +19,70 @@ export const talk = {
   'talk.T01.sendOff': 'Geh nur, {currentName}. Birkenfeder wartet beim Frischbeutehaufen auf dich.',
   'talk.T01.report.1':
     'Gut gemacht, {currentName}. Jetzt weißt du, wo du satt wirst, wo Wunden versorgt werden und wo dein Nest liegt.',
-  'talk.T01.report.2': 'Bald zeige ich dir, wie man sich an eine Maus heranschleicht.',
+  'talk.T01.report.2':
+    'Komm mit zur Sandkuhle. Dort zeige ich dir, wie man sich an eine Maus heranschleicht.',
+
+  'talk.T02.way':
+    'Zur Sandkuhle geht es hier entlang. Lauf ruhig, wie es dir passt. Ich warte, wenn du zurückbleibst.',
+  'talk.T02.scent.1':
+    'Spüre den Wind. Wenn die Maus deinen Geruch wahrnimmt, ist sie fort, bevor du springen kannst.',
+  'talk.T02.scent.2': 'Bleib tief und nähere dich langsam.',
+  'talk.T02.hunt':
+    'Warte, bis du ganz nah bist, und spring erst dann. Entwischt dir die Maus, kommt bald die nächste.',
+  'talk.T02.report.1':
+    'Deine erste Beute, {currentName}. Diesen Moment vergisst keine Kriegerkatze.',
+  'talk.T02.report.2':
+    'Unsere Jungen und Ältesten brauchen uns. Wir legen zuerst Beute für den Clan ab.',
+  'talk.T02.report.3': 'Danach darfst auch du fressen. Komm, wir gehen zurück ins Lager.',
+
+  'talk.T03.back': 'Zurück ins Lager geht es hier entlang. Dort warten hungrige Mäuler auf uns.',
+  'talk.T03.give':
+    'Leg deine Beute auf den Haufen. Hast du keine mehr, findest du in der Sandkuhle neue.',
+  'talk.T03.feed':
+    'Gut gemacht, davon wird jemand satt. Frag jetzt in der Kinderstube oder bei den Ältesten, ob jemand etwas fressen möchte.',
+  'talk.T03.eat':
+    'Jetzt bist du an der Reihe. Nimm dir eine Portion vom Haufen. Hast du Durst, trink danach an der Wasserstelle.',
+  'talk.T03.talk':
+    'Du hast gejagt und geteilt, {currentName}. So sorgt ein Clan füreinander. Ruh dich jetzt aus, morgen zeige ich dir unsere Grenze.',
+  'talk.T03.sleep': 'Dein Nest im Schülerbau wartet auf dich. Schlaf gut.',
+  'talk.T03.offer': 'Etwas vom Haufen anbieten',
+  'talk.T03.later': 'Vielleicht später',
+  'talk.T03.kit1': 'Du warst im Wald? Im richtigen Wald? Gibt es da etwas zu fressen?',
+  'talk.T03.kit1.eats': 'Danke! Das schmeckt nach Abenteuer!',
+  'talk.T03.kit1.full': 'Ich hab schon gefressen. Aber morgen hab ich bestimmt wieder Hunger!',
+  'talk.T03.kit2': 'Du riechst nach Wald. Hast du etwas gefangen?',
+  'talk.T03.kit2.eats': 'Für mich? Danke. Das ist lieb von dir.',
+  'talk.T03.kit2.full': 'Mein Bauch ist noch ganz rund. Aber danke, dass du fragst.',
+  'talk.T03.queen': 'Da bist du ja wieder. Die Kleinen fragen schon die ganze Zeit nach dir.',
+  'talk.T03.queen.eats': 'Danke dir. Satt halte ich mit den beiden viel besser Schritt.',
+  'talk.T03.queen.full':
+    'Ich habe heute schon gefressen. Aber schön, dass du an die Kinderstube denkst.',
+  'talk.T03.elder1': 'So, so. Du kommst von deiner ersten Jagd. Das sehe ich dir an der Nase an.',
+  'talk.T03.elder1.eats':
+    'Das tut gut. Früher habe ich den Ältesten das Fressen gebracht. Heute bist du an der Reihe.',
+  'talk.T03.elder1.full': 'Das ist freundlich, aber ich bin satt. Friss du lieber selbst etwas.',
+  'talk.T03.elder2': 'Wer schleicht da um mein Nest? Ach, du bist es.',
+  'talk.T03.elder2.eats': 'Das lobe ich mir. Eine Katze, die an die Alten denkt.',
+  'talk.T03.elder2.full': 'Satt bin ich schon. Fragen darfst du trotzdem jeden Tag.',
+
+  'talk.T04.way':
+    'Eine Grenze ist kein Grund für einen Kampf. Aber sie zeigt, welchen Teil des Waldes wir schützen.',
+  'talk.T04.marks':
+    'Erneuere zwei unserer Markierungen. Dann weiß jede Katze, wo unser Wald beginnt.',
+  'talk.T04.trace': 'Hier riecht es nach WindClan. Sieh dir die Stelle genauer an.',
+  'talk.T04.warn': 'Dort drüben ist jemand vom WindClan. Sprich ruhig, ich bleibe bei dir.',
+  'talk.T04.meeting':
+    'Ich war hinter einem Kaninchen her. So schnell, dass ich eure Grenze gar nicht bemerkt habe.',
+  'talk.T04.meeting.remind': 'Freundlich an die Grenze erinnern',
+  'talk.T04.meeting.dismiss': 'Bestimmt zum Gehen auffordern',
+  'talk.T04.meeting.attack': 'Angreifen',
+  'talk.T04.meeting.attack.closed': 'Birkenfeder zeigt dir heute, wie man Streit vermeidet.',
+  'talk.T04.meeting.leave': 'Abstand halten',
+  'talk.T04.agrees': 'Du hast recht. Euer Wald, eure Kaninchen. Ich laufe schon zurück.',
+  'talk.T04.yields': 'Schon gut. Deswegen muss niemand das Fell sträuben. Ich gehe.',
+  'talk.T04.home': 'Das hast du gut gelöst. Gehen wir nach Hause.',
+  'talk.T04.report':
+    'Zwei frische Markierungen und kein einziger Kratzer. So schützt man eine Grenze, {currentName}.',
 
   'talk.leader.day1': 'Ein ruhiger Wald ist nicht selbstverständlich.',
   'talk.leader.day2':

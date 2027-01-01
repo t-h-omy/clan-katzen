@@ -11,19 +11,24 @@ import type { SlotId } from '../game/core/save.ts';
 import type { Session } from '../game/core/session.ts';
 import type { SceneFrame, SceneThing } from '../game/core/stage.ts';
 import type { GameState, PreyItem, SaveReason, Vec2 } from '../game/core/state.ts';
+import { ZONE_IDS } from '../game/core/state.ts';
 import { canTrack } from '../game/core/tracking.ts';
 import type { SaveFile, SlotStore } from '../game/persistence/slot-store.ts';
 import type { Collecting } from '../game/systems/collecting.ts';
 import { GATHER } from '../game/systems/collecting.ts';
+import type { Drinking } from '../game/systems/drinking.ts';
 import type { Food } from '../game/systems/food.ts';
 import { oldestFresh } from '../game/systems/food-items.ts';
 import type { MealForecast } from '../game/systems/forecast.ts';
-import type { Target } from '../game/systems/interaction.ts';
+import type { Hunting } from '../game/systems/hunt.ts';
+import type { Spot, Target } from '../game/systems/interaction.ts';
 import { isInRange, nearestTo, targetsInRange } from '../game/systems/interaction.ts';
 import { blockedPortal, isOpenZone, maxStamina } from '../game/systems/motion.ts';
 import type { Resting, RestOption } from '../game/systems/rest.ts';
 import { canCheckpoint, canSaveByHand } from '../game/systems/saving.ts';
+import type { Scent } from '../game/systems/scent.ts';
 import type { Talks } from '../game/systems/talk.ts';
+import { waterNear } from '../game/world/grid.ts';
 import type { World } from '../game/world/world.ts';
 import type {
   Goal,
@@ -33,14 +38,16 @@ import type {
   Panel,
   Play,
   PlayView,
+  RefusalReason,
   RestAnswer,
   WakeReport,
 } from '../ui/game/port.ts';
 import { PILE_STATES, TOGGLED } from '../ui/game/port.ts';
 import { createCast, facingTo } from './cast.ts';
 import type { Way } from './guide.ts';
-import { createGuide } from './guide.ts';
+import { COACH_AFTER, createGuide } from './guide.ts';
 import { heapOf } from './heap.ts';
+import { createHuntView } from './hunt-view.ts';
 import type { HoldModes } from './input/router.ts';
 import { InputRouter } from './input/router.ts';
 import { newsFrom } from './news.ts';
@@ -56,6 +63,8 @@ const CAT_REACH = 0.75;
 const BODY = 0.4;
 /** Farther ones are only marked. A den or a tree is wider than the spot that counts. */
 const MARK_REACH = 2.5;
+/** Water lies beside the spot where a cat can drink. */
+const WATER_REACH = 4;
 const WARNING_MS = 1500;
 const RETURN_STEPS = 1800;
 const NO_WAY: Way = { way: [], via: undefined, waypoint: undefined };
@@ -65,6 +74,7 @@ const REASONS: Partial<Record<Panel, PauseReason>> = {
   bag: 'inventory',
   place: 'dialog',
   talk: 'dialog',
+  coach: 'dialog',
 };
 const answer = (option: RestOption): RestAnswer => {
   if (!option.ok) return { ok: false, reason: option.reason };
@@ -89,6 +99,8 @@ export interface PlayOptions extends HoldModes {
   outline: boolean;
   /** Announces new achievements. */
   awards: boolean;
+  /** At most so many points of every trail. */
+  trail: number;
 }
 export interface PlaySetup {
   session: Session;
@@ -105,7 +117,10 @@ export interface PlaySetup {
   collecting: Pick<Collecting, 'spots' | 'refusal'>;
   forecast: (state: Readonly<GameState>) => MealForecast;
   campLife: CampLife;
-  talks: Pick<Talks, 'offer' | 'thanks' | 'speaker'>;
+  talks: Pick<Talks, 'offer' | 'thanks' | 'speaker' | 'refusal' | 'following'>;
+  hunting: Pick<Hunting, 'aim' | 'refusal'>;
+  scent: Pick<Scent, 'smells' | 'isReady'>;
+  drinking: Pick<Drinking, 'refusal'>;
   options: PlayOptions;
   touch: boolean;
   download: (file: SaveFile) => void;
@@ -119,8 +134,10 @@ export interface RunningPlay extends Play {
   dropInput: () => void;
   /** What a press on this spot of the world means now. */
   aimAt(pos: Vec2): Id | undefined;
-  /** Pressed on it in the world. Uses what is in reach and marks a farther place. */
+  /** Pressed on it in the world. Uses what is in reach, jumps at prey, marks a farther place. */
   pointAt(target: Id): void;
+  /** The player moves the cat right now. */
+  isSteered(): boolean;
   leave: () => void;
   comeBack: () => void;
   /** The way back of the browser or the phone: out of a talk, otherwise into the pause menu. */
@@ -128,8 +145,6 @@ export interface RunningPlay extends Play {
   setTouch(on: boolean): void;
   dispose(): void;
 }
-
-type Refusal = Extract<Note, { kind: 'refused' }>['reason'];
 
 /** Prey on the ground or a herb to gather. */
 interface Thing extends Target {
@@ -143,6 +158,7 @@ const isSameLead = (a: Lead | undefined, b: Lead | undefined) =>
   a?.zone === b?.zone &&
   a?.place === b?.place &&
   a?.npc === b?.npc &&
+  a?.prey === b?.prey &&
   Math.floor(a?.pos?.x ?? 0) === Math.floor(b?.pos?.x ?? 0) &&
   Math.floor(a?.pos?.y ?? 0) === Math.floor(b?.pos?.y ?? 0);
 /** Eighths of a turn from north, clockwise. */
@@ -160,6 +176,9 @@ export function createPlay({
   forecast,
   campLife,
   talks,
+  hunting,
+  scent,
+  drinking,
   ...setup
 }: PlaySetup): RunningPlay {
   let { options, touch } = setup;
@@ -207,14 +226,25 @@ export function createPlay({
       : [];
   /** The report of a lesson holds the game until it is on disk. */
   let mustSave = false;
+  /** Misses up to which the mentor has already helped, also in an earlier run of this game. */
+  let coachedAt = state.tutorial.misses - (state.tutorial.misses % COACH_AFTER);
   const accumulator = new Accumulator();
   const router = new InputRouter(() => options);
   const listeners = new Set<() => void>();
   const cast = createCast(campLife, content.npcs);
   const reach = balance.movement.interactionRange;
-  const guide = createGuide(world, content, reach);
+  const guide = createGuide(world, content, balance);
+  const hunt = createHuntView({
+    hunting,
+    scent,
+    content,
+    balance,
+    held: () => router.move,
+    points: () => options.trail,
+  });
   /** As they are on the screen. */
   let quests = state.quests;
+  let { zones } = state.world;
   const places = content.pois.map(({ id, zone, x, y }): Target => {
     const isSupply = id === PILE || id === HEALER_DEN;
     return { id, kind: isSupply ? 'supply' : 'place', pos: { zone, x, y } };
@@ -254,6 +284,8 @@ export function createPlay({
         .map(({ id, herb, x, y }) => asThing({ id, kind: herb, pos: { x, y }, isOld: false })),
     ];
   };
+  /** Living prey. Nobody picks it up, it has to be caught. */
+  const animals = (): Spot[] => state.world.zones[state.player.pos.zone].prey;
   const cats = (): Target[] =>
     Object.values(state.npcs)
       .filter(({ pos }) => pos.zone === state.player.pos.zone)
@@ -287,6 +319,10 @@ export function createPlay({
     // Nothing may get ahead of the ceremony.
     const isFree = panels.length === 0 && !isAway && talks.speaker(state) === undefined;
     if (!guide.looksAlike(quests, state.quests)) quests = state.quests;
+    // Prey moves in there all the time. The screen only tells where the player has been.
+    if (ZONE_IDS.some((id) => zones[id].visited !== known.zones[id].visited)) zones = known.zones;
+    const jumpLock = hunting.refusal(state);
+    const { isOn: isSmelling } = player.scent;
     return {
       panel: panels.at(-1),
       closed,
@@ -309,7 +345,7 @@ export function createPlay({
       note,
       news,
       warning,
-      zones: known.zones,
+      zones,
       discoveries: known.discoveries,
       goal,
       lead,
@@ -320,10 +356,18 @@ export function createPlay({
       distance: Math.round(Math.hypot(dx, dy)),
       sprint: router.isOn('sprint'),
       sneak: router.isOn('sneak'),
+      quarry: hunt.quarry(state),
+      jumpLock: jumpLock === 'busy' ? undefined : jumpLock,
+      scent: isSmelling ? 'on' : scent.isReady(state) ? 'off' : 'rest',
+      smells: hunt.smelled(state),
+      wind: state.windDirection,
+      settings: state.settings,
       touch,
-      save: status.kind,
+      // One that is already on its way no longer waits.
+      save: status.kind === 'pending' && saveQueued ? 'saving' : status.kind,
       problem: status.kind === 'unsaved' ? status.problem : undefined,
       canSave: canKeep(),
+      isBusy: player.action !== undefined,
       wake,
       report: state.chronicle.reports.at(-1),
       talk: talking.view(),
@@ -351,17 +395,17 @@ export function createPlay({
     const aims = followed === undefined ? [] : guide.aimsOf(state, followed);
     const next = aims.find(({ objective }) => objective === aim) ?? aims[0];
     aim = next?.objective;
-    sought = next?.lead.npc;
+    sought = next?.cat ?? next?.lead.npc;
     const wanted = goal ?? next?.lead;
     if (isSameLead(wanted, lead)) return;
     lead = wanted;
     way = (wanted && guide.wayTo(state, wanted)) ?? NO_WAY;
   };
-  const refuse = (reason: Refusal) => {
+  const refuse = (reason: RefusalReason) => {
     note = { kind: 'refused', reason };
   };
   /** Answers that something else has overtaken. */
-  const forget = (...reasons: Refusal[]) => {
+  const forget = (...reasons: RefusalReason[]) => {
     if (note?.kind === 'refused' && reasons.includes(note.reason)) note = undefined;
   };
   /** The simulation owns the goal. */
@@ -448,6 +492,13 @@ export function createPlay({
         const item = state.player.prey.find(({ id }) => id === itemId);
         if (item) note = { kind: 'prey', prey: item.kind, portions };
       }
+      if (fact.type === 'preyCaught') {
+        const { itemId, kind, portions } = fact.payload;
+        const isLying = !state.player.prey.some(({ id }) => id === itemId);
+        note = { kind: 'caught', prey: kind, portions, isLying };
+      }
+      if (fact.type === 'missed') note = { kind: 'missed' };
+      if (fact.type === 'drank') note = { kind: 'drank', stamina: fact.payload.stamina };
       if (fact.type === 'fed') cast.feed(fact.payload.npc, state.world.activeStep);
     }
     if (state.world.target !== goal) followGoal();
@@ -508,6 +559,9 @@ export function createPlay({
     }
     takeFacts(facts);
     hear(facts);
+    hunt.hear(facts, state, was);
+    const hasLeftWater = was.player.action?.kind === 'drink' && !state.player.action;
+    if (hasLeftWater && !facts.some(({ type }) => type === 'drank')) refuse('notDrunk');
     if (from !== state.player.pos.zone) followGoal();
     if (advanced && asked !== undefined) {
       // The cat may have walked on in the same moment.
@@ -521,6 +575,9 @@ export function createPlay({
   };
 
   const canSteer = () => !isAway && panels.length === 0 && !session.view().dead;
+  /** After every third miss, once the cat has landed. */
+  const needsCoach = () =>
+    state.tutorial.misses >= coachedAt + COACH_AFTER && !state.player.action && canSteer();
   const beyondDeadzone = (vector: Vec2): Vec2 =>
     Math.hypot(vector.x, vector.y) < balance.movement.deadzone ? { x: 0, y: 0 } : vector;
 
@@ -531,7 +588,9 @@ export function createPlay({
   };
   const hold = (owner: string, reason: PauseReason) => {
     session.setLease({ type: 'acquire', owner, reason });
-    router.clear();
+    // The mentor comes unasked, and whoever sneaks up on prey should not stand up for it.
+    if (owner === 'coach') router.halt();
+    else router.clear();
     asked = undefined;
     resetFrameClock();
   };
@@ -577,6 +636,27 @@ export function createPlay({
         isHerb ? { type: 'Interact', target: id, verb: GATHER } : { type: 'Collect', item: id },
       );
     }
+  };
+  const sniff = () => {
+    if (scent.isReady(state)) enqueue({ type: 'ToggleScent' });
+    else refuse('noseTired');
+  };
+  const isDrinking = () => state.player.action?.kind === 'drink';
+  /**
+   * Without prey in reach it is a short free jump, unless it was meant for an animal.
+   * Nobody hunts on foreign land.
+   */
+  const jump = (direction: Vec2, isMeant = false) => {
+    const refusal = hunting.refusal(state);
+    if (refusal === 'busy') {
+      if (isDrinking()) note = { kind: 'drinking' };
+      return;
+    }
+    const { isForeign, target } = hunting.aim(state, direction);
+    if (refusal) refuse(refusal);
+    else if (isForeign) refuse('foreign');
+    else if (isMeant && target === undefined) refuse('tooFar');
+    else enqueue({ type: 'AttackOrPounce', direction });
   };
   /** Undefined once it has been taken, or behind a passage. */
   const targetOf = (id: Id): Target | undefined =>
@@ -639,11 +719,20 @@ export function createPlay({
         .filter((change) => change.before !== change.after),
       hunger: hungerLevel(state.player.hunger),
       newDay: facts.some(({ type }) => type === 'dayOpened'),
+      lesson: facts.flatMap((fact) =>
+        fact.type === 'questChanged' && fact.payload.status === 'completed'
+          ? [fact.payload.instanceId]
+          : [],
+      )[0],
     };
-    replaceTop('place', 'rest');
+    // Whoever has only waited for the evening still stands at the den and can lie down now.
+    if (mode === 'evening') push('rest');
+    else replaceTop('place', 'rest');
     takeFacts(facts);
-    // The report of a new day tells everything. After a nap the world does, once it moves on.
-    if (!wake.newDay) hear(facts);
+    // The report of a new day tells everything, also what nobody has read yet. After a nap the
+    // world does, once it moves on.
+    if (wake.newDay) news = [];
+    else hear(facts);
     // The report holds the game, so this captures the exact morning.
     if (wake.newDay) flushWhenSafe();
     publish();
@@ -663,6 +752,8 @@ export function createPlay({
       pile: balance.food.pileCapacity,
       stock: balance.herbs.maxStock,
       rationDays: balance.food.ration.everyDays,
+      jumpCost: balance.needs.pounceCost,
+      drink: balance.needs.drinkStamina,
     },
     view: () => view,
     vitals: () => session.view(),
@@ -687,6 +778,8 @@ export function createPlay({
       if (action === 'pause' || action === 'map' || action === 'bag' || action === 'quests') {
         open(action);
       } else if (action === 'track') nextAim();
+      else if (action === 'scent') sniff();
+      else if (action === 'act') jump(router.move);
       else if (action === 'interact') {
         const target = currentTarget();
         if (target) act(target);
@@ -710,19 +803,32 @@ export function createPlay({
       const asSeen = (target: Target): Target =>
         isCat(target) ? { ...target, pos: { ...target.pos, y: target.pos.y - BODY } } : target;
       const near = nearestTo(point, targets().map(asSeen), PRESS_REACH);
-      const around = [
-        ...places.filter((place) => isInRange(point, place, MARK_REACH)),
-        ...things().filter((thing) => isInRange(point, thing, THING_REACH)),
-        ...cats().filter((cat) => isInRange(point, asSeen(cat), CAT_REACH)),
-      ].filter((target) => !isInReach(target));
-      const farther = nearestTo(point, around.map(asSeen), MARK_REACH);
+      const isOut = (target: Target) => !isInReach(target);
       // These are small. Whoever points right at one does not mean the den beside it.
-      if (near && farther && (isThing(farther) || isCat(farther))) {
+      const small: Spot[] = [
+        ...things().filter((thing) => isOut(thing) && isInRange(point, thing, THING_REACH)),
+        ...cats()
+          .filter(isOut)
+          .map(asSeen)
+          .filter((cat) => isInRange(point, cat, CAT_REACH)),
+        ...animals().filter((animal) => isInRange(point, animal, THING_REACH)),
+      ];
+      const farther = nearestTo(point, [...places.filter(isOut), ...small], MARK_REACH);
+      if (near && farther && small.includes(farther)) {
         return nearestTo(point, [near, farther], PRESS_REACH)?.id;
       }
       return (near ?? farther)?.id;
     },
     pointAt(id) {
+      const animal = animals().find((one) => one.id === id);
+      if (animal && canSteer()) {
+        const { pos } = state.player;
+        const [dx, dy] = [animal.pos.x - pos.x, animal.pos.y - pos.y];
+        const distance = Math.hypot(dx, dy) || 1;
+        jump({ x: dx / distance, y: dy / distance }, true);
+        publish();
+        return;
+      }
       const target = targetOf(id);
       if (!canSteer() || !target) return;
       if (isInReach(target)) act(target);
@@ -734,6 +840,7 @@ export function createPlay({
       } else refuse('unknownPlace');
       publish();
     },
+    isSteered: () => router.move.x !== 0 || router.move.y !== 0,
     grip: (source, vector) => canSteer() && router.grip(source, beyondDeadzone(vector)),
     steer: (source, vector) => canSteer() && router.steer(source, beyondDeadzone(vector)),
     release(source) {
@@ -771,15 +878,47 @@ export function createPlay({
     isOpen: (zone) => isOpenZone(state, zone),
     setGoal,
     restOptions() {
-      const { place, plans } = resting.options(state);
+      const { place, isDayDone, plans } = resting.options(state);
       return {
         place,
+        isDayDone,
         night: answer(plans.night),
         nap: answer(plans.nap),
         gathering: answer(plans.gathering),
+        evening: answer(plans.evening),
       };
     },
     rest,
+    hint() {
+      const quarry = guide.quarry(state);
+      if (!quarry?.mentor) return undefined;
+      const { pos } = state.player;
+      const [dx, dy] = [quarry.pos.x - pos.x, quarry.pos.y - pos.y];
+      return {
+        npc: quarry.mentor,
+        isAgain: state.tutorial.misses >= 2 * COACH_AFTER,
+        isGone: !quarry.isThere,
+        bearing: eighths(dx, dy),
+        distance: Math.round(Math.hypot(dx, dy)),
+      };
+    },
+    setAids(change) {
+      const panel = panels.at(-1);
+      if (panel !== 'aids' && panel !== 'coach') return false;
+      const command = { type: 'SetGameplay', options: { ...state.settings, ...change } } as const;
+      if (!transact(panel, command)) return false;
+      publish();
+      return true;
+    },
+    isWaterFresh: () => state.world.activeStep >= state.player.drinkAtStep,
+    drink() {
+      if (panels.at(-1) !== 'place') return;
+      pop('place');
+      const refusal = drinking.refusal(state);
+      if (refusal && !isDrinking()) refuse(refusal);
+      else if (isDrinking() || enqueue({ type: 'Drink' })) note = { kind: 'drinking' };
+      publish();
+    },
     supply() {
       const { freshKill, tick, herbStock, schedule } = state;
       const needs = Object.values(schedule.needs);
@@ -797,9 +936,11 @@ export function createPlay({
     handle(command) {
       const panel = panels.at(-1);
       if (panel !== 'bag' && panel !== 'place') return false;
+      const before = state;
       const facts = transact(panel, command);
       if (!facts) return false;
       takeFacts(facts);
+      hunt.hear(facts, state, before);
       publish();
       return true;
     },
@@ -887,6 +1028,10 @@ export function createPlay({
           warning = [...(warning ?? []), ...frameWarnings];
           warningExpires = nowMs + WARNING_MS;
         }
+        if (needsCoach()) {
+          coachedAt = state.tutorial.misses;
+          push('coach');
+        }
         changed = true;
       }
       if (changed) publish();
@@ -904,6 +1049,8 @@ export function createPlay({
       const shownAt = (id: Id | undefined) => clan.find((cat) => cat.id === id)?.pos;
       const pos = { x: mix(before.x, x, share), y: mix(before.y, y, share) };
       const speaker = shownAt(partner);
+      const water = isDrinking() ? waterNear(world.grids[zone], pos, WATER_REACH) : undefined;
+      const looksAt = speaker ?? water;
       return {
         nowMs,
         zone: zoneDef,
@@ -912,13 +1059,16 @@ export function createPlay({
             id: player.id,
             look: player.appearance,
             pos,
-            facing: speaker ? facingTo(pos, speaker) : player.facing,
+            facing: looksAt ? facingTo(pos, looksAt) : player.facing,
             gait: player.gait,
             moving: !isStill && before.zone === zone && (before.x !== x || before.y !== y),
+            rest: isDrinking() ? 'eat' : undefined,
+            leap: hunt.leapOf({ state, was, share }),
           },
           ...clan.map((cat) => ({ ...cat, isSought: cat.id === sought && !partner })),
         ],
         things: [...heap(), ...things().map(({ look }) => look)],
+        ...hunt.show({ state, was, share, isStill, partner, nowMs }),
         zoom: options.zoom,
         motion: options.motion,
         outline: options.outline,

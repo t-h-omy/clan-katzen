@@ -19,7 +19,11 @@ export type Measure =
 
 // The content check guarantees all of these texts.
 export const titleOf = ({ titleKey }: { titleKey: string }) => text(titleKey as TextKey);
-export const labelOf = ({ labelKey }: { labelKey: string }) => text(labelKey as TextKey);
+/** What holds nothing up says so. */
+export function labelOf({ labelKey, isOptional }: { labelKey: string; isOptional?: true }): string {
+  const goal = text(labelKey as TextKey);
+  return isOptional ? text('quests.optional', { goal }) : goal;
+}
 /** For texts that name keys. Every action stands for its key. */
 export const keysOf = (bindings: Bindings) =>
   Object.fromEntries(ACTIONS.map((action) => [action, bindings[action].label])) as Record<
@@ -33,12 +37,18 @@ export function taskOf({ quests: defs }: Atlas, quests: PlayView['quests'], id: 
   return quest && def ? { quest, def } : undefined;
 }
 
+/** The next quest of the story, if this version of the game does not have its rules yet. */
+export const aheadOf = (
+  { quests: defs }: Atlas,
+  quests: PlayView['quests'],
+): QuestDef | undefined => defs.find(({ id }) => quests[id]?.status === 'available');
+
 /** What to do next, in words for the device at hand. */
 export function hintOf({ quest, def }: Task, bindings: Bindings, touch: boolean): string {
+  const end = quest.status === 'ready' ? def.report : undefined;
   const step = def.steps[quest.stepIndex];
-  const now = quest.status === 'ready' || !step ? def.report : step;
-  const key = touch && 'touchHintKey' in now ? now.touchHintKey : now.hintKey;
-  return text(key as TextKey, keysOf(bindings));
+  const key = end?.hintKey ?? (touch ? step?.touchHintKey : undefined) ?? step?.hintKey;
+  return key === undefined ? '' : text(key as TextKey, keysOf(bindings));
 }
 
 /** Undefined if there is only one thing to do and it happens at once. */
@@ -46,11 +56,12 @@ export function measureOf(
   { mode, objectives }: Step,
   progress: Readonly<Record<Id, number>>,
 ): Measure | undefined {
-  const [first] = objectives;
-  if (objectives.length > 1) {
+  const needed = objectives.filter(({ isOptional }) => !isOptional);
+  const [first] = needed;
+  if (needed.length > 1) {
     if (mode === 'any') return undefined;
-    const done = objectives.filter((objective) => isMet(objective, progress)).length;
-    return { kind: 'count', done, of: objectives.length };
+    const done = needed.filter((objective) => isMet(objective, progress)).length;
+    return { kind: 'count', done, of: needed.length };
   }
   if (!first || first.target === 1) return undefined;
   const { id, target, count } = first;
@@ -83,6 +94,9 @@ export function objectivesSoFar({ quest, def }: Task): { objective: Objective; i
     objectives
       .map((objective) => ({ objective, isMet: isMet(objective, quest.objectives) }))
       // An earlier step may have left something open that no longer counts.
-      .filter((line) => line.isMet || index === quest.stepIndex),
+      .filter(
+        ({ objective, isMet: isDone }) =>
+          isDone || index === quest.stepIndex || objective.isOptional === true,
+      ),
   );
 }

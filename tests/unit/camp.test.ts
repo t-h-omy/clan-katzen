@@ -6,6 +6,7 @@ import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import { checkState } from '../../src/game/core/check-state.ts';
 import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
+import { isOpenZone } from '../../src/game/core/tracking.ts';
 import type { GameState, NpcState, Position, Vec2, ZoneId } from '../../src/game/core/state.ts';
 import { huntingGrounds } from '../../src/game/systems/hunters.ts';
 import { createSession } from '../../src/game/systems/session.ts';
@@ -14,6 +15,7 @@ import { exitOf } from '../../src/game/world/portals.ts';
 import { isLegal } from '../../src/game/world/recover.ts';
 import { atDen } from '../fixtures/den.ts';
 import { rulesForState, sliceGame } from '../fixtures/game.ts';
+import { lessonStep } from '../fixtures/hunt.ts';
 import { walkingGame } from '../fixtures/walk.ts';
 
 const { radius, walk, stroll, shallowWater } = balance.movement;
@@ -556,5 +558,108 @@ describe('how the cats behave towards the player', () => {
     direct.wait(200);
     copy.wait(200);
     expect(copy.now().npcs).toEqual(direct.now().npcs);
+  });
+});
+
+describe('QUEST-02 a cat that leads the way', () => {
+  /** The mentor on the way to the sand, both so many tiles from the passage of the camp. */
+  const onTheWay = (cat: Vec2, player: Vec2) => {
+    const state = lessonStep('T02', 'way', 'gate');
+    state.player.pos = { zone: 'camp', ...player };
+    Object.assign(catIn(state, 'birch'), { pos: { zone: 'camp', ...cat } });
+    return walkingGame(state);
+  };
+  const passage =
+    world.portals.find(({ id }) => id === 'camp-sand') ??
+    world.portals.find(({ zone, to }) => zone === 'camp' && to.startsWith('sand'));
+  if (!passage) throw new Error('no passage to the sand');
+  const exit = exitOf(passage, world.grids.camp);
+  const birch = (game: ReturnType<typeof walkingGame>) => catIn(game.now(), 'birch');
+
+  it('walks to the passage and waits beside it, facing the player', () => {
+    const game = onTheWay({ x: 16, y: 24 }, { x: 18, y: 24 });
+    let steps = 0;
+    while (steps < 400) {
+      // The player keeps up with her.
+      const { pos } = birch(game);
+      const own = game.now().player.pos;
+      const gap = apart(pos, own);
+      game.steer(gap > 1.6 ? { x: pos.x - own.x, y: pos.y - own.y } : { x: 0, y: 0 });
+      game.step();
+      steps += 1;
+      if (birch(game).gait === 'idle' && apart(birch(game).pos, exit) < 4) break;
+    }
+    expect(steps).toBeLessThan(300);
+    // Beside the opening, so she is never in the way of whoever wants to pass.
+    expect(apart(birch(game).pos, exit)).toBeGreaterThan(2 * radius);
+    const { pos, facing } = birch(game);
+    const own = game.now().player.pos;
+    expect(facing.x * (own.x - pos.x) + facing.y * (own.y - pos.y)).toBeGreaterThan(0);
+    game.leaveFor('sand');
+    expect(birch(game).pos.zone).toBe('sand');
+  });
+
+  it('stops for a player who falls behind, and goes on when they come', () => {
+    const game = onTheWay({ x: 16, y: 24 }, { x: 24, y: 24 });
+    game.wait(40);
+    const waiting = birch(game);
+    expect(waiting).toMatchObject({ gait: 'idle' });
+    game.wait(40);
+    expect(birch(game).pos).toEqual(waiting.pos);
+    game.walkTo({ x: waiting.pos.x + 1.5, y: waiting.pos.y }, 0.4);
+    game.wait(30);
+    expect(birch(game).pos).not.toEqual(waiting.pos);
+  });
+
+  it('hurries after a player who runs ahead', () => {
+    const game = onTheWay({ x: 26, y: 24 }, { x: 13, y: 24 });
+    game.step();
+    expect(birch(game).gait).toBe('sprint');
+  });
+
+  it('comes along from anywhere in the camp once the player leaves', () => {
+    const game = onTheWay({ x: 30, y: 26 }, { x: exit.x + 1, y: exit.y });
+    game.leaveFor('sand');
+    expect(birch(game).pos.zone).toBe('sand');
+  });
+
+  it('comes home from behind a closed passage, where nobody could fetch it', () => {
+    // In an older save she can be out hunting when her lesson begins.
+    const state = lessonStep('T02', 'way', 'gate');
+    Object.assign(catIn(state, 'birch'), { pos: { zone: 'creek', x: 28.5, y: 48.5 } });
+    expect(isOpenZone(state, 'creek')).toBe(false);
+    const game = walkingGame(state);
+    game.step();
+    expect(birch(game).pos.zone).toBe('camp');
+    expect(birch(game).binding?.kind).toBe('companion');
+    game.leaveFor('sand');
+    for (let left = 1200; left > 0 && game.now().quests['T02']?.stepIndex === 0; left -= 1) {
+      game.wait(1);
+    }
+    expect(game.now().quests['T02']).toMatchObject({ stepIndex: 1, objectives: { follow: 1 } });
+  });
+
+  it('waits where the player has left it', () => {
+    const state = lessonStep('T02', 'way', 'gate');
+    state.world.zones.sand.visited = true;
+    const pos = { zone: 'sand' as const, x: 45.5, y: 24.5 };
+    Object.assign(catIn(state, 'birch'), { pos });
+    const game = walkingGame(state);
+    game.wait(100);
+    expect(birch(game).pos).toEqual(pos);
+  });
+
+  it('waits at the place of the lesson for as long as it takes', () => {
+    const game = walkingGame(lessonStep('T02', 'hunt'));
+    game.wait(200);
+    const { x, y } = placeOf('lessonMentor');
+    expect(apart(birch(game).pos, { x, y })).toBeLessThan(1);
+    // At the end of the lesson she still waits there for the report.
+    const state = lessonStep('T02', 'hunt');
+    Object.assign(state.quests['T02'] ?? {}, { status: 'ready' });
+    Object.assign(state.quests['T02']?.objectives ?? {}, { catch: 1, second: 1 });
+    const ready = walkingGame(state);
+    ready.wait(200);
+    expect(apart(birch(ready).pos, { x, y })).toBeLessThan(1);
   });
 });

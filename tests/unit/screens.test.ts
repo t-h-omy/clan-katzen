@@ -35,4 +35,10 @@ describe('readPreferences', () => {
     const stored = JSON.stringify({ scale: 150, motion: 'fast', contrast: 1, outline: true });
     expect(readPreferences(stored)).toEqual({ ...DEFAULT_PREFERENCES, scale: 150, outline: true });
   });
+
+  it('knows three amounts of scent, and shows all of it at first', () => {
+    const trail = (stored: unknown) => readPreferences(JSON.stringify({ trail: stored })).trail;
+    expect([4, 6, 8].map(trail)).toEqual([4, 6, 8]);
+    expect([undefined, 5, '4', 80].map(trail)).toEqual([8, 8, 8, 8]);
+  });
 });

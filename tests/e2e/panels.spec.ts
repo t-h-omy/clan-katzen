@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { atDen } from '../fixtures/den.ts';
 import {
   button,
@@ -14,6 +14,7 @@ import {
   unreachable,
 } from './helpers.ts';
 import { boxOf, spotOf, spotOn } from './steering.ts';
+import { test } from './test.ts';
 
 test('a double click or a double Enter only opens the den', async ({ page }) => {
   await importSave(page, await saveOf(atDen(9, 21 * 60)));

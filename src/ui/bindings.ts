@@ -1,3 +1,5 @@
+import { text } from '../game/content/de.ts';
+
 export const ACTIONS = [
   'up',
   'down',
@@ -5,6 +7,8 @@ export const ACTIONS = [
   'right',
   'sprint',
   'sneak',
+  'scent',
+  'act',
   'interact',
   'cycle',
   'map',
@@ -29,6 +33,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   right: { code: 'KeyD', label: 'D' },
   sprint: { code: 'ShiftLeft', label: 'Shift' },
   sneak: { code: 'KeyC', label: 'C' },
+  scent: { code: 'KeyQ', label: 'Q' },
+  act: { code: 'Space', label: text('key.space') },
   interact: { code: 'KeyE', label: 'E' },
   cycle: { code: 'Tab', label: 'Tab' },
   map: { code: 'KeyM', label: 'M' },
@@ -47,7 +53,7 @@ export const FIXED_KEYS: Readonly<Record<string, Action>> = {
   Escape: 'pause',
 };
 /** Needed by buttons, the system or the browser. */
-const RESERVED = /^(Enter|Space|Meta.*|Control.*|Alt.*|ContextMenu|F\d+|Unidentified|)$/;
+const RESERVED = /^(Enter|Meta.*|Control.*|Alt.*|ContextMenu|F\d+|Unidentified|)$/;
 
 export const isBindable = (code: string): boolean => !(code in FIXED_KEYS) && !RESERVED.test(code);
 
@@ -57,6 +63,7 @@ export const actionOf = (bindings: Bindings, code: string): Action | undefined =
     : ACTIONS.find((action) => bindings[action].code === code);
 
 export function keyFrom({ code, key }: { code: string; key: string }): Key {
+  if (code === 'Space') return DEFAULT_BINDINGS.act;
   const label = key.length === 1 ? key.toUpperCase() : code.replace(/(Left|Right)$/, '');
   return { code, label };
 }

@@ -118,6 +118,40 @@ describe('InputRouter', () => {
     expect([input.isOn('sprint'), input.isOn('sneak')]).toEqual([false, true]);
   });
 
+  it('stops for a panel of its own accord, but lets the cat stay down', () => {
+    const input = router({ sprint: 'hold', sneak: 'toggle' });
+    input.press('c', 'sneak');
+    input.release('c');
+    input.press('KeyA', 'left');
+    input.grip('pointer-1', { x: 1, y: 0 });
+    input.commands();
+    input.halt();
+    expect(input.move).toEqual({ x: 0, y: 0 });
+    expect(input.isOn('sneak')).toBe(true);
+    // Everything is sent again, because the game stood still in between.
+    expect(input.commands()).toEqual([
+      { type: 'MoveInput', vector: { x: 0, y: 0 } },
+      { type: 'SetSprint', on: false },
+      { type: 'SetCrouch', on: true },
+    ]);
+    // Nothing of this is held any more, whenever it comes up.
+    expect(input.steer('pointer-1', { x: 0, y: 1 })).toBe(false);
+    input.release('KeyA');
+    expect(input.move).toEqual({ x: 0, y: 0 });
+  });
+
+  it('then goes on with a mode whose key is still down, but not with a button that is gone', () => {
+    const input = router({ sprint: 'hold', sneak: 'hold' });
+    input.press('KeyC', 'sneak');
+    input.halt();
+    expect(input.isOn('sneak')).toBe(true);
+    input.release('KeyC');
+    expect(input.isOn('sneak')).toBe(false);
+    input.press('pointer-2', 'sneak');
+    input.halt();
+    expect(input.isOn('sneak')).toBe(false);
+  });
+
   it('does not reactivate a held mode when a second source presses it', () => {
     const input = router({ sprint: 'hold', sneak: 'hold' });
     input.press('shift', 'sprint');
@@ -147,9 +181,10 @@ describe('bindings', () => {
     expect(actionOf(DEFAULT_BINDINGS, 'ArrowLeft')).toBe('left');
     expect(actionOf(DEFAULT_BINDINGS, 'Escape')).toBe('pause');
     expect(actionOf(DEFAULT_BINDINGS, 'constructor')).toBeUndefined();
-    for (const code of ['Escape', 'ArrowUp', 'Enter', 'Space', 'F5', 'AltLeft', '']) {
+    for (const code of ['Escape', 'ArrowUp', 'Enter', 'F5', 'AltLeft', '']) {
       expect(isBindable(code)).toBe(false);
     }
+    expect(actionOf(DEFAULT_BINDINGS, 'Space')).toBe('act');
   });
 
   it('fall back when damaged or double', () => {
@@ -178,5 +213,11 @@ describe('bindings', () => {
   it('show what the layout prints', () => {
     expect(keyFrom({ code: 'KeyY', key: 'z' })).toEqual({ code: 'KeyY', label: 'Z' });
     expect(keyFrom({ code: 'ShiftRight', key: 'Shift' }).label).toBe('Shift');
+    // It prints nothing, and an empty name would count as damaged.
+    const space = keyFrom({ code: 'Space', key: ' ' });
+    expect(space).toEqual({ code: 'Space', label: 'Leertaste' });
+    const swapped = bind(DEFAULT_BINDINGS, 'map', space);
+    expect(swapped.act).toEqual({ code: 'KeyM', label: 'M' });
+    expect(readBindings(JSON.parse(JSON.stringify(swapped)))).toEqual(swapped);
   });
 });

@@ -10,7 +10,8 @@ const MET_MS = 1500;
 
 /**
  * What to do next and where. It opens the questbook. Folded, or while the arrow leads to the
- * player's own mark, it takes a single line.
+ * player's own mark, it takes a single line. What has just been done stays for its moment,
+ * even if nothing comes after it.
  */
 export function TaskBanner({
   play,
@@ -32,7 +33,7 @@ export function TaskBanner({
   const task = taskOf(atlas, quests, followed);
   const newsOf = news && taskOf(atlas, quests, news.quest);
   const met = news && newsOf ? metText(newsOf, news.objective) : undefined;
-  if (!task && !isHeld) return null;
+  if (!task && !isHeld && !met) return null;
 
   const isShort = isFolded || goal !== undefined;
   const hint = task && hintOf(task, bindings, view.touch);
@@ -55,7 +56,7 @@ export function TaskBanner({
         {task && !(isShort && (isLed || met)) && (
           <span className="task-title">{titleOf(task.def)}</span>
         )}
-        {!isShort && (
+        {task && !isShort && (
           <span className="task-hint">
             {hint} {count}
           </span>

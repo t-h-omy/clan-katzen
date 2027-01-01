@@ -36,6 +36,8 @@ export const PREY_KINDS = [
   'frog',
   'shrew',
 ] as const;
+/** What an animal does. Once startled it takes flight a moment later, whatever happens. */
+export const PREY_MODES = ['forage', 'wander', 'alert', 'startled', 'flee'] as const;
 export const HERBS = ['marigold', 'cobweb', 'yarrow', 'juniper'] as const;
 export const INJURIES = ['none', 'bruised', 'wounded'] as const;
 export const SKILLS = ['hunt', 'combat', 'woods'] as const;
@@ -63,6 +65,7 @@ export type Rank = (typeof RANKS)[number];
 export type Weather = (typeof WEATHERS)[number];
 export type QuestStatus = (typeof QUEST_STATUSES)[number];
 export type PreyKind = (typeof PREY_KINDS)[number];
+export type PreyMode = (typeof PREY_MODES)[number];
 export type Herb = (typeof HERBS)[number];
 export type Injury = (typeof INJURIES)[number];
 export type Skill = (typeof SKILLS)[number];
@@ -120,6 +123,32 @@ export interface SkillState {
   xp: number;
   earnedToday: number;
 }
+/** Where an animal was at an active step. A nose can follow it for a while. */
+export interface TrailPoint extends Vec2 {
+  step: number;
+}
+/** One sample every half second over the last twelve. */
+export const MAX_TRAIL = 24;
+/** A living animal. Once caught it is gone and leaves a piece of prey with an ID of its own. */
+export interface PreyActor {
+  id: Id;
+  kind: PreyKind;
+  pos: Position;
+  facing: Vec2;
+  mode: PreyMode;
+  /** Active step at which it goes on with something else. */
+  untilStep: number;
+  /** Corners still ahead while it walks or flees. */
+  path: Vec2[];
+  /** How often it has stopped on its round. */
+  stops: number;
+  /** How much it suspects, up to 100. */
+  alert: number;
+  /** Oldest point first. */
+  trail: TrailPoint[];
+  /** Lesson that it belongs to. Such prey does not count among the animals of its zone. */
+  quest?: Id;
+}
 /** What a cat remembers of the player, for later talks. */
 export interface MemoryEntry {
   day: number;
@@ -129,6 +158,29 @@ export interface MemoryEntry {
 }
 /** The oldest one goes first. */
 export const MAX_MEMORIES = 12;
+
+/** A deed that takes its time. The next one waits until it is over. */
+export type PlayerAction =
+  | {
+      kind: 'pounce';
+      id: Id;
+      startStep: number;
+      from: Vec2;
+      /** Unit vector. */
+      direction: Vec2;
+      /** As far as a wall allows. After a catch, the way to the prey. */
+      length: number;
+      outcome?: 'caught' | 'missed';
+    }
+  | { kind: 'drink'; startStep: number };
+/** Whether the player follows their nose. */
+export interface ScentState {
+  isOn: boolean;
+  /** Active step at which it tires. Once it has, the one from which it can begin again. */
+  step: number;
+  /** It has found something since it began. */
+  hasFound?: true;
+}
 
 export interface PlayerState {
   id: 'player';
@@ -159,6 +211,12 @@ export interface PlayerState {
   reputation: number;
   prey: PreyItem[];
   herbs: HerbItem[];
+  /** Every kind caught so far, in this order. */
+  species: PreyKind[];
+  scent: ScentState;
+  /** Active step from which water refreshes again. */
+  drinkAtStep: number;
+  action?: PlayerAction;
 }
 
 /** How a companion keeps up. Saved, so a loaded game continues exactly. */
@@ -231,6 +289,7 @@ export interface SpotState {
 export interface ZoneState {
   population: number;
   visited: boolean;
+  prey: PreyActor[];
   ground: GroundItem[];
   spots: SpotState[];
 }
@@ -342,7 +401,10 @@ export interface ChronicleState {
 export interface TutorialState {
   stage: TutorialId | 'done';
   clockHeld: boolean;
+  /** Jumps of the first hunt that caught nothing. */
   misses: number;
+  /** Active step from which the prey of a lesson may come again. */
+  preyAtStep: number;
 }
 export interface GameplaySettings {
   difficulty: Difficulty;

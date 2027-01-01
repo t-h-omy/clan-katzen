@@ -189,6 +189,80 @@ describe('player movement', () => {
   });
 });
 
+describe('HUNT-02 paws in a jump and a nose at work', () => {
+  it('stands still until the jump is over, then walks on with the same key', () => {
+    const state = gameAt(OPEN);
+    state.player.action = {
+      kind: 'pounce',
+      id: 'attack/1',
+      startStep: 0,
+      from: OPEN,
+      direction: { x: 1, y: 0 },
+      length: 1.5,
+    };
+    const { go, run, now } = start(state);
+    go(1, 0);
+    run(10);
+    // Without the rule that lands, nothing moves the cat.
+    expect(now().player.pos).toEqual(OPEN);
+    expect(now().player.gait).toBe('idle');
+    // A cat that drinks may walk away, which ends its drink.
+    const drinking = gameAt(OPEN);
+    drinking.player.action = { kind: 'drink', startStep: 0 };
+    const thirsty = start(drinking);
+    thirsty.go(1, 0);
+    thirsty.run(1);
+    expect(distance(thirsty.now().player.pos, OPEN)).toBeGreaterThan(0.1);
+  });
+
+  it('walks at 85 percent while the cat follows a scent', () => {
+    const state = gameAt(OPEN);
+    state.player.scent = { isOn: true, step: 9999 };
+    const { go, run, now } = start(state);
+    go(1, 0);
+    run(20);
+    expect(distance(now().player.pos, OPEN)).toBeCloseTo(4.2 * 0.85, 3);
+  });
+
+  it('takes along only those who are in the same zone', () => {
+    const state = gameAt({ zone: 'camp', x: 12.5, y: 24 }, [
+      { x: 14, y: 24 },
+      { x: 16, y: 24 },
+    ]);
+    const thorn = state.npcs['thorn'];
+    if (!thorn) throw new Error('no such friend');
+    thorn.pos = { zone: 'oak', x: 20, y: 20 };
+    const { go, run, now } = start(state);
+    go(-1, 0);
+    run(60);
+    expect(now().player.pos.zone).toBe('sand');
+    expect(now().npcs['amber']?.pos.zone).toBe('sand');
+    // The other one waits where it was left.
+    expect(now().npcs['thorn']?.pos).toEqual({ zone: 'oak', x: 20, y: 20 });
+  });
+
+  it('holds every companion back while the player jumps', () => {
+    const state = gameAt(OPEN, [{ x: 26, y: 20 }]);
+    const { run, now } = start(state);
+    run(5);
+    const before = now().npcs['amber'];
+    expect(before?.gait).not.toBe('idle');
+    const jumping = structuredClone<GameState>(now());
+    jumping.player.action = {
+      kind: 'pounce',
+      id: 'attack/1',
+      startStep: 0,
+      from: OPEN,
+      direction: { x: 1, y: 0 },
+      length: 1.5,
+    };
+    const later = start(jumping);
+    later.run(10);
+    expect(later.now().npcs['amber']?.pos).toEqual(before?.pos);
+    expect(later.now().npcs['amber']?.gait).toBe('idle');
+  });
+});
+
 describe('MAP-01 passages', () => {
   const outside = ({ side }: PortalDef) => NORMALS[side];
   /** Player in front of the passage, companions behind. */

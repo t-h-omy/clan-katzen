@@ -1,59 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RunningPlay } from '../../src/app/play.ts';
 import type { GameState } from '../../src/game/core/state.ts';
-import type { Action } from '../../src/ui/bindings.ts';
-import { caught } from '../fixtures/game.ts';
+import { caught, freeGame, stock } from '../fixtures/game.ts';
 import { lessonAt } from '../fixtures/lesson.ts';
-import { pressAt, setup } from '../fixtures/play.ts';
+import { begin, pressAt } from '../fixtures/play.ts';
 
-/** The keys for each direction of the arrow, clockwise from north. */
-const KEYS: readonly (readonly Action[])[] = [
-  ['up'],
-  ['up', 'right'],
-  ['right'],
-  ['right', 'down'],
-  ['down'],
-  ['down', 'left'],
-  ['left'],
-  ['left', 'up'],
-];
-
-/** The game with a hand on its keys. A press is over at once. */
-async function begin(state?: GameState) {
-  const { play, ...rest } = await setup(state);
-  let ms = 0;
-  const run = (steps = 1) => {
-    for (let count = 0; count < steps; count += 1) play.frame((ms += 50));
-  };
-  const press = (action: Action) => {
-    play.press(action, action);
-    play.release(action);
-  };
-  let held: readonly Action[] = [];
-  const hold = (keys: readonly Action[]) => {
-    for (const key of held) if (!keys.includes(key)) play.release(key);
-    for (const key of keys) if (!held.includes(key)) play.press(key, key);
-    held = keys;
-  };
-  /** Walks as someone does who looks at nothing but the arrow. */
-  const followArrow = (until: () => boolean) => {
-    for (let left = 600; left > 0 && !until(); left -= 1) {
-      hold(KEYS[play.view().bearing] ?? []);
-      run(2);
-    }
-    hold([]);
-    expect(until()).toBe(true);
-  };
-  play.frame(0);
-  run();
-  return { play, run, press, hold, followArrow, ...rest };
-}
 const pageOf = (play: RunningPlay) => {
   const { talk } = play.view();
   if (talk?.kind !== 'page') throw new Error('nobody speaks');
   return talk;
 };
 const lesson = (play: RunningPlay) => play.view().quests['T01'];
+/** Beside a cat with no part in the lesson, after so many talks with it today. */
+function besideReed(talksToday: number): GameState {
+  const state = lessonAt('over');
+  const reed = state.npcs['reed'];
+  if (!reed) throw new Error('no cat');
+  state.player.pos = { ...reed.pos, x: reed.pos.x + 1 };
+  Object.assign(reed, { talksToday, bondToday: talksToday });
+  return state;
+}
 
 describe('the first lesson as it is played', () => {
   it('redraws the bar of the first steps only now and then', async () => {
@@ -126,7 +92,13 @@ describe('the first lesson as it is played', () => {
     press('interact');
     expect(play.view().talk).toMatchObject({ kind: 'end', quest: 'T01' });
     press('interact');
-    expect(play.view()).toMatchObject({ panel: undefined, followed: undefined, lead: undefined });
+    // The next lesson has begun, and its guide walks ahead.
+    expect(play.view()).toMatchObject({
+      panel: undefined,
+      followed: 'T02',
+      aim: 'follow',
+      lead: { zone: 'sand' },
+    });
 
     const saved = await store.inspect('1');
     if (saved.status !== 'ready') throw new Error(saved.status);
@@ -140,7 +112,7 @@ describe('the first lesson as it is played', () => {
       ['naming', 'name'],
       ['home', 'pile'],
       ['report', 'report'],
-      ['over', undefined],
+      ['over', 'follow'],
     ] as const) {
       const { play } = await begin(lessonAt(stage));
       expect(play.view().aim, stage).toBe(aim);
@@ -248,9 +220,7 @@ describe('a talk in the running game', () => {
   });
 
   it('counts as soon as a save that was just being written is done', async () => {
-    const state = lessonAt('over');
-    Object.assign(state.npcs['birch'] ?? {}, { talksToday: 0, bondToday: 0 });
-    const { play, press, store } = await begin(state);
+    const { play, press, store } = await begin(besideReed(0));
     const commit = store.commit.bind(store);
     let write = () => {};
     vi.spyOn(store, 'commit').mockImplementation(async (...args) => {
@@ -262,10 +232,10 @@ describe('a talk in the running game', () => {
       expect(play.view().save).toBe('saving');
     });
     press('interact');
-    expect(pageOf(play)).toMatchObject({ npc: 'birch', bond: 0 });
+    expect(pageOf(play)).toMatchObject({ npc: 'reed', bond: 0 });
     write();
     await saving;
-    expect(pageOf(play)).toMatchObject({ npc: 'birch', bond: 1 });
+    expect(pageOf(play)).toMatchObject({ npc: 'reed', bond: 1 });
     play.dispose();
   });
 
@@ -315,18 +285,18 @@ describe('a talk in the running game', () => {
   });
 
   it('shares a meal and tells what has come of it', async () => {
-    const state = lessonAt('over');
+    // They have already talked today, so only the meal brings something now.
+    const state = besideReed(1);
     state.player.prey = [caught(state, 'squirrel')];
     const { play, press } = await begin(state);
-    expect(play.view().target).toBe('birch');
+    expect(play.view().target).toBe('reed');
     press('interact');
-    // The report was the first talk of the day, so only the meal brings something now.
     expect(pageOf(play)).toMatchObject({ meal: 'possible', bond: 0, reputation: 0 });
     play.share();
     expect(pageOf(play)).toMatchObject({ meal: undefined, bond: 4, reputation: 1 });
     expect(play.view().prey[0]?.remainingPortions).toBe(1);
-    const birch = play.frame(100_000).cats.find(({ id }) => id === 'birch');
-    expect(birch?.rest).toBe('eat');
+    const guest = play.frame(100_000).cats.find(({ id }) => id === 'reed');
+    expect(guest?.rest).toBe('eat');
     // A second portion would be too much for one day.
     const shared = play.view().talk;
     play.share();
@@ -462,10 +432,17 @@ describe('the arrow and the questbook', () => {
   });
 
   it('says why there is nowhere to go', async () => {
-    const { play, press } = await begin(lessonAt('over'));
+    const nothing = freeGame(6, 12 * 60);
+    stock(nothing, 12);
+    const free = await begin(nothing);
+    free.press('track');
+    expect(free.play.view().note).toEqual({ kind: 'refused', reason: 'noQuest' });
+    expect(free.play.aims('T01')).toEqual([]);
+    free.play.dispose();
+    // Walking a little can be done anywhere.
+    const { play, press } = await begin();
     press('track');
-    expect(play.view().note).toEqual({ kind: 'refused', reason: 'noQuest' });
-    expect(play.aims('T01')).toEqual([]);
+    expect(play.view().note).toEqual({ kind: 'refused', reason: 'noAim' });
     play.dispose();
   });
 
@@ -542,6 +519,7 @@ describe('news of an achievement', () => {
       outline: false,
       sprint: 'hold',
       sneak: 'toggle',
+      trail: 8,
     } as const;
     play.configure({ ...options, awards: false });
     hold(['down']);

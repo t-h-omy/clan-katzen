@@ -6,8 +6,11 @@ import { codecFixture } from '../fixtures/saves.ts';
 export const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: true });
 export const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
+export const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 /** Panels and questions ignore presses for 400 ms, so that a double click cannot hit them. */
 export const settled = (page: Page) => page.waitForTimeout(500);
+/** The mentor comes unasked, perhaps in the middle of a press, and waits longer. */
+export const settledUnasked = (page: Page) => page.waitForTimeout(1300);
 /**
  * Presses while the panel ignores presses. A slow machine gets ten times as long for it. Not
  * at once, since the second half of a double press never reaches the panel at all.
@@ -166,7 +169,7 @@ export const overlaps = (page: Page) =>
   page.evaluate(() => {
     const boxes = [
       ...document.querySelectorAll(
-        '.hud-status, .vitals, .supply, .hud-time, .hud-buttons, .hud-messages > *, .prompt, .stick, .cluster button, .turn-hint',
+        '.hud-status, .vitals, .supply, .hud-time, .hud-buttons, .hud-messages > *, .scents, .prompt, .stick, .cluster button, .turn-hint',
       ),
     ].map((element) => ({ element, box: element.getBoundingClientRect() }));
     const found: string[] = [];
@@ -180,6 +183,19 @@ export const overlaps = (page: Page) =>
     }
     return found;
   });
+/** Whether what is on the screen now fits in each text size. */
+export async function fits(page: Page, what: string) {
+  for (const scale of SCALES) {
+    const where = `${what} at ${String(scale)} %`;
+    await page.evaluate((share) => {
+      document.documentElement.style.setProperty('--scale', String(share));
+    }, scale / 100);
+    expect(await misfits(page), where).toEqual([]);
+    expect(await overlaps(page), where).toEqual([]);
+    expect(await unreachable(page), where).toEqual([]);
+  }
+  await settled(page);
+}
 
 /** Everything the slots hold, to prove that nothing was written. */
 export const stored = (page: Page) =>

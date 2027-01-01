@@ -59,6 +59,18 @@ describe('checkpoint safety', () => {
     expect(createSession(state, {}, 1).capture(reasons)).toEqual({ ok: false, reason: 'illegal' });
   });
 
+  it('waits for the end of a jump or a drink, for every reason', () => {
+    const state = sliceGame();
+    state.player.action = { kind: 'drink', startStep: 0 };
+    expect(canSaveByHand(state)).toBe(false);
+    for (const reason of ['day', 'return', 'manual', 'tutorial'] as const) {
+      expect(canCheckpoint(state, [reason])).toBe(false);
+    }
+    delete state.player.action;
+    expect(canSaveByHand(state)).toBe(true);
+    expect(canCheckpoint(state, ['tutorial'])).toBe(true);
+  });
+
   it('requires camp for the critical-health recovery exception', () => {
     const state = sliceGame();
     state.tutorial.stage = 'done';

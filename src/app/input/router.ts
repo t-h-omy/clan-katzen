@@ -14,6 +14,8 @@ export type HoldModes = Record<Holdable, 'hold' | 'toggle'>;
 
 export const isHoldable = (action: Action): action is Holdable =>
   HOLDABLE.some((holdable) => holdable === action);
+/** The touch buttons name their sources like this. */
+const FINGER = 'pointer-';
 
 /**
  * Merges keys, stick and buttons into commands. A source is one key or one finger, so
@@ -70,6 +72,18 @@ export class InputRouter {
     this.#held.clear();
     this.#latched.clear();
     this.#lastMode = undefined;
+    this.#stick = undefined;
+    this.#sent = undefined;
+  }
+
+  /**
+   * Stops the cat but lets it stay down, for a panel that nobody has asked for. A button
+   * goes away under its finger, so only a key can report later that it has come up.
+   */
+  halt(): void {
+    for (const [source, action] of this.#held) {
+      if (!isHoldable(action) || source.startsWith(FINGER)) this.#held.delete(source);
+    }
     this.#stick = undefined;
     this.#sent = undefined;
   }

@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { atDen } from '../fixtures/den.ts';
 import { button } from './helpers.ts';
 import { cover, saveNow, stands, startWalk, timeJumps, uncover, walks } from './steering.ts';
+import { test } from './test.ts';
 
 /** Two minutes. In the last second there are frames, as in a window that is only covered. */
 async function twoMinutes(page: Page, jump: (ms: number) => Promise<void>) {

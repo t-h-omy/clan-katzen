@@ -1,31 +1,13 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { content } from '../../src/game/content/index.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { atDen } from '../fixtures/den.ts';
 import { caught, lay, stock } from '../fixtures/game.ts';
 import { beforeDawn, loaded, ofYesterday } from '../fixtures/loaded.ts';
-import {
-  button,
-  importSave,
-  misfits,
-  overlaps,
-  saveOf,
-  SCALES,
-  settled,
-  SIZES,
-  unreachable,
-} from './helpers.ts';
-import { cover, hudOf, spotOf, uncover } from './steering.ts';
+import { button, dialog, fits, importSave, saveOf, settled, SIZES } from './helpers.ts';
+import { cover, hudOf, spotOf, start, uncover } from './steering.ts';
+import { test } from './test.ts';
 
-async function start(page: Page, state: GameState) {
-  await importSave(page, await saveOf(state));
-  await button(page, 'Laden, Platz 1').click();
-  await expect(hudOf(page)).toBeFocused();
-  // The same spot may be pressed again in the game.
-  await settled(page);
-}
-const dialog = (page: Page, name: string) => page.getByRole('dialog', { name });
 /** In the middle of the camp, away from every place. */
 function outside(): GameState {
   const state = atDen(9, 600);
@@ -71,8 +53,9 @@ test('prey is handed in, one by one or all at once, and the pile feeds the cat',
   await expect(pile.getByText('Du trägst keine Beute.')).toBeVisible();
   await expect(pile).toContainText('26 Portionen · gut');
   await page.keyboard.press('Escape');
-  // It was opened with this button, which now says something else.
-  await expect(page.getByRole('button', { name: 'Frischbeutehaufen ansehen' })).toBeFocused();
+  // After the click that opened it the keys belong to the world again.
+  await expect(hud).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Frischbeutehaufen ansehen' })).toBeVisible();
   await expect(hud).toContainText('Beute 0/4');
   await expect(hud).toContainText('Haufen 26 · gut');
 });
@@ -301,20 +284,6 @@ function reported(): GameState {
   state.schedule.emergencyDay = 9;
   return state;
 }
-/** The panel that is open, in each text size. */
-async function fits(page: Page, what: string) {
-  for (const scale of SCALES) {
-    const where = `${what} at ${String(scale)} %`;
-    await page.evaluate((share) => {
-      document.documentElement.style.setProperty('--scale', String(share));
-    }, scale / 100);
-    expect(await misfits(page), where).toEqual([]);
-    expect(await overlaps(page), where).toEqual([]);
-    expect(await unreachable(page), where).toEqual([]);
-  }
-  await settled(page);
-}
-
 for (const [width, height] of SIZES) {
   test.describe(`at ${String(width)}×${String(height)}`, () => {
     test.use({ viewport: { width, height } });

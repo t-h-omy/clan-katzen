@@ -65,6 +65,29 @@ describe('rest planning', () => {
     expect(planRest(training, 'nap')).toEqual({ ok: false, reason: 'tooEarly' });
   });
 
+  it('waits for the evening only on a training day whose lesson is done', () => {
+    const training = sliceGame();
+    training.tutorial.stage = 'T03';
+    training.tick = tickAt(1, 9 * 60);
+    Object.assign(training, calendarAt(training.tick));
+    expect(planRest(training, 'evening')).toEqual({ ok: false, reason: 'lesson' });
+    // Whoever is wide awake may wait as well. Only a night needs its hour.
+    training.player.energy = 100;
+    expect(planRest(training, 'evening', true)).toMatchObject({
+      ok: true,
+      start: training.tick,
+      end: tickAt(1, 20 * 60),
+    });
+    training.tutorial.stage = 'T02';
+    expect(planRest(training, 'evening', true)).toEqual({ ok: false, reason: 'lesson' });
+    // In the evening there is nothing left to wait for.
+    training.tutorial.stage = 'T03';
+    training.tick = tickAt(1, 20 * 60);
+    Object.assign(training, calendarAt(training.tick));
+    expect(planRest(training, 'evening', true)).toEqual({ ok: false, reason: 'lesson' });
+    expect(planRest(freeAt(4, 12 * 60), 'evening', true)).toEqual({ ok: false, reason: 'lesson' });
+  });
+
   it('refuses a kind of rest that does not exist', () => {
     const state = freeAt(4, 21 * 60);
     expect(planRest(state, 'forever' as RestMode)).toEqual({ ok: false, reason: 'unsafe' });

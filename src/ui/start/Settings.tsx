@@ -1,7 +1,7 @@
 import { text } from '../../game/content/de.ts';
 import { Choices, Screen, Toggle } from '../parts.tsx';
 import type { Preferences } from '../ports.ts';
-import { HOLDS, MOTIONS, SCALES, ZOOMS } from '../ports.ts';
+import { HOLDS, MOTIONS, SCALES, TRAILS, ZOOMS } from '../ports.ts';
 import { KeyBindings } from './KeyBindings.tsx';
 
 export function Settings({
@@ -49,6 +49,14 @@ export function Settings({
         value={preferences.zoom}
         onChange={(zoom) => {
           onChange({ zoom });
+        }}
+      />
+      <Choices
+        legend={text('settings.trail')}
+        choices={TRAILS.map((value) => ({ value, label: text(`settings.trail.${value}`) }))}
+        value={preferences.trail}
+        onChange={(trail) => {
+          onChange({ trail });
         }}
       />
       <div className="options card">

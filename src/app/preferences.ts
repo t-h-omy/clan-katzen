@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_BINDINGS, readBindings } from '../ui/bindings.ts';
 import type { Preferences } from '../ui/ports.ts';
-import { HOLDS, MOTIONS, SCALES, ZOOMS } from '../ui/ports.ts';
+import { HOLDS, MOTIONS, SCALES, TRAILS, ZOOMS } from '../ui/ports.ts';
 
 const KEY = 'clan-katzen.preferences';
 export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
@@ -12,6 +12,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
   introSeen: false,
   zoom: 1,
   minimap: true,
+  trail: 8,
   awards: true,
   taskFolded: false,
   sprint: 'hold',
@@ -40,6 +41,7 @@ export function readPreferences(stored: string | null): Preferences {
     introSeen: flag('introSeen'),
     zoom: ZOOMS.find((zoom) => zoom === found.zoom) ?? DEFAULT_PREFERENCES.zoom,
     minimap: flag('minimap'),
+    trail: TRAILS.find((trail) => trail === found.trail) ?? DEFAULT_PREFERENCES.trail,
     awards: flag('awards'),
     taskFolded: flag('taskFolded'),
     sprint: HOLDS.find((hold) => hold === found.sprint) ?? DEFAULT_PREFERENCES.sprint,

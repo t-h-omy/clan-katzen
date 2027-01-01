@@ -28,7 +28,15 @@ const offer = (changes: Partial<Offer> = {}): RestAnswer => ({
 });
 
 function placePanel(choices: Partial<RestChoices>, id = 'apprenticeDen') {
-  const all = { place: 'apprenticeDen', night: no, nap: no, gathering: no, ...choices };
+  const all: RestChoices = {
+    place: 'apprenticeDen',
+    isDayDone: false,
+    night: no,
+    nap: no,
+    gathering: no,
+    evening: no,
+    ...choices,
+  };
   const play = { atlas: content, restOptions: () => all } as unknown as Play;
   return renderToStaticMarkup(
     createElement(PlacePanel, { play, view: {} as PlayView, id, day: 9 }),
@@ -46,12 +54,16 @@ function wakePanel(
     changes: [],
     hunger: undefined,
     newDay: true,
+    lesson: undefined,
     ...wake,
   };
   return renderToStaticMarkup(
     createElement(WakePanel, {
-      play: { supply: () => ({ forecast: { emergency } }) as Supply } as Play,
-      view: { save: 'idle', problem: undefined, ...view } as PlayView,
+      play: {
+        atlas: content,
+        supply: () => ({ forecast: { emergency } }) as Supply,
+      } as unknown as Play,
+      view: { save: 'idle', problem: undefined, quests: {}, ...view } as PlayView,
       wake: report,
     }),
   );
@@ -169,8 +181,10 @@ describe('rest in the place panel', () => {
     expect(close?.label).toBe('Schließen');
   });
 
-  it('offers no rest anywhere else', () => {
-    expect(buttonsOf(placePanel({ night: offer() }, 'warriorDen'))).toHaveLength(1);
+  it('offers no rest anywhere else, and no water from the marsh', () => {
+    for (const id of ['warriorDen', 'marsh']) {
+      expect(buttonsOf(placePanel({ night: offer() }, id)), id).toHaveLength(1);
+    }
   });
 });
 
@@ -239,6 +253,26 @@ describe('report after a rest', () => {
     const failed = status({ save: 'unsaved', problem: 'quota' });
     expect(failed).toContain('Nicht gespeichert. Der Speicher ist voll.');
     expect(failed).toContain('Im Pausenmenü findest du „Erneut versuchen“ und „Notexport“.');
+  });
+
+  it('names the lesson that the night has finished, and what comes after it', () => {
+    const quests = Object.fromEntries(
+      ['T01', 'T02', 'T03', 'T04'].map((id) => [
+        id,
+        { id, defId: id, status: id === 'T04' ? 'available' : 'completed' },
+      ]),
+    ) as unknown as PlayView['quests'];
+    const html = wakePanel({ lesson: 'T03' }, { quests });
+    const [, about = ''] = /<dialog[^>]*aria-describedby="([^"]*)"/.exec(html) ?? [];
+    expect(about.split(' ')).toEqual(['wake-time', 'wake-lesson']);
+    expect(html).toContain('id="wake-lesson"');
+    const title = (id: string) => {
+      const def = content.quests.find((quest) => quest.id === id);
+      return content.texts[def?.titleKey ?? ''] ?? 'missing';
+    };
+    expect(plain(html)).toContain(`✓ Lektion geschafft: ${title('T03')}`);
+    expect(plain(html)).toContain(`Die nächste heißt „${title('T04')}“.`);
+    expect(wakePanel({}, { quests })).not.toContain('wake-lesson');
   });
 
   it('claims nothing about saving after a rest without a new day', () => {

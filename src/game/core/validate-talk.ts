@@ -10,12 +10,15 @@ const MAX_CEREMONY = 6;
 
 /** Everything that cats say can be said: complete, short and by the right cat. */
 export function validateTalk(
-  pack: Pick<ContentPack, 'dialogs' | 'quests' | 'npcs' | 'achievements' | 'texts'>,
+  pack: Pick<
+    ContentPack,
+    'dialogs' | 'quests' | 'npcs' | 'strangers' | 'encounters' | 'achievements' | 'texts'
+  >,
   report: (path: string, message: string) => void,
 ): void {
-  const { dialogs, quests, npcs, achievements, texts } = pack;
+  const { dialogs, quests, npcs, strangers, encounters, achievements, texts } = pack;
   const nodes = new Map(dialogs.map((node) => [node.id, node]));
-  const isCat = (id: Id) => npcs.some((npc) => npc.id === id);
+  const isCat = (id: Id) => [...npcs, ...strangers].some((cat) => cat.id === id);
 
   const sentence = (path: string, key: string) => {
     const words = Object.hasOwn(texts, key) ? texts[key] : undefined;
@@ -29,10 +32,10 @@ export function validateTalk(
     if (!found) report(path, `unknown dialog node ${id}`);
     return found;
   };
-  const following = ({ options, next }: DialogNode): Id[] => [
-    ...(options ?? []).flatMap((option) => option.next ?? []),
-    ...(next === undefined ? [] : [next]),
-  ];
+  const following = ({ options = [], next }: DialogNode): Id[] =>
+    [...options.flatMap((option) => [option.next, option.whenFed]), next].filter(
+      (id) => id !== undefined,
+    );
 
   /** Pages of the longest way through a talk. */
   const length = (from: DialogNode, before: readonly DialogNode[]): number => {
@@ -77,7 +80,14 @@ export function validateTalk(
       if (new Set(options.map((option) => option.id)).size !== options.length) {
         report(path, 'answer listed twice');
       }
-      for (const { labelKey } of options) sentence(path, labelKey);
+      for (const { labelKey, closedKey, deed, whenFed, next: after } of options) {
+        sentence(path, labelKey);
+        if (closedKey !== undefined) sentence(path, closedKey);
+        if (closedKey !== undefined && (after ?? deed))
+          report(path, 'a closed answer does nothing');
+        if (whenFed !== undefined && !deed) report(path, 'offers no meal');
+      }
+      if (options.every(({ closedKey }) => closedKey !== undefined)) report(path, 'no way out');
       if (next !== undefined) report(path, 'goes on without an answer');
     }
     for (const target of following(entry)) node(path, target);
@@ -94,6 +104,7 @@ export function validateTalk(
     if (!hasWords) report(`npc:${id}`, 'has nothing to say on some days');
   }
 
+  const isOffer = (id: Id) => nodes.get(id)?.options?.some(({ deed }) => deed !== undefined);
   const used = new Set<Id>();
   /** `asked` are the questions whose answers the quest waits for. */
   const use = (path: string, cat: Id, id: Id, asked: readonly Id[]) => {
@@ -110,6 +121,9 @@ export function validateTalk(
       open.push(...following(current));
     }
   };
+  for (const { id, npc, node: question } of encounters) {
+    use(`encounter:${id}`, npc, question, [question]);
+  }
   for (const { id, steps, report: end } of quests) {
     const path = `quest:${id}`;
     const asked = steps.flatMap(({ objectives }) =>
@@ -117,7 +131,16 @@ export function validateTalk(
     );
     for (const step of steps) {
       const at = `${path}/${step.id}`;
-      for (const [cat, line] of Object.entries(step.lines)) use(at, cat, line, asked);
+      const hungry = step.objectives.flatMap(({ proof }) =>
+        proof.kind === 'offer' ? proof.npcs : [],
+      );
+      for (const [cat, line] of Object.entries(step.lines)) {
+        use(at, cat, line, hungry.includes(cat) ? [line] : asked);
+        if (isOffer(line) && !hungry.includes(cat)) report(at, `${line} offers a meal in vain`);
+      }
+      for (const cat of hungry) {
+        if (!isOffer(step.lines[cat] ?? '')) report(at, `nobody can offer ${cat} a meal`);
+      }
       for (const { proof } of step.objectives) {
         if (proof.kind !== 'choice') continue;
         const question = node(at, proof.node);
@@ -127,6 +150,7 @@ export function validateTalk(
         if (!Object.values(step.lines).includes(proof.node)) report(at, 'nobody asks for it');
       }
     }
+    if (!end) continue;
     for (const [cat, line] of Object.entries(end.lines)) use(path, cat, line, []);
     use(path, end.npc, end.node, []);
   }

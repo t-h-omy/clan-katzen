@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { atDen } from '../fixtures/den.ts';
 import { button, heading, setScale, settled } from './helpers.ts';
 import {
@@ -8,11 +8,13 @@ import {
   fingersOn,
   hudOf,
   middle,
+  spotOf,
   spotOn,
   stands,
   startWalk,
   walks,
 } from './steering.ts';
+import { test } from './test.ts';
 
 const PANELS = [
   { opener: 'Karte', key: 'KeyM', title: 'Karte', exit: 'Schließen' },
@@ -97,7 +99,7 @@ const doubleClick = (page: Page, { x, y }: { x: number; y: number }) =>
 
 // In these sizes the buttons cover much of each other, whatever font the system has.
 for (const [menu, width, height] of [
-  ['title', 1280, 900],
+  ['title', 1280, 1120],
   ['pause', 640, 360],
 ] as const) {
   test(`a double click on the settings in the ${menu} menu changes none of them`, async ({
@@ -422,8 +424,8 @@ test.describe('with touch', () => {
     await settled(page);
     const exit = await boxOf(page.getByRole('dialog').getByRole('button', { name: 'Schließen' }));
     await page.keyboard.press('Escape');
-    const sneak = button(page, 'Schleichen');
-    const { x, y, height } = await boxOf(sneak);
+    const nose = button(page, 'Wittern');
+    const { x, y, height } = await boxOf(nose);
     // A thumb never hits the same spot exactly, so it may slip onto the next button.
     const first = { x: exit.x + exit.width - 6, y: exit.y + exit.height / 2 };
     const second = { x: Math.max(first.x, x + 6), y: Math.min(first.y, y + height - 6) };
@@ -434,10 +436,10 @@ test.describe('with touch', () => {
       await page.touchscreen.tap(second.x, second.y);
     });
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(sneak).toHaveAttribute('aria-pressed', 'false');
+    await expect(nose).toHaveAttribute('aria-pressed', 'false');
     await settled(page);
     await page.touchscreen.tap(second.x, second.y);
-    await expect(sneak).toHaveAttribute('aria-pressed', 'true');
+    await expect(nose).toHaveAttribute('aria-pressed', 'true');
   });
 
   test.describe('and several fingers', () => {
@@ -579,9 +581,10 @@ test.describe('with touch', () => {
       await tap({ x: rim - 8, y: stick.y }, { x: rim + 12, y: stick.y });
       await expect(page).not.toHaveTitle('world');
       // Nor is a swipe over the world.
-      await tap({ x: 180, y: 240 }, { x: 180, y: 320 });
+      const den = spotOf(page, state, 'apprenticeDen');
+      await tap({ x: den.x, y: den.y - 80 }, den);
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await tap({ x: 180, y: 320 });
+      await tap(den);
       await expect(page.getByRole('dialog', { name: 'Schülerbau' })).toBeVisible();
       await expect(page).toHaveTitle('world');
       await page.keyboard.press('Escape');
@@ -622,7 +625,8 @@ test.describe('with touch', () => {
     test('a thumb that rests while a panel opens or closes presses nothing there', async ({
       page,
     }) => {
-      await page.setViewportSize({ width: 640, height: 500 });
+      // Here the menu lies over the button.
+      await page.setViewportSize({ width: 460, height: 500 });
       await startWalk(page, 'tap');
       const hand = await fingersOn(page);
       // This button opens the den at once. When the den closes, it comes back below the thumb.

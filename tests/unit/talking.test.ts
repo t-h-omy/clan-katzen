@@ -8,7 +8,8 @@ import type { GameState } from '../../src/game/core/state.ts';
 import type { TalkPage } from '../../src/ui/game/port.ts';
 import type { PayloadOf } from '../fixtures/facts.ts';
 import { factOf } from '../fixtures/facts.ts';
-import { caught, finishTraining, sliceGame } from '../fixtures/game.ts';
+import { caught, finishTraining, sliceGame, stock } from '../fixtures/game.ts';
+import { lessonStep } from '../fixtures/hunt.ts';
 
 const told = <K extends FactType>(type: K, payload: PayloadOf<K>) =>
   factOf(sliceGame(), type, payload);
@@ -176,6 +177,51 @@ describe('a question', () => {
     expect(talking.view()).toBe(asked);
     reply = [];
     expect(talking.answer('later')).toBe(false);
+  });
+
+  it('keeps an answer in sight that is locked, and says why', () => {
+    const state = lessonStep('T03', 'feed', 'pile');
+    const talking = talkIn(state);
+    const locks = () => page(talking).options.map(({ id, lock }) => [id, lock]);
+    stock(state, 3);
+    talking.begin('kit1');
+    expect(locks()).toEqual([
+      ['offer', undefined],
+      ['later', undefined],
+    ]);
+    talking.leave();
+    stock(state, 0);
+    talking.begin('kit1');
+    expect(locks()).toEqual([
+      ['offer', 'dialog.pileEmpty'],
+      ['later', undefined],
+    ]);
+  });
+
+  it('goes on with what fits the moment of the answer', () => {
+    // The cat eats what it is offered, so afterwards it would say that it is full.
+    for (const [hasEaten, words] of [
+      [false, 'talk.T03.kit1.eats'],
+      [true, 'talk.T03.kit1.full'],
+    ] as const) {
+      const state = lessonStep('T03', 'feed', 'pile');
+      const need = state.schedule.needs['kit1'];
+      if (!need) throw new Error('no need');
+      const meal = { tick: state.tick, itemId: 'prey/99' };
+      if (hasEaten) need.meal = meal;
+      const talking = createTalking({
+        dialogs: content.dialogs,
+        talks,
+        state: () => state,
+        transact: () => {
+          need.meal = meal;
+          return [];
+        },
+      });
+      talking.begin('kit1');
+      expect(talking.answer('offer')).toBe(true);
+      expect(page(talking).text).toBe(words);
+    }
   });
 
   it('is not answered by leaving', () => {

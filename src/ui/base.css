@@ -124,7 +124,8 @@ button.danger {
   color: var(--alarm);
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   border-style: dashed;
   border-color: var(--line);
   background: var(--bark);
@@ -327,6 +328,25 @@ h1:focus-visible {
 
 .option:has(:checked) .tick {
   visibility: visible;
+}
+
+/* A switch shows its box as well while it is off. */
+.toggle .tick {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: auto;
+  border: 2px solid var(--quiet);
+  border-radius: 4px;
+  color: transparent;
+  line-height: 1;
+  visibility: visible;
+}
+
+.toggle:has(:checked) .tick {
+  border-color: var(--amber);
+  color: var(--amber);
 }
 
 .swatch-color {
@@ -752,6 +772,12 @@ dialog[open] {
 
 .hud button {
   --target: 56px;
+  /* The button itself answers the thumb, not a blue flash of the browser. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hud button:active:enabled:not([aria-disabled='true']) {
+  background: #47553f;
 }
 
 .icon {
@@ -862,7 +888,8 @@ dialog[open] {
   background: var(--veil);
 }
 
-.weather {
+.weather,
+.wind {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1040,6 +1067,13 @@ dialog[open] {
   }
 }
 
+/* Here the own cat is far enough below it. */
+@media (min-width: 600px) and (min-height: 481px) {
+  .task-hint {
+    -webkit-line-clamp: 4;
+  }
+}
+
 /* On narrow screens the own cat is closer to the task. */
 @media (max-width: 599px) {
   @container messages (height < 24rem) and (width < 18rem) {
@@ -1065,10 +1099,23 @@ dialog[open] {
   }
 }
 
-/* No four lines. */
+/* No four lines. What has just been done stands alone for its moment, in two lines if it needs them. */
 @container messages (height < 4.6rem) {
   .task-hint {
     -webkit-line-clamp: 2;
+  }
+
+  .task-hint:has(~ .task-met) {
+    -webkit-line-clamp: 1;
+  }
+}
+
+/* Not even one line, as long as the hint about the screen waits for an answer. */
+@media (orientation: portrait) {
+  @container messages (height < 2.5rem) {
+    .hud-messages:has(~ .turn-hint) > .task {
+      display: none;
+    }
   }
 }
 
@@ -1105,6 +1152,13 @@ dialog[open] {
   container-type: inline-size;
 }
 
+.prompts {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
 .prompt {
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -1112,9 +1166,38 @@ dialog[open] {
 
 /* With large text the group on the left reaches down to here. */
 @media (min-width: 800px) and (min-height: 481px) {
-  .prompt {
+  .prompts {
     max-width: calc(100% - 496px);
   }
+}
+
+.scents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--veil);
+}
+
+.scents:empty {
+  display: none;
+}
+
+.smell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.smell.prey .icon {
+  color: #ffc766;
+}
+
+.smell.herb .icon {
+  color: #bcea78;
 }
 
 kbd {
@@ -1158,18 +1241,56 @@ kbd {
 
 .cluster {
   display: grid;
-  grid-template-columns: repeat(3, 56px);
+  grid-template:
+    'scent sprint sneak' 56px
+    'cycle act interact' 56px / 56px 56px 56px;
   gap: 4px;
-  direction: rtl;
 }
 
 .cluster button {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
   padding: 0;
   touch-action: none;
+}
+
+.cluster > .scent {
+  grid-area: scent;
+}
+
+.cluster > .sprint {
+  grid-area: sprint;
+}
+
+.cluster > .sneak {
+  grid-area: sneak;
+}
+
+.cluster > .cycle {
+  grid-area: cycle;
+}
+
+.cluster > .act {
+  grid-area: act;
+}
+
+.cluster > .interact {
+  grid-area: interact;
+}
+
+/* What the thumb can do here right now. */
+.cluster > .lit {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.cost {
+  position: absolute;
+  inset: auto 3px 2px auto;
+  font-size: max(16px, 1rem);
+  font-weight: 700;
+  line-height: 1;
 }
 
 .cluster .icon {
@@ -1180,7 +1301,10 @@ kbd {
 /* Stick, gap and three columns need this much. */
 @container (max-width: 295px) {
   .cluster {
-    grid-template-columns: repeat(2, 56px);
+    grid-template:
+      'scent sneak' 56px
+      'cycle sprint' 56px
+      'act interact' 56px / 56px 56px;
   }
 }
 
@@ -1316,6 +1440,7 @@ kbd {
 
   .goal,
   .banner,
+  .scents,
   .prompt {
     padding: 4px 8px;
     line-height: 1.15;
@@ -1408,7 +1533,21 @@ kbd {
     grid-area: 1 / 1;
   }
 
-  .hud-bottom:has(.touch) .prompt {
+  /* Side by side as far as they can, since the own cat walks right above them. */
+  .prompts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 8px;
+  }
+
+  /* Short enough to stand beside the last prompt. */
+  .scents {
+    order: 1;
+  }
+
+  .hud-bottom:has(.touch) .prompts {
     grid-area: 1 / 1;
     align-self: end;
     /* Leave 8 px on each side next to the 112 px stick and 176 px cluster. */
@@ -1424,6 +1563,11 @@ kbd {
   --settle-ms: 400;
   grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   margin: auto;
+}
+
+/* Comes in the middle of the hunt, where the next jump may already be on its way. */
+.panel.unasked {
+  --settle-ms: 1200;
 }
 
 .panel.wide {
@@ -1467,6 +1611,20 @@ kbd {
   justify-content: end;
 }
 
+.coach-where {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.coach-where .icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--amber);
+}
+
 .name-card {
   display: flex;
   align-items: center;
@@ -1501,6 +1659,15 @@ kbd {
 
 .gains {
   color: var(--amber);
+}
+
+/* In the report of the morning. */
+.lesson-done {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 2px solid var(--amber);
+  border-radius: 8px;
 }
 
 .done-quest {

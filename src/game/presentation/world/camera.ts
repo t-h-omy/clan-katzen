@@ -10,6 +10,12 @@ const FOLLOW_MS = 120;
 /** Slower on the way to somebody who speaks and back again, until it is this close. */
 const FOCUS_MS = 280;
 const BACK = 0.2;
+/**
+ * With one side as short as this, the words at the top reach the middle of the screen. The
+ * player then walks so many pixels below it, so that nothing beside the cat is hidden.
+ */
+const SMALL = 480;
+const LOWER = 40;
 /** Tiles that a cat needs above and below its paws. */
 const [ABOVE, BELOW] = [1.25, 0.35];
 /** A longer way between two frames is a passage or a loaded game. */
@@ -74,14 +80,15 @@ export class Camera {
     const talk = focus && talkView(focus, screen.height / tile, map.height);
     const seen = talk && { x: talk.x - player.x, y: talk.y - player.y };
     const beyond = talk?.beyond ?? 0;
+    const above = Math.min(screen.width, screen.height) <= SMALL ? LOWER / tile : 0;
     if (isJump || !motion) {
-      this.#offset = seen ?? { x: 0, y: 0 };
+      this.#offset = seen ?? { x: 0, y: -above };
       this.#beyond = beyond;
       this.#isAway = false;
     } else {
       const goal = seen ?? {
         x: (heading?.x ?? 0) * LOOK_AHEAD,
-        y: (heading?.y ?? 0) * LOOK_AHEAD,
+        y: (heading?.y ?? 0) * LOOK_AHEAD - above,
       };
       const { x, y } = this.#offset;
       const left = Math.max(Math.hypot(goal.x - x, goal.y - y), this.#beyond);

@@ -1,6 +1,6 @@
 import type { Objective, QuestDef, Step } from './content.ts';
 import type { Id } from './ids.ts';
-import type { GameState, QuestInstance, QuestStatus } from './state.ts';
+import type { GameState, NpcState, QuestInstance, QuestStatus } from './state.ts';
 
 type Progress = Readonly<Record<Id, number>>;
 
@@ -26,20 +26,24 @@ export function runningQuests(
 }
 
 /**
- * The cats that running quests need, each with the quest it waits for. If several need
- * the same one, it waits for the first in the catalog.
+ * The cats that running quests need, each with its part: some go with the player or lead
+ * the way, the others wait. If several quests need the same cat, the first in the catalog
+ * gets it.
  */
-export function waitingCats(
+export function boundCats(
   quests: Readonly<GameState['quests']>,
   defs: readonly QuestDef[],
-): Map<Id, Id> {
-  const waiting = new Map<Id, Id>();
-  for (const { quest } of runningQuests(quests, defs)) {
-    for (const cat of Object.values(quest.bindings)) {
-      if (!waiting.has(cat)) waiting.set(cat, quest.id);
+): Map<Id, NonNullable<NpcState['binding']>> {
+  const bound = new Map<Id, NonNullable<NpcState['binding']>>();
+  for (const { quest, def } of runningQuests(quests, defs)) {
+    const { id, status, stepIndex, bindings } = quest;
+    const step = status === 'active' ? def.steps[stepIndex] : undefined;
+    for (const cat of Object.values(bindings)) {
+      const isWith = step?.guide?.npc === cat || step?.companions?.includes(cat);
+      if (!bound.has(cat)) bound.set(cat, { kind: isWith ? 'companion' : 'quest', id });
     }
   }
-  return waiting;
+  return bound;
 }
 
 /** This step and those after it, in order. */
@@ -57,18 +61,42 @@ export function stepsFrom({ steps }: Pick<QuestDef, 'steps'>, index: number): St
 export const isMet = ({ id, target }: Objective, progress: Progress): boolean =>
   (progress[id] ?? 0) >= target;
 
-export const isStepDone = ({ mode, objectives }: Step, progress: Progress): boolean =>
-  mode === 'any'
-    ? objectives.some((objective) => isMet(objective, progress))
-    : objectives.every((objective) => isMet(objective, progress));
+export const isStepDone = ({ mode, objectives }: Step, progress: Progress): boolean => {
+  const needed = objectives.filter(({ isOptional }) => !isOptional);
+  return mode === 'any'
+    ? needed.some((objective) => isMet(objective, progress))
+    : needed.every((objective) => isMet(objective, progress));
+};
+
+/**
+ * Everything toward which a deed counts now: the open objectives of this step, later ones
+ * that count from the start of the quest, and optional ones that have been reached.
+ */
+export function countedObjectives(
+  quest: QuestInstance,
+  def: Pick<QuestDef, 'steps'>,
+  withLater = true,
+): Objective[] {
+  const { status, stepIndex, objectives: progress } = quest;
+  if (!isUnderWay(quest)) return [];
+  const steps = stepsFrom(def, 0);
+  const at = steps.findIndex((step) => step === def.steps[stepIndex]);
+  return steps.flatMap(({ mode, objectives }, index) =>
+    objectives.filter((objective, place) => {
+      if (isMet(objective, progress)) return false;
+      if (index < at || status === 'ready') return objective.isOptional === true;
+      if (index > at && !(withLater && objective.since === 'questStart')) return false;
+      const earlier = objectives.slice(0, place);
+      return mode !== 'ordered' || earlier.every((goal) => isMet(goal, progress));
+    }),
+  );
+}
 
 /** What the player can do for the quest now, in the order in which it is shown. */
-export function openObjectives(
-  { status, stepIndex, objectives: progress }: QuestInstance,
-  { steps }: Pick<QuestDef, 'steps'>,
-): Objective[] {
-  const step = steps[stepIndex];
-  if (status !== 'active' || !step) return [];
-  const open = step.objectives.filter((objective) => !isMet(objective, progress));
-  return step.mode === 'ordered' ? open.slice(0, 1) : open;
-}
+export const openObjectives = (quest: QuestInstance, def: Pick<QuestDef, 'steps'>): Objective[] => {
+  const open = countedObjectives(quest, def, false);
+  return [
+    ...open.filter(({ isOptional }) => !isOptional),
+    ...open.filter(({ isOptional }) => isOptional),
+  ];
+};

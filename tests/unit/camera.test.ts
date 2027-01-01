@@ -52,6 +52,27 @@ describe('camera', () => {
       expect(Math.abs(view.x - player.x)).toBeLessThanOrEqual(3.02);
     }
   });
+  test('keeps the player below the words on a small screen, whether it moves or not', () => {
+    for (const [width, height] of [
+      [640, 360],
+      [360, 640],
+      [844, 390],
+    ] as const) {
+      const screen = { width, height };
+      const camera = new Camera();
+      const down = ({ y, tile }: ReturnType<Camera['update']>) => Math.round((50 - y) * tile);
+      expect(down(camera.update({ ...base, screen, motion: false }))).toBe(40);
+      expect(down(camera.update({ ...base, screen, nowMs: 16 }))).toBe(40);
+      let view = camera.update({ ...base, screen, nowMs: 32 });
+      const heading = { x: 0, y: -1 };
+      for (let frame = 3; frame < 120; frame += 1)
+        view = camera.update({ ...base, screen, heading, nowMs: frame * 16 });
+      // Looking ahead still counts, and the limit for the spawn rules holds.
+      expect(down(view)).toBeGreaterThan(75);
+      expect(50 - view.y).toBeLessThanOrEqual(3);
+    }
+    expect(new Camera().update({ ...base, screen: { width: 800, height: 600 } }).y).toBe(50);
+  });
   test('jumps with the player and into another zone', () => {
     const camera = new Camera();
     for (let frame = 0; frame < 50; frame += 1)

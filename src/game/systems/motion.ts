@@ -2,12 +2,12 @@ import type { Balance } from '../core/balance.ts';
 import { quantize, STEP_MS } from '../core/clock.ts';
 import type { FactDraft } from '../core/commands.ts';
 import type { PortalDef } from '../core/content.ts';
+import { reached } from '../core/levels.ts';
 import type { GameState, NpcState, PlayerState, Vec2, ZoneId } from '../core/state.ts';
 import { fits, tileAt } from '../world/grid.ts';
 import { isInTrigger, isLeaving, NORMALS, seatsOf } from '../world/portals.ts';
 import { slide } from '../world/slide.ts';
 import type { World } from '../world/world.ts';
-import { reached } from './progression.ts';
 import type { HeldInput, Phase } from './session.ts';
 
 export const MAX_COMPANIONS = 2;
@@ -48,9 +48,9 @@ function cross(
   const landing = world.portals.find(({ id }) => id === portal.to);
   if (landing?.to !== portal.id || !isOpen(state, landing.zone)) return undefined;
   const { zone } = landing;
-  const party = companionsOf(state);
-  if (party.length > MAX_COMPANIONS) return undefined;
-  if (party.some(({ hp, pos }) => hp <= 0 || pos.zone !== portal.zone)) return undefined;
+  // Whoever has been left behind elsewhere waits there, so the player can fetch them.
+  const party = companionsOf(state).filter(({ pos }) => pos.zone === portal.zone);
+  if (party.length > MAX_COMPANIONS || party.some(({ hp }) => hp <= 0)) return undefined;
   const grid = world.grids[zone];
   const [seat, ...others] = seatsOf(landing, grid);
   if ([seat, ...others].some((point) => !fits(grid, point, radius))) return undefined;
@@ -99,9 +99,11 @@ export function createMotion(world: World, balance: Balance, isOpen: IsOpen): Ph
     return { gait: 'walk' as const, winded, direction, speed: movement.walk };
   };
 
-  return (state, { held }) => {
+  return (state, { held: input }) => {
     const { player } = state;
     const grid = world.grids[player.pos.zone];
+    // In the middle of a jump the paws do not answer.
+    const held = player.action?.kind === 'pounce' ? { ...input, move: { x: 0, y: 0 } } : input;
     const { gait, direction, speed = 0, ...mode } = gaitOf(player, held);
     let { winded } = mode;
 
@@ -109,7 +111,9 @@ export function createMotion(world: World, balance: Balance, isOpen: IsOpen): Ph
     if (direction) {
       const carried = Math.min(movement.maxCarryPenalty, movement.perPiece * player.prey.length);
       const water = grid.shallow[tileAt(grid, player.pos)] === 1 ? movement.shallowWater : 1;
-      const length = speed * (1 - carried) * movement.injury[player.injury] * water * SECONDS;
+      const nose = player.scent.isOn ? movement.scent : 1;
+      const length =
+        speed * (1 - carried) * movement.injury[player.injury] * water * nose * SECONDS;
       const move = { x: direction.x * length, y: direction.y * length };
       to = slide(grid, player.pos, move, movement.radius);
     }

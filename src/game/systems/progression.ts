@@ -7,10 +7,6 @@ import type { Change } from './session.ts';
 type State = Readonly<GameState>;
 const clamp = (value: number): number => Math.min(100, Math.max(0, value));
 
-/** How many thresholds a value has reached. A skill starts at level one, because its first is 0. */
-export const reached = (value: number, thresholds: readonly number[]): number =>
-  thresholds.filter((from) => value >= from).length;
-
 /** Experience beyond the limit of the day is lost. */
 export function gainXp(
   { player }: State,

@@ -18,6 +18,7 @@ function PageButton({
   aim,
   isFirst = false,
   hint,
+  lockedBy,
   onPress,
   children,
 }: {
@@ -26,6 +27,8 @@ function PageButton({
   isFirst?: boolean;
   /** Key that presses it. */
   hint?: string | undefined;
+  /** Element that says why it is not possible now. */
+  lockedBy?: string | undefined;
   onPress: () => void;
   children: ReactNode;
 }) {
@@ -35,8 +38,10 @@ function PageButton({
       className={isFirst ? 'primary next' : undefined}
       data-first-focus={isFirst ? '' : undefined}
       data-aim={aim}
+      aria-disabled={lockedBy !== undefined || undefined}
+      aria-describedby={lockedBy}
       onClick={(event) => {
-        if ((aimOf(event) ?? aim) === aim) onPress();
+        if (lockedBy === undefined && (aimOf(event) ?? aim) === aim) onPress();
       }}
     >
       {hint !== undefined && <kbd>{hint}</kbd>}
@@ -64,6 +69,7 @@ export function TalkPanel({
   const cat = catOf(play.atlas, talk.speaker);
   const partner = catOf(play.atlas, talk.npc);
   const aim = String(turn);
+  const first = options.find(({ lock }) => lock === undefined);
   const enter = view.touch ? undefined : text('key.enter');
   // Tab moves on to the next button instead of turning the page.
   const { code, label } = bindings.interact;
@@ -100,13 +106,14 @@ export function TalkPanel({
             <PageButton
               key={option.id}
               aim={`${aim}/${option.id}`}
-              isFirst={option === options[0]}
-              hint={option === options[0] ? enter : undefined}
+              isFirst={option === first}
+              hint={option === first ? enter : undefined}
+              lockedBy={option.lock && `lock-${option.id}`}
               onPress={() => {
                 play.answer(option.id);
               }}
             >
-              {text(option.labelKey as TextKey)}
+              {text(option.label)}
             </PageButton>
           ))
         ) : (
@@ -152,6 +159,14 @@ export function TalkPanel({
             </span>
           </p>
         </div>
+      )}
+      {options.map(
+        ({ id, label, lock }) =>
+          lock && (
+            <p key={id} id={`lock-${id}`} className="note">
+              {`${text(label)}: ${text(lock)}`}
+            </p>
+          ),
       )}
       {meal === 'over' && <p className="note">{text('dialog.hasEaten', { name: partner.name })}</p>}
       <p role="status" className="message gains">

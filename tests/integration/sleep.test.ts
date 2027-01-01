@@ -168,6 +168,7 @@ async function setup(state: GameState) {
       awards: true,
       sprint: 'hold',
       sneak: 'toggle',
+      trail: 8,
     },
     touch: false,
     download: () => undefined,
@@ -186,6 +187,7 @@ describe('sleeping in the running game', () => {
     expect(play.view()).toMatchObject({ panel: 'place', target: 'apprenticeDen' });
     expect(play.restOptions()).toEqual({
       place: 'apprenticeDen',
+      isDayDone: false,
       night: {
         ok: true,
         day: 10,
@@ -196,6 +198,7 @@ describe('sleeping in the running game', () => {
       },
       nap: { ok: false, reason: 'tooEarly' },
       gathering: { ok: false, reason: 'tooEarly' },
+      evening: { ok: false, reason: 'lesson' },
     });
     expect(play.rest('night')).toBe(true);
     expect(play.view().panel).toBe('rest');

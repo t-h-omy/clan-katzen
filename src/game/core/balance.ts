@@ -121,8 +121,16 @@ export interface Balance {
     instantFlight: number;
     maxFlightMs: number;
     alertPerLevel: number;
+    /** Share of its radius in which an animal hears a sprint that it cannot see. */
+    hearing: number;
+    /** How an animal goes about while nothing disturbs it. */
+    calm: { pace: number; forageMs: number };
+    /** What a lesson makes easier: suspicion, and the distance at which its prey appears. */
+    lesson: { alert: number; distance: number };
     pounce: {
       range: number;
+      /** A jump without prey in sight. */
+      freeRange: number;
       rangePerLevel: number;
       width: number;
       windupMs: number;
@@ -194,6 +202,8 @@ export interface Balance {
   progress: {
     xpLevels: readonly number[];
     xpPerDay: number;
+    xpFromCatch: number;
+    xpFromSpecies: number;
     startReputation: number;
     reputationTiers: readonly number[];
     startBond: number;

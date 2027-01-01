@@ -36,6 +36,41 @@ function PlainPanel({ play, id }: { play: Play; id: Id }) {
   );
 }
 
+/** The cat goes back to the world to drink, because it has to keep still there for a moment. */
+function WaterPanel({ play, id }: { play: Play; id: Id }) {
+  const { name, about } = placeOf(play.atlas, id);
+  const { drink: stamina } = play.limits;
+  return (
+    <Panel
+      title={name}
+      describedBy="water-effect"
+      onClose={() => {
+        play.close('place');
+      }}
+      footer={
+        <>
+          <button type="button" className="primary" data-first-focus="" onClick={play.drink}>
+            {text('place.drink')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              play.close('place');
+            }}
+          >
+            {text('panel.close')}
+          </button>
+        </>
+      }
+    >
+      <p>{about}</p>
+      <p className="note" id="water-effect">
+        {play.isWaterFresh() ? text('place.drink.text', { stamina }) : text('place.drink.later')}
+      </p>
+    </Panel>
+  );
+}
+
 /** What the player can do at a place. */
 export function PlacePanel({
   play,
@@ -50,5 +85,6 @@ export function PlacePanel({
 }) {
   if (id === PILE) return <PilePanel play={play} view={view} day={day} />;
   if (id === HEALER_DEN) return <HealerPanel play={play} view={view} />;
+  if (placeOf(play.atlas, id).icon === 'water') return <WaterPanel play={play} id={id} />;
   return <PlainPanel play={play} id={id} />;
 }

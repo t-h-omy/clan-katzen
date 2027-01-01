@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { content } from '../../src/game/content/index.ts';
 import type { ZoneId } from '../../src/game/core/state.ts';
 import { atDen } from '../fixtures/den.ts';
 import { finishTraining } from '../fixtures/game.ts';
 import { button, importSave, saveOf, setScale, settled } from './helpers.ts';
 import { atOnce, boxOf, hudOf, middle, spotOf, stands, startWalk } from './steering.ts';
+import { test } from './test.ts';
 
 /** Seven tiles from the den where the cat stands, and still on the screen. */
 const FAR = 'elderDen';

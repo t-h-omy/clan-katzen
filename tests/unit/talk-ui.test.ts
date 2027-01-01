@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { content } from '../../src/game/content/index.ts';
+import type { TextKey } from '../../src/game/content/de.ts';
 import type { GameState, QuestInstance } from '../../src/game/core/state.ts';
 import { DEFAULT_BINDINGS } from '../../src/ui/bindings.ts';
 import { PauseMenu } from '../../src/ui/game/PauseMenu.tsx';
@@ -89,6 +90,18 @@ const page: TalkPage = {
   bond: 0,
   reputation: 0,
 };
+/** The first question of the game, with these answers locked. */
+const question = (locks: Record<string, TextKey> = {}): Partial<TalkPage> => {
+  const options = content.dialogs.find(({ id }) => id === 'T01.naming')?.options ?? [];
+  return {
+    page: 3,
+    options: options.map(({ id, labelKey }) => ({
+      id,
+      label: labelKey as TextKey,
+      lock: locks[id],
+    })),
+  };
+};
 const talk = (
   changes: Partial<TalkPage> = {},
   view: Partial<PlayView> = {},
@@ -164,8 +177,7 @@ describe('a page of a talk', () => {
   });
 
   it('is answered with one of its answers and nothing else', () => {
-    const options = content.dialogs.find(({ id }) => id === 'T01.naming')?.options ?? [];
-    const html = talk({ page: 3, options });
+    const html = talk(question());
     // The usual one comes last, where the button to the next page was.
     expect(buttonsOf(html)).toEqual([
       'Gib mir noch einen Moment.',
@@ -176,9 +188,21 @@ describe('a page of a talk', () => {
     expect(html).toContain('data-aim="5/later"');
   });
 
+  it('keeps an answer in sight that is not possible now, and says why', () => {
+    const html = talk(question({ accept: 'dialog.pileEmpty' }));
+    expect(buttonsOf(html)).toEqual([
+      'Enter Gib mir noch einen Moment. | first',
+      'Ich bin bereit. | waits',
+    ]);
+    const [, reason] = /aria-describedby="(lock-[^"]*)"/.exec(html) ?? [];
+    expect(html).toContain(
+      `<p id="${reason ?? ''}" class="note">Ich bin bereit.: Auf dem Haufen liegt nichts Frisches mehr.</p>`,
+    );
+    expect(talk(question())).not.toContain('lock-');
+  });
+
   it('shows only keys that really press the button', () => {
-    const options = content.dialogs.find(({ id }) => id === 'T01.naming')?.options ?? [];
-    for (const changes of [{}, { page: 3, options }]) {
+    for (const changes of [{}, question()]) {
       expect(talk(changes, { touch: true })).not.toContain('<kbd>');
     }
     const interact = { code: 'Tab', label: 'Tab' };
@@ -295,6 +319,18 @@ describe('the banner', () => {
     expect(plain(/role="status"[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(
       '✓ Frischbeutehaufen · 1/3',
     );
+  });
+
+  it('shows the end of the last lesson as well, although no task comes after it', () => {
+    isNewsOn = true;
+    const progress = { quest: 'T01', objective: 'pile' };
+    const over = { quests: lesson(2, { pile: 1 }, 'completed'), followed: undefined };
+    const html = banner({ ...over, lead: undefined, aim: undefined, progress });
+    expect(html).toContain('class="task-met">✓ Frischbeutehaufen');
+    expect(html).not.toContain('task-title');
+    expect(html).not.toContain('task-hint');
+    // Nothing is left to fold.
+    expect(buttonsOf(html)).toHaveLength(1);
   });
 
   it('is there for a clock that stands, and otherwise only with a task', () => {

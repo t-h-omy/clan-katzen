@@ -2,6 +2,12 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DETAILS, GROUNDS } from '../../src/game/core/terrain.ts';
+import { DIRECTIONS } from '../../src/game/presentation/cat/pose.ts';
+import {
+  CRITTER_FRAMES,
+  CRITTER_KINDS,
+  paintCritter,
+} from '../../src/game/presentation/world/critters.ts';
 import { paintGround } from '../../src/game/presentation/world/ground.ts';
 import { paintProp, PROP_KINDS, VARIANTS } from '../../src/game/presentation/world/props.ts';
 import { paintThing, THING_KINDS } from '../../src/game/presentation/world/things.ts';
@@ -11,9 +17,8 @@ const SIZE = 12;
 
 export function worldChecksums(): { source: string; output: string } {
   const folder = 'game/presentation/world';
-  const source = sourceChecksum(
-    ...['noise', 'ground', 'sketch', 'props', 'things'].map((name) => `${folder}/${name}.ts`),
-  );
+  const parts = ['noise', 'ground', 'sketch', 'props', 'things', 'critters', 'signs'];
+  const source = sourceChecksum(...parts.map((name) => `${folder}/${name}.ts`));
   const output = createHash('sha256');
   // Every ground borders on several others, some of it below trees.
   const tiles = new Uint8Array(SIZE * SIZE);
@@ -29,6 +34,21 @@ export function worldChecksums(): { source: string; output: string } {
   }
   for (const kind of THING_KINDS) {
     for (const isOld of [false, true]) output.update(paintThing(kind, { isOld }).raster.data);
+  }
+  for (const kind of CRITTER_KINDS) {
+    for (const [pose, frames] of Object.entries(CRITTER_FRAMES)) {
+      for (const direction of DIRECTIONS) {
+        for (let frame = 0; frame < frames; frame += 1) {
+          const { raster } = paintCritter(
+            kind,
+            pose as keyof typeof CRITTER_FRAMES,
+            direction,
+            frame,
+          );
+          output.update(raster.data);
+        }
+      }
+    }
   }
   return { source, output: output.digest('hex') };
 }

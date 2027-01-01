@@ -1,9 +1,10 @@
 import type { Balance } from '../core/balance.ts';
-import type { ContentPack, DialogNode, LineTier, Occasion } from '../core/content.ts';
+import type { ContentPack, DialogNode, DialogOption, LineTier, Occasion } from '../core/content.ts';
 import type { Id } from '../core/ids.ts';
 import { portionsOf } from '../core/ledger.ts';
 import type { GameState, NpcState } from '../core/state.ts';
 import { WAS_FED } from './bonds.ts';
+import type { Food } from './food.ts';
 import { oldestFresh } from './food-items.ts';
 import { isInRange } from './interaction.ts';
 import type { Quests } from './quests.ts';
@@ -29,6 +30,10 @@ export interface Talks {
   offer: (state: State, npc: Id) => Offer | undefined;
   /** The answer to a meal the cat has just been given. */
   thanks: (state: State, npc: Id) => DialogNode | undefined;
+  /** Why this answer cannot be given now, as a text key of its own or as a known reason. */
+  refusal: (state: State, npc: Id, option: DialogOption) => 'closed' | 'empty' | undefined;
+  /** Node that follows an answer, as things stood before it was given. */
+  following: (state: State, npc: Id, option: DialogOption) => Id | undefined;
   /** The cat that is about to speak before the whole clan. */
   speaker: (state: State) => Id | undefined;
   modal: ModalRule;
@@ -45,6 +50,7 @@ export function createTalks(
   { dialogs }: Pick<ContentPack, 'dialogs'>,
   { food, borders, movement }: Balance,
   lineOf: Quests['lineOf'],
+  meals: Pick<Food, 'offer' | 'offerTo'>,
 ): Talks {
   const nodes = new Map(dialogs.map((node) => [node.id, node]));
   const [critical = 0, , good = 0] = food.bands;
@@ -104,12 +110,20 @@ export function createTalks(
     return next && { node: next, isDue: false };
   };
 
-  const isBeside = ({ player }: State, { id, pos }: NpcState): boolean =>
-    isInRange(player.pos, { id, kind: 'npc', pos }, movement.interactionRange);
+  const isBeside = ({ player }: State, cat: NpcState): boolean =>
+    isInRange(player.pos, cat, movement.interactionRange);
+
+  const refusal: Talks['refusal'] = (state, npc, { closedKey, deed }) => {
+    if (closedKey !== undefined) return 'closed';
+    return deed && meals.offerTo(state, npc) === 'empty' ? 'empty' : undefined;
+  };
 
   const ceremonies = dialogs.filter(({ ceremony }) => ceremony);
   return {
     offer,
+    refusal,
+    following: (state, npc, { deed, next, whenFed }) =>
+      deed && meals.offerTo(state, npc) === 'thanks' ? (whenFed ?? next) : next,
     speaker: (state) =>
       ceremonies.find(({ id, speaker }) => lineOf(state, speaker)?.node === id)?.speaker,
     thanks: (state, npc) => {
@@ -130,11 +144,14 @@ export function createTalks(
       const { node: nodeId, choice: choiceId } = command;
       const asked = nodes.get(nodeId);
       const cat = asked && state.npcs[asked.speaker];
-      if (!cat || !asked.options?.some(({ id }) => id === choiceId)) return undefined;
+      const option = asked?.options?.find(({ id }) => id === choiceId);
+      if (!cat || !option || refusal(state, cat.id, option)) return undefined;
       const said = offer(state, cat.id);
       if (!isBeside(state, cat) || said?.node !== asked || said.quest === undefined)
         return undefined;
+      const deed = option.deed && meals.offer(state, cat.id);
       return {
+        ...(deed?.patch && { patch: deed.patch }),
         facts: [
           { type: 'npcTalked', actor: 'player', payload: { npcId: cat.id, nodeId } },
           {
@@ -142,6 +159,7 @@ export function createTalks(
             actor: 'player',
             payload: { nodeId, choiceId, instanceId: said.quest },
           },
+          ...(deed?.facts ?? []),
         ],
       };
     },

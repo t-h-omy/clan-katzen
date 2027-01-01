@@ -2,16 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import type { ZoneDef } from '../../src/game/core/content.ts';
-import type { Position, Vec2, ZoneId } from '../../src/game/core/state.ts';
+import type { PlayerAction, Position, Vec2, ZoneId } from '../../src/game/core/state.ts';
 import { DETAILS, GROUNDS } from '../../src/game/core/terrain.ts';
 import type { Detail, Ground } from '../../src/game/core/terrain.ts';
-import { compileGrid, fits, isSolid, tileAt } from '../../src/game/world/grid.ts';
+import {
+  centerOf,
+  compileGrid,
+  fits,
+  isSolid,
+  tileAt,
+  waterNear,
+} from '../../src/game/world/grid.ts';
 import { costsFrom, findPath, isLineClear } from '../../src/game/world/path.ts';
 import { exitOf, isInTrigger, isLeaving, seatsOf } from '../../src/game/world/portals.ts';
 import { recoverPositions } from '../../src/game/world/recover.ts';
+import { sweepCircle } from '../../src/game/world/sweep.ts';
 import { standsAt, validateMaps } from '../../src/game/world/validate-maps.ts';
 import { createWorld } from '../../src/game/world/world.ts';
 import { sliceGame } from '../fixtures/game.ts';
+import { mouseAt, pointOf } from '../fixtures/hunt.ts';
 
 const { radius, interactionRange: reach, walk, sprint } = balance.movement;
 const world = createWorld(content);
@@ -255,6 +264,39 @@ describe('portals', () => {
   });
 });
 
+describe('the nearest water', () => {
+  const { creek, camp } = world.grids;
+  const isWater = (grid: typeof creek, { x, y }: Vec2) =>
+    grid.shallow[tileAt(grid, { x, y })] === 1;
+
+  it('is the closest shallow tile, but never the one with the paws in it', () => {
+    for (const [grid, id] of [
+      [creek, 'crossing'],
+      [camp, 'water'],
+    ] as const) {
+      const place = content.pois.find((poi) => poi.id === id);
+      if (!place) throw new Error(`no place ${id}`);
+      for (const from of standsAt(world, place, 1.25)) {
+        const found = waterNear(grid, from, 4);
+        if (!found) throw new Error(`no water at ${id}`);
+        expect(isWater(grid, found), id).toBe(true);
+        expect(tileAt(grid, found)).not.toBe(tileAt(grid, from));
+        // Nothing nearer has been overlooked.
+        const others = [...grid.shallow.keys()].filter(
+          (tile) => grid.shallow[tile] === 1 && tile !== tileAt(grid, from),
+        );
+        const nearest = Math.min(...others.map((tile) => distance(centerOf(grid, tile), from)));
+        expect(distance(found, from)).toBeCloseTo(nearest, 9);
+      }
+    }
+  });
+
+  it('is nothing if it is too far away', () => {
+    expect(waterNear(world.grids.sand, { x: 36.5, y: 28.5 }, 4)).toBeUndefined();
+    expect(waterNear(creek, { x: 38.5, y: 34.5 }, 0.5)).toBeUndefined();
+  });
+});
+
 describe('recovery after a map change', () => {
   const recover = (change: (state: ReturnType<typeof sliceGame>) => void) => {
     const state = sliceGame();
@@ -276,5 +318,113 @@ describe('recovery after a map change', () => {
     const moved = first.state.player.pos;
     expect(isSolid(world.grids.camp, Math.floor(moved.x), Math.floor(moved.y))).toBe(false);
     expect(distance(moved, { x: 24.5, y: 8.5 })).toBeLessThan(4);
+  });
+
+  describe('of prey', () => {
+    const [open, rock] = [pointOf('lessonMouse1'), { zone: 'sand' as const, x: 44.5, y: 17.5 }];
+    const settled = (changes: Parameters<typeof mouseAt>[1], at: Vec2 = open) => {
+      const { state, corrections, problems } = recover(({ world: { zones } }) => {
+        zones.sand.prey = [mouseAt(at, changes)];
+      });
+      expect(problems).toEqual([]);
+      return { corrections, prey: state.world.zones.sand.prey };
+    };
+    const [near, far] = [
+      { x: open.x - 1, y: open.y },
+      { x: open.x - 3, y: open.y },
+    ];
+
+    it('leaves an animal on its way alone', () => {
+      const { corrections, prey } = settled({ mode: 'wander', path: [near, far] });
+      expect(corrections).toEqual([]);
+      expect(prey[0]?.path).toEqual([near, far]);
+    });
+
+    it('takes it out of a rock and makes it forget its way', () => {
+      expect(isSolid(world.grids.sand, 44, 17)).toBe(true);
+      const { corrections, prey } = settled({ mode: 'wander', path: [near] }, rock);
+      expect(corrections).toHaveLength(1);
+      expect(prey[0]).toMatchObject({ id: 'animal/1', path: [] });
+      const { x, y } = prey[0]?.pos ?? rock;
+      expect(isSolid(world.grids.sand, Math.floor(x), Math.floor(y))).toBe(false);
+      expect(distance({ x, y }, rock)).toBeLessThan(6);
+    });
+
+    it('lets it stay where it is if only its way leads into a rock', () => {
+      const { corrections, prey } = settled({ mode: 'flee', path: [near, rock] });
+      expect(corrections).toHaveLength(1);
+      expect(prey[0]).toMatchObject({ pos: { x: open.x, y: open.y }, path: [] });
+    });
+  });
+
+  describe('in the middle of a jump', () => {
+    /** East of the first mouse, with open sand all around. */
+    const from = { x: 36.5, y: 28.5 };
+    const jump = (changes: Partial<Extract<PlayerAction, { kind: 'pounce' }>> = {}) => {
+      const action: PlayerAction = {
+        kind: 'pounce',
+        id: 'attack/1',
+        startStep: 0,
+        from,
+        direction: { x: -1, y: 0 },
+        length: 2.5,
+        ...changes,
+      };
+      const { state, corrections, problems } = recover(({ player }) => {
+        player.pos = { zone: 'sand', ...(changes.from ?? from) };
+        player.action = action;
+      });
+      expect(problems).toEqual([]);
+      const isKept = state.player.action !== undefined;
+      if (isKept) expect(state.player.action).toEqual(action);
+      return { isKept, corrections };
+    };
+
+    it('lets it go on if the whole way is free', () => {
+      expect(jump()).toEqual({ isKept: true, corrections: [] });
+      expect(jump({ direction: { x: -0.707107, y: 0.707107 } }).isKept).toBe(true);
+      // Exactly as far as a wall allows. The cliff begins at 44.
+      const beside = { from: { x: 42.5, y: 17.5 }, direction: { x: 1, y: 0 } };
+      const length = sweepCircle(world.grids.sand, beside.from, beside.direction, 2.5, radius);
+      expect(length).toBeLessThan(1.2);
+      expect(jump({ ...beside, length }).isKept).toBe(true);
+    });
+
+    it('ends it where it would lead through a wall or comes out of nowhere', () => {
+      const beside = { from: { x: 42.5, y: 17.5 }, direction: { x: 1, y: 0 } };
+      for (const [name, changes] of [
+        ['through the cliff', { ...beside, length: 2.5 }],
+        ['twice as fast', { direction: { x: -2, y: 0 } }],
+        ['in no direction', { direction: { x: 0, y: 0 } }],
+      ] as const) {
+        const { isKept, corrections } = jump(changes);
+        expect(isKept, name).toBe(false);
+        expect(corrections, name).toEqual(['player.action: no room for this jump']);
+      }
+      // The cat itself stands well, but the jump began inside the rock, or in a hollow without
+      // a way out, where it would also end.
+      for (const from of [
+        { x: 44.5, y: 17.5 },
+        { x: 8.5, y: 39.5 },
+      ]) {
+        const { state } = recover(({ player }) => {
+          player.pos = { zone: 'sand', x: 42.5, y: 17.5 };
+          const jump = { id: 'attack/1', startStep: 0, direction: { x: -1, y: 0 }, length: 2 };
+          player.action = { kind: 'pounce', from, ...jump };
+        });
+        expect(state.player, String(from.x)).not.toHaveProperty('action');
+      }
+    });
+  });
+
+  it('ends a jump or a drink only if the cat had to be moved', () => {
+    const drinking = (x: number, y: number) =>
+      recover(({ player }) => {
+        Object.assign(player.pos, { zone: 'camp' satisfies ZoneId, x, y });
+        player.action = { kind: 'drink', startStep: 0 };
+      }).state.player.action;
+    expect(drinking(24.5, 8.5)).toBeUndefined();
+    const { x, y } = sliceGame().player.pos;
+    expect(drinking(x, y)).toEqual({ kind: 'drink', startStep: 0 });
   });
 });

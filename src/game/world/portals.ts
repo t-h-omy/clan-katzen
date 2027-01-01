@@ -50,6 +50,24 @@ export function isInTrigger({ side, offset, width }: PortalDef, size: Size, pos:
   const depth = side === 'west' || side === 'north' ? across : length - across;
   return depth <= TRIGGER_DEPTH && along >= offset && along <= offset + width;
 }
+/** How far one can go along a unit vector without ending up in the passage. */
+export function shortOf(
+  portal: PortalDef,
+  size: Size,
+  from: Vec2,
+  direction: Vec2,
+  length: number,
+): number {
+  const { x, y } = NORMALS[portal.side];
+  const outward = direction.x * x + direction.y * y;
+  const to = { x: from.x + direction.x * length, y: from.y + direction.y * length };
+  if (outward <= 0 || isInTrigger(portal, size, from) || !isInTrigger(portal, size, to)) {
+    return length;
+  }
+  const edge = edgePoint(portal.side, size, TRIGGER_DEPTH + 0.01, 0);
+  const depth = (edge.x - from.x) * x + (edge.y - from.y) * y;
+  return Math.max(0, depth / outward);
+}
 /** Entering the trigger counts only when moving out of the zone. */
 export function isLeaving(portal: PortalDef, size: Size, from: Vec2, to: Vec2): boolean {
   const { x, y } = NORMALS[portal.side];

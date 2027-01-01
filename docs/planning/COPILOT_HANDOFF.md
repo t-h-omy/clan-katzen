@@ -9,10 +9,10 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 | Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
 | Abgeschlossen | Planungsimport, Freigaben, K01–K06 |
 | Offen | K07–K12 |
-| Unfertige Arbeit | K07 bis K10 sind umgesetzt. Es fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. Was in K08 noch fehlt, hängt an späteren Paketen: Tutorialnächte aus dem Questzustand (K11) und die übrigen Speicheranlässe. Bis zur Jagd in K11 füllt sich der Beutel nur durch Aufheben. Nach T01 geht das Spiel bis K11 frei weiter, höchstens bis 20:00 Uhr des ersten Tages. |
-| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue Ergebnisse zu K07 bis K10 stehen unten, zuletzt der Abschnitt „K10 Ankommen im Clan“. |
-| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 bis K10 liefen deshalb nur das installierte Chrome und am 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft, die Abnahme offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
-| Nächster Schritt | K11 mit lebender Beute, Jagd, Witterung und Fang, T02 und T03 sowie den vollständigen Daten zu T04. T02 muss dabei auch in Ständen aus K10 beginnen: `check-quests.ts` meldet eine fehlende Lektion als Fehler, also ergänzt `src/app/slots/quest-defaults.ts` sie beim Laden mit `openQuests` aus `src/game/systems/quests.ts`. Der Text `quests.none` im Aufgabenbuch entfällt. Neue Nachweisarten, Zählweisen und Belohnungen braucht `createQuests`, sonst bricht der Start ab. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `tests/fixtures/{den,lesson,loaded,play,walk}.ts` liefern laufende Spiele mit versorgtem Clan und an jedem Punkt der ersten Lektion, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf. |
+| Unfertige Arbeit | K07 bis K11 sind umgesetzt. Es fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. Aus K08 fehlen noch die Speicheranlässe, die an späteren Paketen hängen. Nach T03 geht das Spiel bis K18 frei weiter, höchstens bis 20:00 Uhr des zweiten Tages. Außer der Maus der Lektion lebt bis K13 keine Beute in den Gebieten. |
+| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue Ergebnisse zu K07 bis K11 stehen unten, zuletzt der Abschnitt „K11 Die erste Jagd und der erste ganze Tag“. |
+| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 bis K11 liefen deshalb nur das installierte Chrome und seit dem 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft, die Abnahme offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
+| Nächster Schritt | K12 nach [SLICE-01](VERTICAL_SLICE.md): eigene Musik und Geräusche für Lager, Sandkuhle und Ernennung mit Lautstärke und Stummschaltung, Abend- und Nachtlicht im Lager, die übrigen Bewegungen der eigenen Katze (Putzen, Schlafen, der Rutscher nach einem Fehlsprung, Stauchen und Strecken beim Fang), das Bild der gefangenen Beute, sehr kurze Tastendrücke, danach ART-01, CC-05, SAVE-03 und die Messwerte nach Testplan. Die Spielprobe verlangt eine Person, die die Bedienung nicht kennt. Dazu gehört die Frage, ob Schleichen nötig sein soll (Befund zur Balance im Abschnitt zu K11). Mit K12 endet der Auftrag. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `tests/fixtures/{day,den,hunt,lesson,loaded,play,walk}.ts` liefern laufende Spiele mit versorgtem Clan und an jedem Punkt der drei Lektionen, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf. |
 
 ## Fortsetzung nach Commit 8231909
 
@@ -303,14 +303,91 @@ Nachweise
 
 Bekannte Grenzen
 
-- Nach T01 geht es bis K11 nicht weiter. Lager und Sandkuhle stehen offen, um 20:00 Uhr des ersten Tages hält die Uhr mit „Deine Ausbildung wartet auf dich.“, und das Aufgabenbuch sagt, dass die nächste Lektion noch fehlt.
-- Eine Portion geben kann man erst, wenn man Beute hat. In einem neuen Spiel gibt es sie bis zur Jagd aus K11 nicht.
+- Bis K11 endete die Ausbildung nach T01, und in einem neuen Spiel gab es keine Beute, die man einer Katze geben konnte. Beides ist mit K11 erledigt.
 - Die Zeremonie hat noch keinen Ton, das Lager nachts kein eigenes Licht, und die eigene Katze putzt sich noch nicht (K12).
 - Während eines Gesprächs rückt die Kamera weiter als drei Felder vom Spieler ab. Die Regel für unsichtbar entstehende Beute gilt dann nicht, das Spiel steht in dieser Zeit still.
 - Reicht der Platz für die gewählte Textgröße nicht, lässt die Aufgabenanzeige zuerst ihren Titel und dann die hinteren Zeilen weg, beides steht im Aufgabenbuch. Bei 360 × 640 und 150 % Schrift verdeckt sie ausgeklappt die obere Hälfte der eigenen Katze, am oberen Rand einer Zone die ganze. Eingeklappt ist die Katze frei, mit der üblichen Schrift auch immer bei 125 % und auf größeren Telefonen (gemessen bei 390 × 844 und 414 × 896).
 - Bei 960 × 540, 150 % Schrift und einem Namen, der zwei Zeilen braucht, reicht die Wertetafel 23 Pixel weit unter den Steuerknüppel. Diese Größe gehört nicht zu den geprüften.
 - Bei 640 × 360 und 150 % Schrift reicht das Fenster mit dem neuen Namen fast bis zum oberen Rand und verdeckt beide Katzen. Auf allen anderen Seiten und Größen sind sie zu sehen.
 - Eine Richtungstaste, die vor dem nächsten Schritt der Simulation (alle 50 ms) wieder oben ist, bewegt die Katze nicht. Das gilt seit K07 und gehört zum Feinschliff in K12.
+- Nicht geprüft sind WebKit, die Browser der CI, echte Geräte und Screenreader.
+
+## K11 Die erste Jagd und der erste ganze Tag (2027-01-01)
+
+Beute
+
+- In der Sandkuhle lebt jetzt die Maus der Lektion. Sie geht ihre Runde, sucht Futter, horcht auf, erschrickt und flieht in das nächste Versteck, das sie vor der Katze erreicht. Wie schnell sie misstrauisch wird, folgt allein aus GDD §6.2: Bewegung, Deckung, Wind, Abstand, Jagdfähigkeit, Schwierigkeit, Jagd-Hilfe und dem leichteren Faktor der Lektion. Zufall gibt es dabei nicht.
+- Entkommt sie, kommt nach 1,5 Sekunden die nächste, mindestens fünf Felder entfernt, sofern am Anfang oder Ende ihrer Runde so viel Platz ist. Das geht so lange, wie die Lektion eine Maus braucht, auch bei angehaltener Uhr um 20:00. In T03 kommt keine weitere, solange ein eigener Fang im Beutel ist oder irgendwo liegt.
+- Die Regeln gelten für alle acht Arten. In den Gebieten leben sie erst mit K13.
+
+Jagd
+
+- Ein Sprung kostet 10 Ausdauer: 120 ms ducken, 180 ms in der Luft, 300 ms landen. Er reicht 2,5 Felder weit, ohne Beute vor der Nase 1,5. Steht Beute im Kegel von 35°, dreht er sich um bis zu 15° zu ihr, mit Jagd-Hilfe um 25° und reicht ein Viertelfeld weiter. Die Zielhilfe lässt sich abschalten. Getroffen ist, was der Körper erreicht, bevor eine Wand kommt. Vögel, die schon abgehoben haben, sind nicht mehr zu fangen. Die 1,5 Felder für den freien Sprung nennt kein Planungsdokument, sie stehen in `src/game/balance/config.ts`.
+- Die Maus verschwindet, das Beutestück entsteht und die Erfahrung kommt (5 für den Fang, 3 für eine neue Art), beim ersten Mal auch der Erfolg A01 „Die erste Spur“, alles im selben Schritt. Ist der Beutel voll, liegt der Fang dort, wo er gelungen ist. Auf fremdem Land wird nicht gejagt.
+- Mit Q wittert die Katze bis zu 8 Sekunden lang, danach ruht die Nase 1,5 Sekunden. Sie zeigt die drei nächsten Quellen als Richtung, bis fünf Felder Entfernung auch ihren Platz, und die Spur der letzten zwölf Sekunden. Runde Punkte sind Beute, Blätter reife Kräuter.
+- Zwei ruhige Sekunden am Wasser geben einmal in der Minute 10 Ausdauer, am Teich im Lager und am Bachübergang. Die Katze dreht sich dabei zum Wasser. Wer vorher weitergeht, hat nicht getrunken.
+
+Lektionen
+
+- T02 führt mit Birkenfeder in die Sandkuhle: wittern, zwei Sekunden schleichen, eine Maus fangen, berichten. Wittern zählt, sobald die Nase etwas findet. Der Pfeil der Aufgabe führt zur Maus, bis sie fünf Felder nah ist. Nach drei Fehlversuchen kommt Birkenfeder von selbst, zeigt Richtung und Entfernung und bietet die Jagd-Hilfe an, nach je drei weiteren wieder. Von da an führt der Pfeil bis zur Maus. Fangen muss die Katze selbst.
+- T03 führt zurück ins Lager: Beute abgeben, einer Katze mit Vorrang vom Haufen anbieten, selbst fressen, davon erzählen, schlafen. Was davon schon früher geschehen ist, zählt. Hat die gefragte Katze schon gefressen, dankt sie, und der Haufen bleibt, wie er ist. Ist die Maus gefressen, verdorben oder weg, kommt eine neue, und der Pfeil führt dorthin oder zu dem Fang, der noch irgendwo liegt. Ist der Haufen leer und noch etwas im Beutel, führt er zuerst zum Haufen.
+- Ist der Tag geschafft, bietet der Schülerbau „Bis zum Abend warten“ und ab 20:00 Uhr die Nacht. Tag 2 beginnt um 06:00 Uhr mit dem Bericht des ersten Tages. Er nennt auch die geschaffte und die nächste Lektion.
+- Gespeichert wird beim ersten Fang, auch wenn er vor seinem Schritt gelingt, nach T02 und am Morgen.
+- Eine Begleiterin wartet dort, wo die Katze sie zurücklässt. Aus einem Gebiet, das noch verschlossen ist, kommt sie ins Lager, sonst könnte niemand sie holen.
+- T04 „Das Kriegergesetz“ steht vollständig in den Daten: Schritte, Nachweise, Gespräche, die Katze vom WindClan und die Begegnung mit ihren vier Antworten. Die Inhaltsprüfung verfolgt jede Referenz. Beginnen kann es erst mit den Regeln aus K14 und K18, das Aufgabenbuch nennt es unter „Als Nächstes“ und sagt das dazu.
+- Stände aus K05 bis K10 öffnen sich weiter und bekommen T02, wenn T01 erledigt ist (`src/app/slots/hunt-defaults.ts`).
+
+Bedienung
+
+- Der helle Bogen und der Ring erscheinen nur, wenn ein Sprung jetzt etwas fangen würde. Der Hinweis nennt Taste und Preis, bei Berührung leuchtet die Pfote auf und zeigt den Preis. Geht es nicht, steht der Grund dabei.
+- Leertaste springt nur, solange die Welt den Fokus hat. Nach einem Klick oder Tipp in der Anzeige gehört er wieder der Welt, nach Tab dem Knopf. Solange die Katze läuft, führt Tab nicht zu den Knöpfen, und jede Spieltaste außer Umschalt holt den Fokus zurück.
+- Ein Klick oder Tipp auf ein Tier springt in seine Richtung. Ist es zu weit weg, sagt das Spiel es und niemand springt.
+- Das Fenster der Mentorin kommt ungefragt. Es nimmt deshalb erst nach 1,2 Sekunden etwas an, sonst 0,4, und wer schleicht, schleicht danach weiter.
+- Für Finger gibt es sechs Knöpfe: Nase, Sprint, Schleichen, Ziel wechseln, Pfote, Handeln. Wo der Platz nicht für drei nebeneinander reicht, stehen sie zu zweit.
+- Ein Ausrufezeichen heißt, dass die Beute aufmerkt, zwei heißen, dass sie gleich flieht. Der Wind steht als Pfeil beim Wetter und zieht als Streifen durch die Luft, wo gejagt werden kann.
+- Beim Fang stehen die Bilder 60 ms still, Blätter fliegen, und die Meldung nennt Fang und Portionen. Daneben staubt es kurz. Mit reduzierter Bewegung entfallen Stillstand und Flattern, alle Hinweise bleiben.
+- In der Pause gibt es „Spielhilfen“ mit Jagd-Hilfe und Zielhilfe, sie gehören zum Spielstand. Alle Schalter im Spiel zeigen jetzt auch ausgeschaltet ihr leeres Kästchen. Wie dicht Duftspuren gezeichnet werden, steht in den Einstellungen des Geräts. Die Hilfe hat drei neue Themen: Wittern und Wind, Schleichen, Springen und Fangen.
+- Mit dem neuen Tag verfallen Meldungen, die am Abend niemand mehr gelesen hat. Der Bericht sagt alles.
+- Auf Bildschirmen, deren kürzere Seite höchstens 480 Pixel misst, läuft die Katze 40 Pixel unter der Mitte, damit die Aufgabe keine Beute verdeckt.
+
+Entscheidungen
+
+- Die Festlegungen zu T02 bis T04, Jagd, Nase und Bedienung stehen mit Begründung im [Entscheidungsregister](../DECISIONS.md).
+
+Nachweise
+
+- Am 2027-01-01 bestanden 1442 Unit- und Integrationstests, Typprüfung, Lint mit Abhängigkeitsregeln, Format, Inhaltsprüfung und beide Produktionsbuilds. `npm run sim` lief mit 16.000 Tagen ohne Buchungsfehler und mit denselben Zahlen wie in K09 und K10.
+- In Chrome bestanden alle 203 Browserfälle auf dem Produktionsbuild und dem Entwicklungsserver. In Firefox 162 waren es 199 von 200 für den Produktionsbuild. Der letzte wartet auf den Klick nach einem langen Druck, den nur Chrome schickt. Mit reiner Software-Darstellung, wie sie in der CI zu erwarten ist, bestanden alle 200 bei voll ausgelastetem Rechner. In früheren Läufen waren dort vier Tests gescheitert, weil sie zu kurz warteten oder zu spät drückten. Sie warten jetzt auf das gezeichnete Bild, und jede Erwartung hat 15 statt 5 Sekunden Zeit (`playwright.config.ts`). Mit Verdana, so breit wie die üblichen Schriften auf Linux, bestanden alle 149 Fälle zu Lektion, Jagd, Versorgung, Ruhe, Fenstern und Katzeneditor. Dabei fielen vorher drei enge Stellen auf den kleinsten Bildschirmen mit 150 % Schrift auf, an denen die Aufgabe unter anderen Anzeigen lag. Sie sind behoben.
+- Der ganze erste Tag wurde im Produktionsbuild in Chrome von der neuen Katze bis zum zweiten Morgen gespielt, mit zwei verschiedenen Katzen, einmal nur mit Tasten, einmal gemischt mit Fingern und reduzierter Bewegung: drei Gebiete, Bericht, Weg in die Sandkuhle, drei Fehlversuche, angebotene Hilfe, echter Fang. Beide Male gab er eine Portion und 8 Jagderfahrung. Der Haufen stand danach auf 21, wie im Kontrolllauf 20 + 17 + 1 − 16 − 1. Nach vollständigem Neuladen war der zweite Morgen derselbe. In Firefox lief der Tag nur in Abschnitten, über die Browsertests zu T01, T02 und T03.
+- Zwei getrennte Review-Agenten prüften Regeln und Bedienung nur lesend. Der Regel-Review spielte 372 Zufallsläufe mit rund 8.900 Handlungen und 92 Läufe, die nur dem Pfeil folgen, alle bis zum Ende. Er speicherte und lud an 189 Stellen des Tages ohne abweichende Zukunft, rechnete rund 122.000 Warnwerte und 2.500 Sprünge mit eigenen Modellen nach und öffnete 41.504 veränderte Stände und 45 echte aus K07 bis K10. Gefunden und behoben sind: eine Mentorin, die in einem Stand aus K10 hinter einem verschlossenen Durchgang festsaß und die Lektion für immer aufhielt; Sprünge gegen Wände, von denen etwa jeder dritte um Haaresbreite an einer unerlaubten Stelle endete; ein Fang vor seinem Schritt, der keinen Speicherpunkt bekam; Wasser, das es nur am Teich gab.
+- Der Bedien-Review spielte beide Lektionen nur mit Tasten bei 1280 × 720 und nur mit Fingern bei 640 × 360, ohne Absturz und ohne Fehler in der Konsole. Gefunden und behoben sind: ein Druck auf Tab, nach dem die Leertaste mitten in der Jagd die Karte öffnete; eine Jagd, in der nichts zeigte, wo die Maus ist, obwohl sie im Hochformat meist außerhalb des Bildes war; ein Rat in der Hilfe, der die Maus erst recht verscheuchte; das Fenster der Mentorin, das der nächste Sprungversuch ungelesen schloss und das kein zweites Mal kam; ein Häkchen, das nichts einschaltete; eine geduckte Katze, die nach dem Fenster aufrecht stand; Meldungen von gestern am zweiten Morgen; ein Ende von T03, das niemand erwähnte; eine Witterung, die ohne Geruch zählte; zwei gleiche Stufen der Spurendichte; Drücke auf die Maus ohne Antwort; lange Meldungen über der eigenen Katze; Staub, den man auf Sand nicht sah.
+- Ein dritter Agent las nur die Korrekturen nach diesen beiden Reviews, rund 420 Zeilen, und fand vier Fehler und zwei falsche Sätze in den Unterlagen. Umschalt+Tab ging nicht mehr rückwärts durch die Knöpfe. War „Ziel wechseln“ auf eine andere Taste gelegt, führte Tab mitten im Lauf doch zu einem Knopf. Ein weiter Sprung, der eine Ecke nur streift, endete in 39 von 1,3 Millionen Fällen um Haaresbreite im Fels, von wo kein Sprung mehr wegführte. Und mit leerem Haufen und Beute im Beutel führte der Pfeil in T03 zu einer Katze, der man nichts anbieten konnte. Alle sind behoben und haben Tests, die den alten Stand bemerken. Danach endete von 11,2 Millionen Sprüngen keiner mehr im Fels. Bei den letzten Läufen kam noch eine Lücke dazu: Wer im selben Moment trank und loslief, bekam keine Meldung, dass es nicht geklappt hat. Auch sie ist geschlossen. Diese letzten Änderungen hat nur der erstellende Agent geprüft.
+- In Regeln, Anzeige und Prüfungen wurden 373 Fehler eingebaut, einer nach dem anderen, und jedes Mal liefen die Unit- und Integrationstests. 368 fallen auf, zehn davon erst durch Tests, die danach entstanden. Die übrigen fünf ändern am Spiel nichts Merkliches, etwa die Reihenfolge zweier Schritte, die nichts voneinander lesen. Von 48 Fehlern in Fenstern, Tastatur und Bild bemerken die Browsertests 45 und ein Test der Kamera einen, zwei haben keine sichtbare Wirkung.
+- Der Absturz „Frame is not in use“ steckte schon im Commit zu K10: Nach einem Gebietswechsel blieb das Bild stehen, wenn eine Katze dort nie in der Nähe gewesen war. Er fiel erst auf, als die Browsertests jeden Fehler der Seite als Fehlschlag werteten. Das tun sie jetzt alle.
+- Mit Software-Darstellung bei 1280 × 720 zeichnet K11 so viele Bilder je Sekunde wie K10: 13 bis 14 im Lager, 17 in der Sandkuhle, mit Maus 16 bis 18, mit Geruchssinn 13 bis 15. Mit Grafikkarte kostet ein Bild im Lager 0,7 bis 0,9 ms Skriptzeit, in K10 waren es 0,7 bis 0,8, und in der Jagd mit Maus und Geruchssinn 0,9 bis 1,2 ms. Mit sechsfach gebremster CPU bei 640 × 360 sind es 5,6 bis 7,1 ms im Lager, in K10 5,6 bis 6,1, und 6,5 bis 8,0 ms in der Jagd, bei mindestens 98 Bildern je Sekunde. Nach 80 Wechseln zwischen Lager und Sandkuhle ist der Speicher von 10,7 auf 12,6 MB gewachsen, fast alles davon in den ersten zehn.
+- **Befund zur Balance, nichts geändert:** Mit den Startwerten aus GDD §6.2 kommt die Katze auf freiem Sand auch im Gehen und im Sprint an jede der acht Arten bis auf Sprungweite heran, ohne sie zu erschrecken. Schleichen, Wind und Deckung helfen, nötig sind sie nie. Der Warnwert bei 2,5 Feldern Abstand, geradewegs auf ein ruhendes Tier zu, ohne den leichteren Faktor der Lektion (aufmerksam ab 40, Flucht ab 80):
+
+  | Tier, Wind | Schleichen | Gehen | Sprint |
+  |---|---|---|---|
+  | Maus, Wind quer | 3 | 8 | 13 |
+  | Maus, Wind zu ihr | 5 | 11 | 19 |
+  | Kaninchen, Wind quer | 11 | 22 | 35 |
+  | Kaninchen, Wind zu ihm | 16 | 33 | 53 |
+
+  Der Warnwert wächst je Sekunde, und vom Rand der Wahrnehmung bis zur Sprungweite vergeht bei einer Maus keine halbe Sekunde. Mit etwa 180 statt 34 Punkten je Sekunde wäre eine Maus für Gehende gerade noch zu fangen, ein Kaninchen nur noch schleichend und gegen den Wind. Die Zahlen gehören dem Auftraggeber, die Entscheidung passt zur Spielprobe in K12 oder zur freien Beute in K13.
+- Die gesamte Oberfläche haben nur der erstellende Agent und ein Review-Agent angesehen, keine Person. Ob neue Spieler die erste Maus in drei Versuchen und 30 Sekunden fangen (GDD §17), ist deshalb nur mit dem Skript gemessen, das den Hinweisen folgt: ein Sprung in 5 und 7 Sekunden, nachdem die Mentorin geholfen hat.
+
+Bekannte Grenzen
+
+- Nach T03 geht es bis K18 nicht weiter. Lager und Sandkuhle stehen offen, um 20:00 Uhr des zweiten Tages hält die Uhr, und das Aufgabenbuch sagt, dass die Lektion T04 noch fehlt.
+- Außer der Maus der Lektion lebt noch keine Beute in den Gebieten (K13). Nach T03 gibt es deshalb nichts mehr zu jagen.
+- Jagd, Fang und Geruchssinn haben noch keinen Ton. Es fehlen auch der Rutscher nach einem Fehlsprung, Stauchen und Strecken beim Fang und ein eigenes Bild der gefangenen Beute aus GDD §16.2 und §16.3 (K12).
+- Bei 800 × 600 und 150 % Schrift verdeckt die Wertetafel Beute im Westen, bis sie etwa vier Felder nah ist. Der Pfeil der Aufgabe zeigt trotzdem hin.
+- Bei 640 × 360 und bei 320 × 568 mit 150 % Schrift endet der Hinweis der Aufgabe manchmal nach zwei oder drei Zeilen, in 9 von 540 geprüften Fällen. Das Aufgabenbuch zeigt ihn ganz, und Screenreader lesen ihn ganz vor.
+- Das kleinste vorgesehene Format ist 360 × 640. Auf 320 Pixel breiten Bildschirmen ragt die Anzeige bei 150 % Schrift rechts über den Rand.
+- Steht die Katze mitten auf der Runde der Maus, sind beide Enden näher als fünf Felder. Dann erscheint sie in 3,0 bis 4,9 Feldern Entfernung.
+- Bei 800 × 600 und 150 % Schrift verdecken die Meldungen über einen Fang oder einen neuen Ort für einen Moment die eigene Katze.
+- Aus K10 gelten weiter: keine Töne, kein Licht in der Nacht, die eigene Katze putzt sich nicht, sehr kurze Tastendrücke bewegen sie nicht (K12), die Aufgabe über der Katze bei 360 × 640 und 150 %, die Wertetafel bei 960 × 540, das Fenster mit dem neuen Namen bei 640 × 360.
 - Nicht geprüft sind WebKit, die Browser der CI, echte Geräte und Screenreader.
 
 ## Bewusste Abweichungen seit K02
@@ -332,10 +409,14 @@ Bekannte Grenzen
 - Die Ernennung in T01 zählt schon während der vier Sekunden Laufen, alle anderen Schritte bleiben in der Reihenfolge des Inhaltsverzeichnisses. Ein Gespräch zählt mit seiner letzten Seite, E blättert nur und beantwortet nie eine Frage. Begründungen stehen im [Entscheidungsregister](../DECISIONS.md).
 - Während eines Gesprächs darf die Kamera weiter als drei Felder vom Spieler abrücken, damit beide Katzen zu sehen sind.
 - Wo eine Katze gerade steht, entscheidet nichts. Mahlzeiten, Jagden und Haufen richten sich weiter nach der Uhr.
+- In T02 und T03 zählt manches schon vor seinem Schritt: der Fang seit Beginn von T02, Abgabe, Angebot und eigene Mahlzeit seit Beginn von T03. Die Schritte selbst bleiben in der Reihenfolge des Inhaltsverzeichnisses.
+- Das GDD nennt für den Sprung eine Breite von 0,7 Feldern, aber keine Größe für die Beute. Getroffen ist ein Tier, wenn seine Mitte in diesem Streifen liegt.
+- Schwierigkeit, Jagd-Hilfe und der leichtere Faktor der Lektion werden miteinander multipliziert. Das GDD lässt den Faktor der Lektion offen.
+- T04 liegt mit allen Verweisen in den Daten, ist aber mit `isAhead` gekennzeichnet und kann erst mit den Regeln aus K14 und K18 beginnen.
 
 ## Offen aus K03
 
-- Auslöser im Spiel: Rückkehr ins Lager (K07) sowie Schlaf und Tageswechsel (K08) sind angebunden; Tutorial-, Story- und Szenen-Speicherpunkte folgen. `Saver.flush` darf nur an einer sicheren Grenze laufen.
+- Auslöser im Spiel: Rückkehr ins Lager (K07) sowie Schlaf und Tageswechsel (K08) sind angebunden; die Speicherpunkte der Lektionen T01 bis T03 folgten in K10 und K11, Story- und Szenen-Speicherpunkte fehlen noch. `Saver.flush` darf nur an einer sicheren Grenze laufen.
 - Der Browsertest für IndexedDB läuft nur in Chromium über den Entwicklungsserver.
 
 ## Hinweise aus K04

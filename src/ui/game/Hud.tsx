@@ -19,6 +19,9 @@ import { isHerb, portionText, thingName } from './things.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { useBrief, useBriefs, useTurn, useVitals } from './use-play.ts';
 
+/** Symbols of the scents, the same shapes as in the world. */
+const SCENTS = { prey: 'dot', herb: 'leaf' } as const;
+
 const BRIEF_MS = 1500;
 /** A whole sentence takes longer to read, and news come when nobody expects them. */
 const NOTE_MS = 3000;
@@ -43,8 +46,19 @@ function noteText(note: Note, { atlas, limits }: Play): string {
     }
     case 'herb':
       return text('note.herb', { thing: thingName(note.herb) });
+    case 'caught': {
+      const catchOf = { thing: thingName(note.prey), portions: portionText(note.portions) };
+      return text(note.isLying ? 'note.caughtLying' : 'note.caught', catchOf);
+    }
+    case 'drank': {
+      const stamina = Math.round(note.stamina);
+      return stamina > 0 ? text('note.drank', { stamina }) : text('note.drankPlain');
+    }
+    case 'missed':
+    case 'drinking':
+      return text(`note.${note.kind}`);
     case 'refused':
-      return text(`note.${note.reason}`, { max: limits.herbs });
+      return text(`note.${note.reason}`, { max: limits.herbs, cost: limits.jumpCost });
   }
 }
 const newsText = (news: News): string =>
@@ -60,6 +74,48 @@ function promptText(atlas: Play['atlas'], { target, thing, prey, herbs }: PlayVi
   if (target === PILE && prey.length > 0) return text('hud.deliver');
   if (target === HEALER_DEN && herbs.length > 0) return text('hud.deliverHerbs');
   return target ? text('hud.look', { place: placeOf(atlas, target).name }) : '';
+}
+
+/** What the cat smells, as long as it follows its nose. */
+const Scents = ({ view: { scent, smells } }: { view: PlayView }) => (
+  <p role="status" className="scents">
+    {scent === 'on' && (
+      <>
+        <Icon name="nose" />
+        {smells.length === 0 && text('scent.none')}
+        {smells.length > 0 && <span className="spoken">{text('scent.some')}</span>}
+        {smells.map((kind) => (
+          <span key={kind} className={`smell ${kind}`}>
+            <Icon name={SCENTS[kind]} />
+            {text(`scent.${kind}`)}
+          </span>
+        ))}
+      </>
+    )}
+  </p>
+);
+
+/** Prey within a jump. Shows as well why the cat cannot jump now. */
+function PouncePrompt({ play, view, label }: { play: Play; view: PlayView; label: string }) {
+  const { quarry, jumpLock } = view;
+  if (!quarry) return null;
+  const cost = play.limits.jumpCost;
+  return (
+    <button
+      type="button"
+      className="prompt"
+      aria-disabled={jumpLock !== undefined}
+      onClick={() => {
+        play.press('click', 'act');
+        play.release('click');
+      }}
+    >
+      <kbd>{label}</kbd>
+      {jumpLock
+        ? text(`note.${jumpLock}`, { cost })
+        : text('hud.pounce', { thing: thingName(quarry), cost })}
+    </button>
+  );
 }
 
 /**
@@ -141,6 +197,7 @@ export function Hud({
   else if (arrived) banner = zoneName(arrived);
 
   const goalText = leadText(atlas, view);
+  const windText = text('hud.windTo', { direction: text(`direction.${view.wind as 0}`) });
   const { save } = view;
   const saveText =
     save === 'pending' || save === 'saving' || save === 'unsaved'
@@ -149,7 +206,18 @@ export function Hud({
   const disk = saveText && <Icon name="save" />;
 
   return (
-    <main className="hud" ref={root} tabIndex={-1} aria-label={vitals.name}>
+    <main
+      className="hud"
+      ref={root}
+      tabIndex={-1}
+      aria-label={vitals.name}
+      onClick={({ detail, nativeEvent }) => {
+        // After a click the space bar jumps again instead of pressing the same button. Keys
+        // press without a pointer and stay where they are.
+        const { pointerType } = nativeEvent as globalThis.PointerEvent;
+        if (pointerType || detail > 0) root.current?.focus({ preventScroll: true });
+      }}
+    >
       <section className="hud-status" aria-label={text('hud.status')}>
         <div className="hud-name">
           <Portrait look={play.look} />
@@ -201,6 +269,13 @@ export function Hud({
           <span className="weather">
             <Icon name={vitals.weather} />
             <span className="weather-word">{text(`weather.${vitals.weather}`)}</span>
+          </span>
+          <span className="wind">
+            <span className="weather-word" aria-hidden="true">
+              {text('hud.wind')}
+            </span>
+            <Icon name="wind" turn={view.wind} />
+            <span className="spoken">{windText}</span>
           </span>
         </p>
         <div className="hud-buttons">
@@ -282,19 +357,23 @@ export function Hud({
       {children}
 
       <div className="hud-bottom">
-        {target && view.panel !== 'talk' && (
-          <button
-            type="button"
-            className="prompt"
-            data-aim={target}
-            onClick={(event) => {
-              play.use(aimOf(event) ?? target);
-            }}
-          >
-            {!view.touch && <kbd>{bindings.interact.label}</kbd>}
-            {promptText(atlas, view)}
-          </button>
-        )}
+        <div className="prompts">
+          <Scents view={view} />
+          {!view.touch && <PouncePrompt play={play} view={view} label={bindings.act.label} />}
+          {target && view.panel !== 'talk' && (
+            <button
+              type="button"
+              className="prompt"
+              data-aim={target}
+              onClick={(event) => {
+                play.use(aimOf(event) ?? target);
+              }}
+            >
+              {!view.touch && <kbd>{bindings.interact.label}</kbd>}
+              {promptText(atlas, view)}
+            </button>
+          )}
+        </div>
         {view.touch && !view.panel && !view.away && <TouchControls play={play} view={view} />}
       </div>
     </main>

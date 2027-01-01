@@ -1,10 +1,11 @@
-import type { PointerEvent } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import { useRef, useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Action } from '../bindings.ts';
 import type { IconName } from './icons.tsx';
 import { Icon } from './icons.tsx';
 import type { Play, PlayView } from './port.ts';
+import { thingName } from './things.tsx';
 
 const sourceOf = ({ pointerId }: PointerEvent) => `pointer-${String(pointerId)}`;
 const CENTRE = { x: 0, y: 0 };
@@ -69,7 +70,10 @@ function TouchButton({
   label,
   on,
   aim,
+  isLit = false,
+  isLocked = false,
   disabled = false,
+  children,
 }: {
   play: Play;
   action: Action;
@@ -78,7 +82,12 @@ function TouchButton({
   on?: boolean;
   /** What it would act on now. A double tap acts on nothing else. */
   aim?: string | undefined;
+  /** It would do something worthwhile right now. */
+  isLit?: boolean;
+  /** Not possible now. A press still says why. */
+  isLocked?: boolean;
   disabled?: boolean;
+  children?: ReactNode;
 }) {
   const hasActed = useRef(false);
   const letGo = (event: PointerEvent) => {
@@ -87,8 +96,10 @@ function TouchButton({
   return (
     <button
       type="button"
+      className={isLit ? `${action} lit` : action}
       aria-label={label}
       aria-pressed={on}
+      aria-disabled={isLocked || undefined}
       data-aim={aim}
       disabled={disabled}
       onPointerDown={(event) => {
@@ -110,8 +121,16 @@ function TouchButton({
       }}
     >
       <Icon name={icon} />
+      {children}
     </button>
   );
+}
+
+/** What the paw would catch and what that costs, or why it cannot. */
+function pounceLabel({ quarry, jumpLock }: PlayView, cost: number): string {
+  const action = text('action.act');
+  if (jumpLock) return `${action}: ${text(`note.${jumpLock}`, { cost })}`;
+  return quarry ? `${action}: ${text('touch.pounce', { thing: thingName(quarry), cost })}` : action;
 }
 
 export function TouchControls({ play, view }: { play: Play; view: PlayView }) {
@@ -121,10 +140,11 @@ export function TouchControls({ play, view }: { play: Play; view: PlayView }) {
       <div className="cluster">
         <TouchButton
           play={play}
-          action="cycle"
-          icon="cycle"
-          label={text('touch.cycle')}
-          disabled={view.targets < 2}
+          action="scent"
+          icon="nose"
+          label={text('action.scent')}
+          on={view.scent === 'on'}
+          isLocked={view.scent === 'rest'}
         />
         <TouchButton
           play={play}
@@ -142,10 +162,32 @@ export function TouchControls({ play, view }: { play: Play; view: PlayView }) {
         />
         <TouchButton
           play={play}
-          action="interact"
+          action="cycle"
+          icon="cycle"
+          label={text('touch.cycle')}
+          disabled={view.targets < 2}
+        />
+        <TouchButton
+          play={play}
+          action="act"
           icon="act"
+          label={pounceLabel(view, play.limits.jumpCost)}
+          isLit={view.quarry !== undefined && !view.jumpLock}
+          isLocked={view.jumpLock !== undefined}
+        >
+          {view.quarry && (
+            <span className="cost" aria-hidden="true">
+              {play.limits.jumpCost}
+            </span>
+          )}
+        </TouchButton>
+        <TouchButton
+          play={play}
+          action="interact"
+          icon="interact"
           label={text('touch.act')}
           aim={view.target}
+          isLit={view.target !== undefined}
           disabled={!view.target}
         />
       </div>

@@ -5,6 +5,8 @@ import type { GameState } from '../core/state.ts';
 import { calendarIntervals } from '../world/calendar.ts';
 
 export type { RestMode };
+/** 20:00, when the clock of a training day stops. */
+const EVENING = 10_500;
 export type RestPlan =
   | { ok: false; reason: 'unsafe' | 'tooEarly' | 'lesson' }
   | {
@@ -30,24 +32,27 @@ export function planRest(
   if (!REST_MODES.includes(mode) || player.pos.zone !== 'camp' || player.hp <= 0)
     return { ok: false, reason: 'unsafe' };
   // Before the hour counts: a lesson that is not finished never gets its night.
-  if (mode === 'night' && tutorial.stage !== 'done') {
-    const lesson = tutorial.stage;
-    if (!['T03', 'T06'].includes(lesson) || !lessonReady) return { ok: false, reason: 'lesson' };
+  const isReady = lessonReady && ['T03', 'T06'].includes(tutorial.stage);
+  const isTraining = tutorial.stage !== 'done';
+  if ((mode === 'night' && isTraining && !isReady) || (mode === 'evening' && !isReady)) {
+    return { ok: false, reason: 'lesson' };
   }
   const daytime = minuteOfDay >= 360 && minuteOfDay < 1200;
-  if (daytime && player.energy > 20) return { ok: false, reason: 'tooEarly' };
+  if (mode !== 'evening' && daytime && player.energy > 20) return { ok: false, reason: 'tooEarly' };
   if (mode === 'nap' && !daytime) return { ok: false, reason: 'tooEarly' };
   if (mode === 'gathering' && (state.day % 10 !== 0 || minuteOfDay < 360 || minuteOfDay >= 1290))
     return { ok: false, reason: 'tooEarly' };
-  if (mode === 'gathering' && tutorial.stage !== 'done') return { ok: false, reason: 'lesson' };
-  const dawn = (Math.floor(tick / TICKS_PER_DAY) + 1) * TICKS_PER_DAY;
-  let end =
-    mode === 'night' ? dawn : mode === 'nap' ? tick + 2 * TICKS_PER_HOUR : tickAt(state.day, 1290);
+  if (mode === 'gathering' && isTraining) return { ok: false, reason: 'lesson' };
+  const today = Math.floor(tick / TICKS_PER_DAY) * TICKS_PER_DAY;
+  const evening = today + EVENING;
+  let end = {
+    night: today + TICKS_PER_DAY,
+    nap: tick + 2 * TICKS_PER_HOUR,
+    gathering: tickAt(state.day, 1290),
+    evening,
+  }[mode];
   // The tutorial clock cannot cross 20:00 or the day boundary on a nap.
-  if (mode === 'nap' && tutorial.stage !== 'done') {
-    const evening = Math.floor(tick / TICKS_PER_DAY) * TICKS_PER_DAY + 10_500;
-    end = Math.min(end, evening);
-  }
+  if (mode === 'nap' && isTraining) end = Math.min(end, evening);
   if (end <= tick) return { ok: false, reason: 'lesson' };
   const meeting = [...calendarIntervals(tick, end)].find(({ boundary }) =>
     boundary?.tasks.includes('gatheringOpen'),

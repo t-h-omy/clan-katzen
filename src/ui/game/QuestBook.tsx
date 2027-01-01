@@ -10,7 +10,7 @@ import { Panel } from './Panel.tsx';
 import { leadName } from './places.ts';
 import type { Play, PlayView } from './port.ts';
 import type { Task } from './tasks.ts';
-import { hintOf, labelOf, objectivesSoFar, progressOf, titleOf } from './tasks.ts';
+import { aheadOf, hintOf, labelOf, objectivesSoFar, progressOf, titleOf } from './tasks.ts';
 
 function Line({ isMet, label, children }: { isMet: boolean; label: string; children?: ReactNode }) {
   return (
@@ -39,6 +39,7 @@ function Quest({
   onFollow: (objective?: Id) => void;
 }) {
   const { quest, def } = task;
+  const { report } = def;
   const measure = progressOf(task);
   const aims = play.aims(quest.id);
   // The own mark leads elsewhere.
@@ -72,9 +73,9 @@ function Quest({
             {!isMet && route(objective.id, labelOf(objective))}
           </Line>
         ))}
-        {quest.status === 'ready' && (
-          <Line isMet={false} label={labelOf(def.report)}>
-            {route(REPORT, labelOf(def.report))}
+        {quest.status === 'ready' && report && (
+          <Line isMet={false} label={labelOf(report)}>
+            {route(REPORT, labelOf(report))}
           </Line>
         )}
       </ul>
@@ -104,6 +105,7 @@ export function QuestBook({
   const { atlas } = play;
   const [message, setMessage] = useState('');
   const running = runningQuests(view.quests, atlas.quests);
+  const ahead = aheadOf(atlas, view.quests);
   const done = atlas.quests.filter(({ id }) =>
     Object.values(view.quests).some(({ defId, status }) => defId === id && status === 'completed'),
   );
@@ -160,7 +162,21 @@ export function QuestBook({
           </ul>
         </>
       ) : (
-        <p>{text('quests.none')}</p>
+        !ahead && <p>{text('quests.none')}</p>
+      )}
+      {ahead && (
+        <>
+          <h3>{text('quests.next')}</h3>
+          <ul className="quests">
+            <li className="quest">
+              <h4>{titleOf(ahead)}</h4>
+              <p className="note">
+                {text('quests.from', { name: catOf(atlas, ahead.giver).name })}
+              </p>
+              <p>{text('quests.ahead')}</p>
+            </li>
+          </ul>
+        </>
       )}
       {done.length > 0 && (
         <>

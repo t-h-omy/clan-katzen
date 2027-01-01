@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { content } from '../../src/game/content/index.ts';
 import { CAST_NAMES } from '../../src/game/content/names.ts';
-import type { ContentPack, DialogNode, QuestDef } from '../../src/game/core/content.ts';
+import type {
+  ContentPack,
+  DialogNode,
+  Proof,
+  QuestDef,
+  Step,
+} from '../../src/game/core/content.ts';
 import { validateContent } from '../../src/game/core/validate-content.ts';
 
 const quest = (): QuestDef => ({
@@ -59,6 +65,7 @@ const said = (id: string, more: Partial<DialogNode> = {}): DialogNode => ({
 const pack = (): ContentPack => ({
   ...structuredClone(content),
   npcs: structuredClone(content.npcs.filter(({ id }) => id === 'birch')),
+  encounters: [],
   dialogs: [
     said('hello', {
       options: [
@@ -82,6 +89,38 @@ const say =
     if (!node) throw new Error(`no node ${id}`);
     Object.assign(node, change);
   };
+
+/** Changes the first step of the sample quest. */
+const go =
+  (change: Partial<Step>) =>
+  (_: ContentPack, { steps }: QuestDef): void =>
+    void Object.assign(steps[0] ?? {}, change);
+/** Asks for something else in that step. */
+const ask =
+  (proof: Proof, more: Partial<Step['objectives'][number]> = {}) =>
+  (_: ContentPack, { steps }: QuestDef): void =>
+    void Object.assign(steps[0]?.objectives[0] ?? {}, { proof, ...more });
+const both =
+  (...changes: ((p: ContentPack, q: QuestDef) => void)[]) =>
+  (p: ContentPack, q: QuestDef): void => {
+    for (const change of changes) change(p, q);
+  };
+const hunt = ask({ kind: 'catch', prey: ['mouse'] });
+const mice =
+  (change: Partial<NonNullable<QuestDef['prey']>> = {}) =>
+  (_: ContentPack, q: QuestDef): void =>
+    void (q.prey = { kind: 'mouse', way: ['lessonMouse1', 'lessonMouse2'], ...change });
+const meeting = {
+  id: 'talk',
+  npc: 'birch',
+  socket: 'windWay4',
+  node: 'hello',
+  outcomes: { peaceful: ['yes'] },
+};
+const meet =
+  (change: Partial<ContentPack['encounters'][number]> = {}) =>
+  (p: ContentPack): void =>
+    void (p.encounters = [{ ...meeting, ...change }]);
 
 describe('CONTENT-01 validator', () => {
   it('accepts the shipped pack and the sample quest', () => {
@@ -185,7 +224,7 @@ describe('CONTENT-01 validator', () => {
     [
       'question whose answer changes nothing',
       (_, q) => {
-        q.report.lines = { birch: 'hello' };
+        if (q.report) q.report.lines = { birch: 'hello' };
       },
       'nothing depends on hello',
     ],
@@ -204,7 +243,7 @@ describe('CONTENT-01 validator', () => {
       'line of another cat',
       (p, q) => {
         p.npcs.push({ ...structuredClone(content.npcs[4]), id: 'reed' } as never);
-        q.report.lines = { reed: 'bye' };
+        if (q.report) q.report.lines = { reed: 'bye' };
       },
       'bye is not a line of reed',
     ],
@@ -273,6 +312,112 @@ describe('CONTENT-01 validator', () => {
     ],
     ['cat without a rank', (p) => void Object.assign(p.npcs[0] ?? {}, { roleKey: 'nope' }), 'nope'],
     ['achievement twice', (p) => void p.achievements.push(...p.achievements), 'duplicate ID'],
+    ['way that nobody leads', ask({ kind: 'follow', npc: 'birch', zone: 'sand' }), 'nobody leads'],
+    [
+      'way that leads elsewhere',
+      both(
+        ask({ kind: 'follow', npc: 'birch', zone: 'sand' }),
+        go({ guide: { npc: 'birch', zone: 'oak' } }),
+      ),
+      'nobody leads',
+    ],
+    ['guide who may be away', go({ guide: { npc: 'reed', zone: 'sand' } }), 'reed is not bound'],
+    ['companion who may be away', go({ companions: ['reed'] }), 'reed is not bound'],
+    ['station of a free cat', go({ stations: { reed: 'pile' } }), 'reed is not bound'],
+    ['station nowhere', go({ stations: { birch: 'nowhere' } }), 'unknown socket nowhere'],
+    ['guide to nowhere', go({ guide: { npc: 'birch', zone: 'moon' as never } }), 'unknown zone'],
+    ['hint for a finger that is missing', go({ touchHintKey: 'nope' }), 'missing text nope'],
+    [
+      'step in which everything is optional',
+      (_, { steps }) => void Object.assign(steps[0]?.objectives[0] ?? {}, { isOptional: true }),
+      'no objectives',
+    ],
+    ['hunt for nothing', ask({ kind: 'catch', prey: [] }), 'no prey listed'],
+    ['hunt for an unknown animal', ask({ kind: 'catch', prey: ['cow' as never] }), 'unknown prey'],
+    ['offer to nobody', ask({ kind: 'offer', npcs: [] }), 'no cat listed'],
+    [
+      'offer without a line',
+      ask({ kind: 'offer', npcs: ['birch'] }),
+      'nobody can offer birch a meal',
+    ],
+    [
+      'meal that no lesson asks for',
+      (p) => void Object.assign(p.dialogs[0]?.options?.[0] ?? {}, { deed: 'offerMeal' }),
+      'hello offers a meal in vain',
+    ],
+    [
+      'thanks for a meal that was never offered',
+      (p) => void Object.assign(p.dialogs[0]?.options?.[0] ?? {}, { whenFed: 'glad' }),
+      'offers no meal',
+    ],
+    [
+      'closed answer that leads on',
+      (p) => void Object.assign(p.dialogs[0]?.options?.[0] ?? {}, { closedKey: 'app.title' }),
+      'a closed answer does nothing',
+    ],
+    [
+      'question with closed answers only',
+      (p) => {
+        for (const option of p.dialogs[0]?.options ?? []) {
+          delete option.next;
+          option.closedKey = 'app.title';
+        }
+      },
+      'no way out',
+    ],
+    ['prey on a single spot', both(hunt, mice({ way: ['lessonMouse1'] })), 'needs a round'],
+    [
+      'prey that crosses a border',
+      both(hunt, mice({ way: ['lessonMouse1', 'windTrace'] })),
+      'needs a round',
+    ],
+    [
+      'prey where none lives',
+      both(hunt, mice({ way: ['campRest1', 'campRest2'] })),
+      'no mouse lives in camp',
+    ],
+    ['prey for nothing', mice(), 'nobody needs its prey'],
+    [
+      'goal with a reward from nobody',
+      ask({ kind: 'drink' }, { success: [{ kind: 'bond', npc: 'nobody', amount: 1 }] }),
+      'unknown npc nobody',
+    ],
+    ['prey on an unknown way', both(hunt, mice({ way: ['a', 'b'] })), 'unknown socket a'],
+    ['marks without a border', ask({ kind: 'mark', allowed: [], allowFresh: true }), 'no marker'],
+    [
+      'more marks than there are',
+      ask(
+        { kind: 'mark', allowed: ['W1'], allowFresh: true },
+        { target: 2, count: 'distinctTarget' },
+      ),
+      'more than there are',
+    ],
+    ['unknown trace', ask({ kind: 'inspect', socket: 'x', scentMs: 0 }), 'unknown socket x'],
+    [
+      'unknown meeting',
+      ask({ kind: 'encounter', encounter: 'x', outcome: 'peaceful' }),
+      'unknown encounter x',
+    ],
+    [
+      'meeting that never ends as asked',
+      both(meet(), ask({ kind: 'encounter', encounter: 'talk', outcome: 'won' })),
+      'never ends won',
+    ],
+    ['meeting with nobody', meet({ npc: 'nobody' }), 'encounter:talk: unknown npc nobody'],
+    ['meeting nowhere', meet({ socket: 'x' }), 'encounter:talk: unknown socket x'],
+    ['meeting without words', meet({ node: 'bye' }), 'bye asks nothing'],
+    ['meeting without an end', meet({ outcomes: {} }), 'never ends'],
+    ['meeting with an unknown answer', meet({ outcomes: { peaceful: ['x'] } }), 'can answer x'],
+    [
+      'quest behind one that cannot be finished yet',
+      (p) => {
+        const [first] = p.quests;
+        if (first) first.isAhead = true;
+        p.quests.push({ ...quest(), id: 'Q2', requires: ['Q1'] });
+      },
+      'Q1 cannot be finished yet',
+    ],
+    ['cat of another clan twice', (p) => void p.strangers.push(...p.strangers), 'duplicate ID'],
     [
       'achievement without a text',
       (p) => void Object.assign(p.achievements[0] ?? {}, { textKey: 'nope' }),
@@ -285,6 +430,50 @@ describe('CONTENT-01 validator', () => {
     change(broken, first);
     expect(validateContent(broken).join('\n')).toContain(message);
   });
+});
+
+it('prey may come only to be smelled', () => {
+  const [p, q] = [pack(), quest()];
+  p.quests = [q];
+  both(ask({ kind: 'scent' }), mice())(p, q);
+  expect(validateContent(p).join()).not.toContain('nobody needs its prey');
+});
+
+it('the lessons of the first day keep what is done early, and hold up nobody', () => {
+  const goalsOf = (id: string) =>
+    content.quests.find((one) => one.id === id)?.steps.flatMap(({ objectives }) => objectives) ??
+    [];
+  const early = (id: string) =>
+    goalsOf(id).flatMap((goal) => (goal.since === 'questStart' ? [goal.id] : []));
+  expect(early('T02')).toEqual(['catch', 'second']);
+  expect(early('T03')).toEqual(['deposit', 'offer', 'eat', 'drink']);
+  const voluntary = ['T02', 'T03'].flatMap(goalsOf).filter(({ isOptional }) => isOptional);
+  expect(voluntary.map(({ id }) => id)).toEqual(['second', 'drink']);
+  // GDD §12.1: the save belongs to the first catch itself.
+  const saves = ['T02', 'T03'].flatMap(goalsOf).filter(({ success }) => success?.length);
+  expect(saves.map(({ id }) => id)).toEqual(['catch']);
+});
+
+it('the fourth lesson is complete, although its rules come later', () => {
+  const lesson = content.quests.find(({ id }) => id === 'T04');
+  expect(lesson).toMatchObject({ isAhead: true, requires: ['T03'], report: { npc: 'birch' } });
+  expect(lesson?.steps.map(({ objectives }) => objectives.map(({ proof }) => proof))).toEqual([
+    [{ kind: 'visit', zone: 'wind' }],
+    [{ kind: 'mark', allowed: ['W1', 'W2', 'W3'], allowFresh: true }],
+    [{ kind: 'inspect', socket: 'windTrace', scentMs: 1000 }],
+    [{ kind: 'encounter', encounter: 'T04.meeting', outcome: 'peaceful' }],
+    [{ kind: 'visit', zone: 'camp' }],
+  ]);
+  // She comes along all the way.
+  expect(lesson?.steps.every(({ companions }) => companions?.includes('birch'))).toBe(true);
+  const [meetingDef] = content.encounters;
+  const question = content.dialogs.find(({ id }) => id === meetingDef?.node);
+  expect(meetingDef).toMatchObject({ npc: 'windWarrior2', socket: 'windWay4' });
+  expect(meetingDef?.outcomes).toEqual({ peaceful: ['remind', 'dismiss'] });
+  // Whoever leaves can come back, and the training keeps the fight closed.
+  const closed = question?.options?.filter(({ closedKey }) => closedKey !== undefined);
+  expect(question?.options?.map(({ id }) => id)).toEqual(['remind', 'dismiss', 'attack', 'leave']);
+  expect(closed?.map(({ id }) => id)).toEqual(['attack']);
 });
 
 it('the clan has the sixteen cats of the design, each with its own nest', () => {

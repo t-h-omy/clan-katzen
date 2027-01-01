@@ -20,6 +20,7 @@ const isFocusLost = () =>
  * content itself while that scrolls. It returns there if the focused control is
  * gone. A tone darkens the world slowly unless motion is reduced. Only a talk lies at the
  * bottom and leaves the world in sight. A press beside its buttons keeps the focus on them.
+ * One that comes unasked takes longer to answer, because more presses may be on their way.
  */
 export function Panel({
   title,
@@ -29,6 +30,7 @@ export function Panel({
   children,
   footer,
   wide = false,
+  unasked = false,
   tone,
   page,
   onRoom,
@@ -43,6 +45,7 @@ export function Panel({
   children?: ReactNode;
   footer: ReactNode;
   wide?: boolean;
+  unasked?: boolean;
   tone?: 'night' | 'death' | 'talk';
   /** With another page new buttons have come, and a quick press was not meant for them. */
   page?: number;
@@ -92,7 +95,7 @@ export function Panel({
   return (
     <dialog
       ref={ref}
-      className={['panel', wide && 'wide', tone].filter(Boolean).join(' ')}
+      className={['panel', wide && 'wide', unasked && 'unasked', tone].filter(Boolean).join(' ')}
       aria-labelledby={id}
       aria-describedby={describedBy}
       closedby={onClose ? undefined : 'none'}
@@ -108,8 +111,11 @@ export function Panel({
         if (!(event.target instanceof HTMLButtonElement)) return;
         if (event.repeat || isSettling(event)) event.preventDefault();
       }}
+      // Without its effect a click must not leave a tick behind either.
       onClickCapture={(event) => {
-        if (isSettling(event)) event.stopPropagation();
+        if (!isSettling(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
       }}
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;

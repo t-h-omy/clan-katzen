@@ -15,7 +15,10 @@ export function useTurn(value: unknown): number {
   return turn;
 }
 
-/** Shows what comes in together one after another, so that there is time to read each of it. */
+/**
+ * Shows what comes in together one after another, so that there is time to read each of it.
+ * An empty list takes back what has not been shown yet.
+ */
 export function useBriefs<T>(
   values: readonly T[] | undefined,
   ms: number,
@@ -25,7 +28,7 @@ export function useBriefs<T>(
   const [waiting, setWaiting] = useState<readonly T[]>([]);
   if (values !== last) {
     setLast(values);
-    setWaiting([...waiting, ...(values ?? [])]);
+    setWaiting(values?.length === 0 ? [] : [...waiting, ...(values ?? [])]);
   }
   const [shown] = waiting;
   useEffect(() => {

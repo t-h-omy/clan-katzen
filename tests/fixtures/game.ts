@@ -21,6 +21,7 @@ export function sliceGame(): GameState {
 /** The training is over and nobody waits for the player any more. */
 export function finishTraining(state: GameState, stage: GameState['tutorial']['stage'] = 'done') {
   state.tutorial.stage = stage;
+  state.quests = {};
   Object.assign(state, joinLessons(state, content.quests));
   // Every game earns this one with its first steps.
   state.chronicle.achievements = [{ id: 'A05', day: 1 }];

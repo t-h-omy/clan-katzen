@@ -5,20 +5,14 @@ import { HEALER_DEN, PILE } from '../core/content.ts';
 import type { Id } from '../core/ids.ts';
 import { allocateId } from '../core/ids.ts';
 import { book, portionsOf } from '../core/ledger.ts';
-import type { GameState, GroundItem, Position, PreyItem, PreyKind } from '../core/state.ts';
-import { isLegal } from '../world/recover.ts';
+import type { GameState, PreyItem, PreyKind } from '../core/state.ts';
 import type { World } from '../world/world.ts';
 import { clanCats, isInNeed } from './clan.ts';
-import { depositPieces, oldestFresh } from './food-items.ts';
+import { consumeOldest, depositPieces, oldestFresh } from './food-items.ts';
+import { freeSpot, MAX_ON_GROUND } from './ground.ts';
 import { isInRange, isNear } from './interaction.ts';
 import type { Change, ModalRule } from './session.ts';
 
-/** No save holds more prey lying around in one zone. */
-export const MAX_ON_GROUND = 64;
-/** Where a dropped piece lies, in tiles from the cat. The first free spot on open ground counts. */
-const AROUND = [0, 0.6, -0.6].flatMap((y) => [0, 0.75, -0.75].map((x) => ({ x, y })));
-/** Two pieces closer than this would hide each other. */
-const APART = 0.5;
 /** Counts as full, because the HUD shows 100. */
 const FULL = 99.5;
 
@@ -31,6 +25,8 @@ export interface MealDoubts {
   /** Already full, so most of the portion is wasted. */
   full: boolean;
 }
+/** What happens to a cat that is offered a meal from the pile. */
+export type OfferAnswer = 'eats' | 'thanks' | 'empty';
 export type RationAnswer =
   { ok: true } | { ok: false; reason: 'tooFar' | 'notNeeded' | 'hasFood' | 'waiting' };
 
@@ -39,6 +35,9 @@ export interface Food {
   isAt: (state: Readonly<GameState>, place: typeof PILE | typeof HEALER_DEN) => boolean;
   doubts: (state: Readonly<GameState>, from: 'bag' | 'pile') => MealDoubts;
   ration: (state: Readonly<GameState>) => RationAnswer;
+  offerTo: (state: Readonly<GameState>, npc: Id) => OfferAnswer;
+  /** Undefined while the pile is empty. The one who offers fetches the portion. */
+  offer: (state: Readonly<GameState>, npc: Id) => Change | undefined;
   modal: ModalRule;
 }
 
@@ -180,22 +179,13 @@ export function createFood(
     };
   };
 
-  /** At the cat's paws, or beside what already lies there. */
-  const freeSpot = ({ zone, x, y }: Position, ground: readonly GroundItem[]): Position => {
-    const spots = AROUND.map((step) => ({ zone, x: x + step.x, y: y + step.y }));
-    // Under a bush or in a wall nobody would find it again.
-    const isOpen = (spot: Position) => isLegal(world, spot, movement.radius);
-    const isFree = (spot: Position) =>
-      ground.every(({ pos }) => !isInRange(spot, { id: '', kind: 'collectible', pos }, APART));
-    return spots.find((spot) => isFree(spot) && isOpen(spot)) ?? { zone, x, y };
-  };
   const drop = (state: Readonly<GameState>, id: Id): Change | undefined => {
     const { player } = state;
     const item = player.prey.find((carried) => carried.id === id);
     const { zone } = player.pos;
     const { ground, ...rest } = state.world.zones[zone];
     if (!item || ground.length >= MAX_ON_GROUND) return undefined;
-    const lying = { item, pos: freeSpot(player.pos, ground) };
+    const lying = { item, pos: freeSpot(world, movement.radius, player.pos, ground) };
     const { remainingPortions: portions } = item;
     return {
       patch: {
@@ -221,7 +211,7 @@ export function createFood(
     const cat = clanCats(state.npcs).find((other) => other.id === target);
     const item = player.prey.find((carried) => carried.id === id && carried.spoilAtTick > tick);
     if (!cat || !item) return undefined;
-    if (!isInRange(player.pos, { id: cat.id, kind: 'npc', pos: cat.pos }, reach)) return undefined;
+    if (!isInRange(player.pos, cat, reach)) return undefined;
     const rest = { ...player, prey: take(player.prey, id) };
     const handOver = (itemId: Id, destination: Id): FactDraft => ({
       type: 'handedOver',
@@ -273,6 +263,45 @@ export function createFood(
     };
   };
 
+  const offerTo: Food['offerTo'] = ({ schedule, freshKill, tick }, id) => {
+    if (schedule.needs[id]?.meal) return 'thanks';
+    return oldestFresh(freshKill, tick) ? 'eats' : 'empty';
+  };
+  /** Counts as the meal of its day, so the next common one passes this cat over. */
+  const offer: Food['offer'] = (state, id) => {
+    const { schedule, freshKill, tick } = state;
+    const cat = clanCats(state.npcs).find((other) => other.id === id);
+    if (!cat) return undefined;
+    const asked = (payload: { npc: Id; itemId?: Id }): FactDraft => ({
+      type: 'mealOffered',
+      actor: 'player',
+      payload,
+    });
+    if (offerTo(state, id) === 'thanks') return { facts: [asked({ npc: id })] };
+    const { pile, consumed: itemId } = consumeOldest(freshKill, tick);
+    if (itemId === undefined) return undefined;
+    const before = portionsOf(freshKill);
+    const needs = { ...schedule.needs, [id]: { meal: { tick, itemId } } };
+    return {
+      patch: {
+        freshKill: pile,
+        npcs: { ...state.npcs, [id]: { ...cat, fedToday: true } },
+        schedule: book({ ...schedule, needs }, ({ eaten }) => ({
+          eaten: { ...eaten, clan: eaten.clan + 1 },
+        })),
+      },
+      facts: [
+        asked({ npc: id, itemId }),
+        { type: 'fed', actor: id, payload: { npc: id, itemId } },
+        {
+          type: 'stockChanged',
+          actor: 'player',
+          payload: { before, after: before - 1, cause: 'clanMeal' },
+        },
+      ],
+    };
+  };
+
   const ration: Food['ration'] = (state) => {
     const { player, freshKill, schedule, day } = state;
     const { ration: rule } = food;
@@ -290,6 +319,8 @@ export function createFood(
     isAt,
     doubts,
     ration,
+    offerTo,
+    offer,
     modal(state, command) {
       switch (command.type) {
         case 'DepositPrey':

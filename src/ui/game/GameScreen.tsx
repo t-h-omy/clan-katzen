@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Preferences } from '../ports.ts';
 import { Settings } from '../start/Settings.tsx';
+import { AidsPanel, CoachPanel } from './Aids.tsx';
 import { BagPanel } from './Bag.tsx';
 import { ReportPanel } from './DayReport.tsx';
 import { DeathPanel } from './DeathPanel.tsx';
@@ -97,6 +98,8 @@ export function GameScreen({
       {panel === 'place' && target && <PlacePanel play={play} view={view} id={target} day={day} />}
       {panel === 'rest' && view.wake && <WakePanel play={play} view={view} wake={view.wake} />}
       {panel === 'quests' && <QuestBook play={play} view={view} bindings={bindings} />}
+      {panel === 'aids' && <AidsPanel play={play} view={view} />}
+      {panel === 'coach' && <CoachPanel play={play} view={view} />}
       {panel === 'help' && <HelpPanel play={play} view={view} bindings={bindings} />}
       {panel === 'talk' && talk?.kind === 'page' && (
         <TalkPanel play={play} view={view} talk={talk} name={vitals.name} bindings={bindings} />

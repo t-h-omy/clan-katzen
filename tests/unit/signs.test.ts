@@ -1,0 +1,257 @@
+import { describe, expect, it } from 'vitest';
+import type { SceneSmell } from '../../src/game/core/stage.ts';
+import type { Vec2 } from '../../src/game/core/state.ts';
+import type { Outlook, Pen } from '../../src/game/presentation/world/signs.ts';
+import {
+  drawAim,
+  drawBadge,
+  drawEffect,
+  drawNotice,
+  drawScent,
+  drawTarget,
+  drawWind,
+  EFFECT_MS,
+} from '../../src/game/presentation/world/signs.ts';
+import { TILE } from '../../src/game/presentation/world/ground.ts';
+
+interface Stroke {
+  name: keyof Pen;
+  args: unknown[];
+}
+/** Everything that is drawn, in order. */
+function drawn(draw: (pen: Pen) => void): Stroke[] {
+  const strokes: Stroke[] = [];
+  const pen = new Proxy({} as Pen, {
+    get:
+      (_, name: keyof Pen) =>
+      (...args: unknown[]) =>
+        strokes.push({ name, args: structuredClone(args) }),
+  });
+  draw(pen);
+  return strokes;
+}
+const only = (strokes: readonly Stroke[], ...names: (keyof Pen)[]) =>
+  strokes.filter(({ name }) => names.includes(name));
+const STYLES: (keyof Pen)[] = ['fillStyle', 'lineStyle'];
+const marks = (strokes: readonly Stroke[]) => strokes.filter(({ name }) => !STYLES.includes(name));
+
+const player = { x: 20, y: 20 };
+const calm = { nowMs: 0, motion: false };
+const view: Outlook = { x: 4, y: 6, width: 40, height: 22.5 };
+const trail = Array.from({ length: 8 }, (_, at) => ({ x: 10 + at, y: 20, age: 1 - at / 8 }));
+const smell = (kind: SceneSmell['kind'], changes: Partial<SceneSmell> = {}): SceneSmell => ({
+  id: kind,
+  kind,
+  direction: { x: 1, y: 0 },
+  pos: undefined,
+  trail: [],
+  ...changes,
+});
+
+describe('signs in the world', () => {
+  it('stand still for those who want no motion, and otherwise move', () => {
+    const smells = [smell('prey', { trail, pos: { x: 18, y: 20 } }), smell('herb')];
+    const signs: ((pen: Pen, clock: { nowMs: number; motion: boolean }) => void)[] = [
+      (pen, clock) => {
+        drawTarget(pen, player, clock);
+      },
+      (pen, clock) => {
+        drawBadge(pen, player, 40, clock);
+      },
+      (pen, clock) => {
+        drawScent(pen, player, smells, { ...clock, strength: 1 });
+      },
+      (pen, clock) => {
+        drawWind(pen, { x: 1, y: 0 }, view, { ...clock, strength: 0 });
+      },
+      (pen, { nowMs, motion }) => {
+        drawNotice(pen, player, 1, { sinceMs: nowMs, motion });
+      },
+    ];
+    signs.forEach((sign, index) => {
+      const at = (nowMs: number, motion: boolean) =>
+        drawn((pen) => {
+          sign(pen, { nowMs, motion });
+        });
+      expect(at(40, false), String(index)).toEqual(at(450, false));
+      expect(at(40, true), String(index)).not.toEqual(at(450, true));
+    });
+  });
+
+  it('keep to the budget of the art even on the largest screen', () => {
+    const huge: Outlook = { x: 0, y: 0, width: 1920 / 27, height: 1080 / 27 };
+    const wind = drawn((pen) => {
+      drawWind(pen, { x: 0, y: 1 }, huge, { nowMs: 900, motion: true, strength: 1 });
+    });
+    const three = [1, 2, 3].map(() => smell('prey', { trail, pos: player }));
+    const scents = drawn((pen) => {
+      drawScent(pen, player, three, { nowMs: 900, motion: true, strength: 1 });
+    });
+    // Each streak has a rim and a color. Each dot as well.
+    const streaks = only(wind, 'lineBetween').length / 2;
+    expect(streaks).toBeGreaterThan(20);
+    expect(streaks + only(scents, 'fillCircle').length / 2).toBeLessThanOrEqual(150);
+  });
+});
+
+describe('the wind', () => {
+  const streaks = (wind: Vec2, nowMs = 0) =>
+    only(
+      drawn((pen) => {
+        drawWind(pen, wind, view, { nowMs, motion: true, strength: 0 });
+      }),
+      'lineBetween',
+    ).map(({ args }) => args as [number, number, number, number]);
+
+  it('points where it carries a scent', () => {
+    for (const wind of [
+      { x: 0, y: -1 },
+      { x: 1, y: 0 },
+      { x: -Math.SQRT1_2, y: Math.SQRT1_2 },
+    ]) {
+      for (const [x, y, toX, toY] of streaks(wind)) {
+        const length = Math.hypot(toX - x, toY - y);
+        expect((toX - x) / length).toBeCloseTo(wind.x, 5);
+        expect((toY - y) / length).toBeCloseTo(wind.y, 5);
+      }
+    }
+  });
+
+  it('drifts that way and comes in again on the other side', () => {
+    const [before, after] = [streaks({ x: 1, y: 0 }), streaks({ x: 1, y: 0 }, 200)];
+    const shifts = after.map(([x], index) => (x - (before[index]?.[0] ?? 0)) / TILE);
+    // Nearly all of them went on to the right, and those that had left began anew.
+    expect(shifts.filter((shift) => shift > 0.3 && shift < 1).length).toBeGreaterThan(
+      shifts.length * 0.8,
+    );
+    for (const [, , x, y] of after) {
+      expect(Math.abs(x / TILE - view.x)).toBeLessThanOrEqual(view.width / 2 + 1);
+      expect(Math.abs(y / TILE - view.y)).toBeLessThanOrEqual(view.height / 2 + 1);
+    }
+  });
+});
+
+describe('a scent', () => {
+  const look = (smells: SceneSmell[]) =>
+    drawn((pen) => {
+      drawScent(pen, player, smells, { ...calm, strength: 1 });
+    });
+
+  it('has its own shape for prey and for herbs, not only its own color', () => {
+    expect(only(look([smell('prey')]), 'fillCircle')).toHaveLength(2);
+    expect(only(look([smell('herb')]), 'fillCircle')).toHaveLength(0);
+    // A leaf and the tip of the arrow, each with its rim.
+    expect(only(look([smell('herb')]), 'fillPoints')).toHaveLength(4);
+  });
+
+  it('shows the way of the animal and grows toward the freshest point', () => {
+    const dots = only(look([smell('prey', { trail })]), 'fillCircle').filter(
+      (_, at) => at % 2 === 1,
+    );
+    // The last one belongs to the arrow beside the cat.
+    const [way, [arrow]] = [dots.slice(0, -1), dots.slice(-1)];
+    expect(way.map(({ args: [x] }) => Number(x) / TILE)).toEqual(trail.map(({ x }) => x));
+    const sizes = way.map(({ args: [, , radius] }) => Number(radius));
+    expect([...sizes].sort((a, b) => a - b)).toEqual(sizes);
+    expect(Number(arrow?.args[0])).toBeGreaterThan(player.x * TILE);
+  });
+
+  it('comes and goes softly, and its oldest points are the palest', () => {
+    const strengths = (strength: number) =>
+      only(
+        drawn((pen) => {
+          drawScent(pen, player, [smell('prey', { trail })], { ...calm, strength });
+        }),
+        'fillStyle',
+      ).map(({ args: [, alpha] }) => Number(alpha));
+    const full = strengths(1);
+    // Each dot twice, for its rim and for itself. The arrow beside the cat comes last.
+    const way = full.slice(0, 2 * trail.length);
+    expect([...way].sort((a, b) => a - b)).toEqual(way);
+    expect(way[0]).toBeLessThan(0.6);
+    strengths(0.5).forEach((alpha, index) => {
+      expect(alpha).toBeCloseTo((full[index] ?? 0) / 2, 9);
+    });
+    for (const alpha of strengths(0)) expect(alpha).toBe(0);
+  });
+
+  it('shows each of three sources, also when all lie in one direction', () => {
+    const three = ['animal/1', 'animal/2', 'animal/3'].map((id) => smell('prey', { id }));
+    const arrows = only(look(three), 'fillCircle')
+      .filter((_, at) => at % 2 === 1)
+      .map(({ args: [x] }) => Number(x));
+    expect(arrows).toHaveLength(3);
+    arrows.slice(1).forEach((x, index) => {
+      expect(x - (arrows[index] ?? 0)).toBeGreaterThan(16);
+    });
+  });
+
+  it('marks the place only of what is close', () => {
+    const rings = (pos: Vec2 | undefined) =>
+      only(look([smell('prey', { pos })]), 'strokeEllipse').length;
+    expect(rings(undefined)).toBe(0);
+    expect(rings({ x: 18, y: 20 })).toBe(1);
+  });
+});
+
+describe('the hunt', () => {
+  it('shows how far a jump goes, and what it would catch', () => {
+    const strokes = drawn((pen) => {
+      drawAim(pen, player, { direction: { x: 0, y: 1 }, length: 2.5, target: { x: 20, y: 22 } });
+    });
+    const points = only(strokes, 'lineBetween').flatMap(({ args }) => {
+      const [x, y, toX, toY] = args as [number, number, number, number];
+      return [
+        [x, y],
+        [toX, toY],
+      ] as const;
+    });
+    for (const [x, y] of points) {
+      expect(Math.hypot(x / TILE - player.x, y / TILE - player.y)).toBeCloseTo(2.5, 5);
+    }
+    const [ring] = only(strokes, 'strokeEllipse');
+    expect(ring?.args.slice(0, 2)).toEqual([20 * TILE, 22 * TILE - 2]);
+  });
+
+  it('warns with one mark first and with two before the animal runs', () => {
+    const notice = (stage: 1 | 2) =>
+      drawn((pen) => {
+        drawNotice(pen, player, stage, { sinceMs: 500, motion: true });
+      });
+    const bars = (stage: 1 | 2) => only(notice(stage), 'fillPoints').length / 2;
+    expect(bars(1)).toBe(1);
+    expect(bars(2)).toBe(2);
+    // Two that stand apart on both sides, and not only twice the same in another color.
+    const dots = (stage: 1 | 2) =>
+      new Set(only(notice(stage), 'fillCircle').map(({ args: [x] }) => Number(x)));
+    const middle = player.x * TILE;
+    expect([...dots(1)]).toEqual([middle]);
+    const [left = 0, right = 0] = [...dots(2)].sort((a, b) => a - b);
+    expect(right - left).toBeGreaterThan(8);
+    expect((left + right) / 2).toBeCloseTo(middle, 6);
+    const colors = (stage: 1 | 2) =>
+      new Set(only(notice(stage), 'fillStyle').map(({ args: [color] }) => color));
+    // Only the rim is the same.
+    expect([...colors(1)].filter((color) => colors(2).has(color))).toHaveLength(1);
+    expect(colors(2).size).toBe(2);
+  });
+
+  it('tells a catch from a miss, for a short time and calmer without motion', () => {
+    const effect = (kind: 'caught' | 'missed' | 'delivered', sinceMs: number, motion = true) =>
+      marks(
+        drawn((pen) => {
+          drawEffect(pen, { id: 1, startMs: 0, kind, pos: player }, { sinceMs, motion });
+        }),
+      );
+    for (const kind of ['caught', 'missed'] as const) {
+      expect(effect(kind, 60).length, kind).toBeGreaterThan(effect(kind, 60, false).length);
+      expect(effect(kind, 60, false).length, kind).toBeGreaterThan(0);
+      expect(effect(kind, EFFECT_MS[kind]), kind).toEqual([]);
+      expect(effect(kind, -1), kind).toEqual([]);
+    }
+    expect(effect('caught', 60)[0]?.name).toBe('fillPoints');
+    expect(effect('missed', 60)[0]?.name).toBe('fillCircle');
+    // What is delivered glides as the piece itself.
+    expect(effect('delivered', 60)).toEqual([]);
+  });
+});

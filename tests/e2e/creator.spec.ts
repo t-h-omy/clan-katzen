@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   button,
   createCat,
@@ -16,6 +16,7 @@ import {
   toReview,
 } from './helpers.ts';
 import { atOnce, middle } from './steering.ts';
+import { test } from './test.ts';
 
 async function leaveWithoutSaving(page: Page) {
   // Let the clock advance so there is always unsaved progress to confirm.

@@ -132,7 +132,7 @@ export function newGame(
   const npcs = createCats(content, balance);
   const zones = content.zones.map(({ id }): [ZoneId, ZoneState] => [
     id,
-    { population: 1, visited: id === start.zone, ground: [], spots: [] },
+    { population: 1, visited: id === start.zone, prey: [], ground: [], spots: [] },
   ]);
   const { needs, progress, borders, herbs } = balance;
   const skill = () => ({ xp: 0, earnedToday: 0 });
@@ -159,8 +159,11 @@ export function newGame(
     reputation: progress.startReputation,
     prey: [],
     herbs: [],
+    species: [],
+    scent: { isOn: false, step: 0 },
+    drinkAtStep: 0,
   };
-  const tutorial: TutorialState = { stage: 'T01', clockHeld: false, misses: 0 };
+  const tutorial: TutorialState = { stage: 'T01', clockHeld: false, misses: 0, preyAtStep: 0 };
 
   const state: GameState = {
     version: 1,

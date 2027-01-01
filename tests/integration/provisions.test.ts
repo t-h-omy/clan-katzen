@@ -630,7 +630,8 @@ describe('news of the clan', () => {
     };
     expect(play.view()).toMatchObject({
       panel: 'rest',
-      news: undefined,
+      // This also takes back what had not been read before the night.
+      news: [],
       wake: { newDay: true, day: 7 },
       prey: [{ kind: 'vole' }],
       pile: 18,
@@ -638,7 +639,7 @@ describe('news of the clan', () => {
     });
     play.close('rest');
     step(40);
-    expect(play.view().news).toBeUndefined();
+    expect(play.view().news).toEqual([]);
     const { chronicle, schedule, world } = await saved();
     expect(chronicle.reports).toMatchObject([report]);
     expect(schedule.daily).toMatchObject({

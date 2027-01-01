@@ -4,9 +4,13 @@ import { TOGGLED } from '../../ui/game/port.ts';
 import { SETTLE_MS } from '../../ui/parts.tsx';
 import type { RunningPlay } from '../play.ts';
 
-/** Tab moves the focus unless the world itself has it. */
+/** Tab moves the focus and Space presses a button, unless the world itself has the focus. */
 const isWorldFocused = () =>
   document.activeElement === document.body || document.activeElement?.tagName === 'MAIN';
+/** Takes the focus back from a button that Tab has reached. */
+const focusWorld = () => {
+  document.querySelector<HTMLElement>('main.hud')?.focus({ preventScroll: true });
+};
 /** A question lies on top of a panel. Only its own buttons and Escape answer it. */
 const isAsking = () => document.querySelector('dialog[open]:not(.panel)') !== null;
 
@@ -41,19 +45,25 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
       if (!event.repeat) play.close(panel);
       return;
     }
+    const isTab = event.code === 'Tab';
+    // In the middle of a hunt Tab never leads to a button, where the space bar would press it,
+    // whichever key changes the target.
+    const isRunning = play.isSteered();
+    if (isTab && isRunning && !panel && isWorldFocused()) event.preventDefault();
     const action = actionOf(bindings(), event.code);
     if (!action || away) return;
     // The key that has opened a panel closes it again, and the one that has begun a talk turns
     // its pages. All others belong to the buttons.
     const isOwn = panel === 'talk' ? action === 'interact' : action === panel;
     if (panel && (!isOwn || !(panel === 'talk' || TOGGLED.includes(panel)) || isAsking())) return;
-    if (
-      event.code === 'Tab' &&
-      (event.shiftKey || !isWorldFocused() || (action === 'cycle' && targets < 2))
-    )
-      return;
+    if ((isTab || event.code === 'Space') && !isWorldFocused()) return;
+    if (isTab && !isRunning && (event.shiftKey || (action === 'cycle' && targets < 2))) return;
     event.preventDefault();
     if (event.repeat) return;
+    // Whoever plays on means the world again. Escape only comes and goes, and Shift may belong
+    // to a Tab that is about to follow.
+    const isForWorld = event.code !== 'Escape' && event.key !== 'Shift';
+    if (!panel && isForWorld && !isWorldFocused()) focusWorld();
     // A quick second press was not meant for the page that has just come.
     if (action === 'interact' && event.timeStamp - talkedAt < SETTLE_MS) return;
     // Whoever plays with keys needs no touch controls, except those that a finger is on. Escape

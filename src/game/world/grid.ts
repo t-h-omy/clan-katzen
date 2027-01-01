@@ -2,6 +2,9 @@ import type { ZoneDef } from '../core/content.ts';
 import type { Vec2, ZoneId } from '../core/state.ts';
 import { DETAIL_RULES, DETAILS, GROUNDS } from '../core/terrain.ts';
 
+/** Prey fits through every gap that a cat fits through. */
+export const PREY_RADIUS = 0.2;
+
 /** Compiled layers of one zone. Tiles are numbered row by row. */
 export interface Grid {
   zone: ZoneId;
@@ -53,8 +56,25 @@ export function isSolid(grid: Grid, x: number, y: number): boolean {
   return !isInside(grid, x, y) || grid.solid[y * grid.width + x] === 1;
 }
 
+/** The nearest shallow water around this point, apart from the tile with the point itself. */
+export function waterNear(grid: Grid, from: Vec2, within: number): Vec2 | undefined {
+  let nearest: { pos: Vec2; distance: number } | undefined;
+  for (let y = Math.floor(from.y - within); y <= from.y + within; y += 1) {
+    for (let x = Math.floor(from.x - within); x <= from.x + within; x += 1) {
+      const tile = y * grid.width + x;
+      if (!isInside(grid, x, y) || grid.shallow[tile] !== 1 || tile === tileAt(grid, from)) {
+        continue;
+      }
+      const pos = centerOf(grid, tile);
+      const distance = (pos.x - from.x) ** 2 + (pos.y - from.y) ** 2;
+      if (distance < (nearest?.distance ?? within * within)) nearest = { pos, distance };
+    }
+  }
+  return nearest?.pos;
+}
+
 /** Contact is allowed, overlap is not. Covers the rounding of saved positions. */
-const CONTACT = 1e-4;
+export const CONTACT = 1e-4;
 
 /** True when a circle at this point touches no solid tile. */
 export function fits(grid: Grid, { x, y }: Vec2, radius: number): boolean {

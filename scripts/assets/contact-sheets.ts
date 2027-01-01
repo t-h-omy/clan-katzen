@@ -9,6 +9,12 @@ import type { Pose } from '../../src/game/presentation/cat/pose.ts';
 import { DIRECTIONS, POSE_FRAMES } from '../../src/game/presentation/cat/pose.ts';
 import type { Raster } from '../../src/game/presentation/cat/render.ts';
 import { renderCat, renderPortrait } from '../../src/game/presentation/cat/render.ts';
+import {
+  CRITTER_FRAMES,
+  CRITTER_KINDS,
+  paintCritter,
+} from '../../src/game/presentation/world/critters.ts';
+import type { CritterPose } from '../../src/game/presentation/world/critters.ts';
 import { paintProp, PROP_KINDS, VARIANTS } from '../../src/game/presentation/world/props.ts';
 import { paintThing, THING_KINDS } from '../../src/game/presentation/world/things.ts';
 import { encodePng } from './png.ts';
@@ -138,4 +144,18 @@ save(
     paintThing(kind, { dot: 1, isOld: true }).raster,
   ]),
   6,
+);
+save(
+  'world-critters',
+  CRITTER_KINDS.flatMap((kind) =>
+    (Object.keys(CRITTER_FRAMES) as CritterPose[]).map((pose) =>
+      DIRECTIONS.flatMap((direction) =>
+        Array.from(
+          { length: CRITTER_FRAMES[pose] },
+          (_, frame) => paintCritter(kind, pose, direction, frame).raster,
+        ),
+      ),
+    ),
+  ),
+  4,
 );

@@ -1,7 +1,8 @@
-import type { ContentPack, Effect, Objective, Place, Proof, QuestDef } from './content.ts';
+import type { ContentPack, Place } from './content.ts';
 import { HABITS } from './content.ts';
 import { isAppearance, isCoatVisible } from './creator.ts';
 import { HERBS, PREY_KINDS, ZONE_IDS } from './state.ts';
+import { validateQuests } from './validate-quests.ts';
 import { validateTalk } from './validate-talk.ts';
 
 /** Lists every broken reference or value. An empty list means the pack is usable. */
@@ -25,24 +26,20 @@ export function validateContent(pack: ContentPack): string[] {
     'prey',
     pack.prey.map(({ id }) => id),
   );
+  // Both kinds of cats speak and are drawn, so they share their IDs.
   const npcs = unique(
     'npc',
-    pack.npcs.map(({ id }) => id),
-  );
-  const quests = unique(
-    'quest',
-    pack.quests.map(({ id }) => id),
+    [...pack.npcs, ...pack.strangers].map(({ id }) => id),
   );
   const idsOf = (places: readonly Place[]) => places.map(({ id }) => id);
-  const sockets = unique('socket', idsOf([...pack.pois, ...pack.sockets]));
-  const markers = unique('marker', idsOf(pack.markers));
+  unique('socket', idsOf([...pack.pois, ...pack.sockets]));
+  unique('marker', idsOf(pack.markers));
   unique('herbSpot', idsOf(pack.herbSpots));
   unique('spawn', idsOf(pack.spawns));
   unique(
     'portal',
     pack.portals.map(({ id }) => id),
   );
-  const encounters = unique('encounter', pack.encounters);
 
   const reference = (path: string, family: string, known: Set<string>, id: string) => {
     if (!known.has(id)) report(path, `unknown ${family} ${id}`);
@@ -109,10 +106,16 @@ export function validateContent(pack: ContentPack): string[] {
 
   for (const herb of HERBS) text('herb', `herb.${herb}`);
 
-  for (const { id, nameKey, roleKey, mentorOf, nest, post, habit, look, seat } of pack.npcs) {
+  for (const { id, nameKey, roleKey, look, clan } of [...pack.npcs, ...pack.strangers]) {
     const path = `npc:${id}`;
     text(path, nameKey);
     text(path, roleKey);
+    if (!isAppearance(look) || !isCoatVisible(look)) report(path, 'coat cannot be drawn');
+    const isStranger = pack.strangers.some((cat) => cat.id === id);
+    if ((clan === 'thunder') === isStranger) report(path, 'listed with the wrong cats');
+  }
+  for (const { id, mentorOf, nest, post, habit, seat } of pack.npcs) {
+    const path = `npc:${id}`;
     for (const pupil of mentorOf) if (pupil !== 'player') reference(path, 'npc', npcs, pupil);
     const home = pack.sockets.find((socket) => socket.id === nest && socket.tag === 'sleep');
     if (!home) report(path, `no nest ${nest}`);
@@ -122,7 +125,6 @@ export function validateContent(pack: ContentPack): string[] {
       else if (home && place.zone !== home.zone) report(path, `${spot} lies outside the camp`);
     }
     if (!HABITS.includes(habit)) report(path, `unknown habit ${habit}`);
-    if (!isAppearance(look) || !isCoatVisible(look)) report(path, 'coat cannot be drawn');
   }
   for (const spot of ['nest', 'post', 'seat'] as const) {
     unique(
@@ -139,127 +141,7 @@ export function validateContent(pack: ContentPack): string[] {
     text(`achievement:${id}`, textKey);
   }
   validateTalk(pack, report);
-
-  const checkProof = (path: string, proof: Proof) => {
-    switch (proof.kind) {
-      case 'move':
-      case 'crouch':
-        positive(path, proof.activeMs, true);
-        break;
-      case 'visit':
-        reference(path, 'zone', zones, proof.zone);
-        if (proof.socket !== undefined) reference(path, 'socket', sockets, proof.socket);
-        break;
-      case 'talk':
-        reference(path, 'npc', npcs, proof.npc);
-        break;
-      case 'follow':
-        reference(path, 'npc', npcs, proof.npc);
-        reference(path, 'zone', zones, proof.zone);
-        break;
-      case 'catch':
-        if (proof.prey.length === 0) report(path, 'no prey listed');
-        for (const id of proof.prey) reference(path, 'prey', prey, id);
-        break;
-      case 'deposit':
-        reference(path, 'socket', sockets, proof.destination);
-        break;
-      case 'mark':
-        if (proof.allowed.length === 0) report(path, 'no marker listed');
-        for (const id of proof.allowed) reference(path, 'marker', markers, id);
-        break;
-      case 'inspect':
-        reference(path, 'socket', sockets, proof.socket);
-        if (proof.scentMs !== 0) positive(path, proof.scentMs, true);
-        break;
-      case 'encounter':
-        reference(path, 'encounter', encounters, proof.encounter);
-        break;
-      case 'choice':
-      case 'scent':
-      case 'consume':
-      case 'sleep':
-        break;
-    }
-  };
-  const checkEffect = (path: string, effect: Effect) => {
-    if (effect.kind === 'bond') reference(path, 'npc', npcs, effect.npc);
-    if (effect.kind === 'unlock') reference(path, 'quest', quests, effect.quest);
-    if ('amount' in effect) positive(path, effect.amount, true);
-  };
-
-  const checkObjective = (path: string, { labelKey, target, proof, count }: Objective) => {
-    text(path, labelKey);
-    positive(path, target, true);
-    checkProof(path, proof);
-    const isTimed = 'activeMs' in proof;
-    if (isTimed !== (count === 'duration') || (isTimed && proof.activeMs !== target)) {
-      report(path, 'does not measure its time');
-    }
-    if (count === 'once' && target !== 1) report(path, 'counts only once');
-  };
-
-  const checkSteps = (quest: QuestDef, path: string) => {
-    const ids = unique(
-      `${path}/step`,
-      quest.steps.map(({ id }) => id),
-    );
-    if (quest.steps.length === 0) report(path, 'no steps');
-    // Progress is kept by objective for the whole quest.
-    unique(
-      `${path}/objective`,
-      quest.steps.flatMap(({ objectives }) => objectives).map(({ id }) => id),
-    );
-    for (const step of quest.steps) {
-      const at = `${path}/${step.id}`;
-      text(at, step.hintKey);
-      if (step.touchHintKey !== undefined) text(at, step.touchHintKey);
-      if (step.objectives.length === 0) report(at, 'no objectives');
-      for (const objective of step.objectives) checkObjective(`${at}/${objective.id}`, objective);
-      for (const effect of step.success) checkEffect(at, effect);
-      if (step.next !== undefined) reference(at, 'step', ids, step.next);
-    }
-
-    const reached = new Set<string>();
-    let step = quest.steps[0];
-    while (step) {
-      if (reached.has(step.id)) {
-        report(path, `steps repeat at ${step.id}`);
-        break;
-      }
-      reached.add(step.id);
-      const { next } = step;
-      step = quest.steps.find(({ id }) => id === next);
-    }
-    for (const id of ids) if (!reached.has(id)) report(`${path}/${id}`, 'unreachable step');
-  };
-  for (const quest of pack.quests) {
-    const path = `quest:${quest.id}`;
-    text(path, quest.titleKey);
-    reference(path, 'npc', npcs, quest.giver);
-    for (const id of quest.requires) reference(path, 'quest', quests, id);
-    for (const id of Object.values(quest.binds)) reference(path, 'npc', npcs, id);
-    // A cat that nothing binds could be away when the player comes to report.
-    if (!Object.values(quest.binds).includes(quest.report.npc)) report(path, 'nobody waits');
-    text(path, quest.report.hintKey);
-    text(path, quest.report.labelKey);
-    for (const effect of quest.rewards) checkEffect(path, effect);
-    checkSteps(quest, path);
-  }
-
-  const settled = new Set<string>();
-  const visit = (id: string, trail: readonly string[]) => {
-    if (settled.has(id)) return;
-    if (trail.includes(id)) {
-      report(`quest:${id}`, 'requires itself');
-      return;
-    }
-    for (const next of pack.quests.find((quest) => quest.id === id)?.requires ?? []) {
-      visit(next, [...trail, id]);
-    }
-    settled.add(id);
-  };
-  for (const { id } of pack.quests) visit(id, []);
+  validateQuests(pack, report);
 
   return problems;
 }

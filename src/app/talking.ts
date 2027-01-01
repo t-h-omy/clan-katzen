@@ -1,10 +1,11 @@
 import type { DomainFact, ModalCommand } from '../game/core/commands.ts';
 import type { ContentPack, DialogNode, DialogOption } from '../game/core/content.ts';
+import type { TextKey } from '../game/content/de.ts';
 import type { Id } from '../game/core/ids.ts';
 import type { GameState } from '../game/core/state.ts';
 import { oldestFresh } from '../game/systems/food-items.ts';
 import type { Talks } from '../game/systems/talk.ts';
-import type { Talk } from '../ui/game/port.ts';
+import type { Talk, TalkOption } from '../ui/game/port.ts';
 
 /** What is said without a question in between. */
 interface Script {
@@ -54,7 +55,7 @@ export function createTalking({
   transact,
 }: {
   dialogs: ContentPack['dialogs'];
-  talks: Pick<Talks, 'offer' | 'thanks'>;
+  talks: Pick<Talks, 'offer' | 'thanks' | 'refusal' | 'following'>;
   state: () => Readonly<GameState>;
   /** Undefined if it is not possible now. */
   transact: (command: ModalCommand) => readonly DomainFact[] | undefined;
@@ -90,6 +91,14 @@ export function createTalking({
     if (!schedule.needs[npc]?.meal) return 'possible';
     return isFed ? undefined : 'over';
   };
+  /** An answer that is not possible now stays in sight and says why. */
+  const optionsOf = ({ npc, script: { asks } }: Running): TalkOption[] =>
+    (asks?.options ?? []).map((option) => {
+      const { id, labelKey, closedKey } = option;
+      const refusal = talks.refusal(state(), npc, option);
+      const lock = refusal === 'empty' ? 'dialog.pileEmpty' : closedKey;
+      return { id, label: labelKey as TextKey, lock: refusal && (lock as TextKey) };
+    });
   const show = () => {
     turn += 1;
     const page = now?.script.pages[now.page];
@@ -108,7 +117,7 @@ export function createTalking({
             ...page,
             page: now.page + 1,
             pages: script.pages.length,
-            options: isLast(now) ? (script.asks?.options ?? []) : [],
+            options: isLast(now) ? optionsOf(now) : [],
             meal: isLast(now) ? mealOf(now) : undefined,
             bond,
             reputation,
@@ -189,9 +198,10 @@ export function createTalking({
       const asks = now?.script.asks;
       const option = asks?.options.find((other) => other.id === id);
       if (!now || !asks || !option || !isLast(now)) return true;
+      // The answer itself may change what the cat would say.
+      const next = after(talks.following(state(), now.npc, option));
       const facts = transact({ type: 'ChooseDialog', node: asks.node, choice: id });
       if (!facts) return true;
-      const next = after(option.next);
       if (!next) return false;
       start({ npc: now.npc, quest: now.quest, script: scriptOf(next), due: undefined });
       return true;

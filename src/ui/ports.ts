@@ -33,6 +33,8 @@ export const SCALES = [85, 100, 125, 150] as const;
 export const ZOOMS = [0.85, 1, 1.2] as const;
 export const HOLDS = ['hold', 'toggle'] as const;
 export const MOTIONS = ['system', 'full', 'reduced'] as const;
+/** At most so many points of every scent trail. */
+export const TRAILS = [4, 6, 8] as const;
 export interface Preferences {
   scale: (typeof SCALES)[number];
   motion: (typeof MOTIONS)[number];
@@ -41,6 +43,7 @@ export interface Preferences {
   introSeen: boolean;
   zoom: (typeof ZOOMS)[number];
   minimap: boolean;
+  trail: (typeof TRAILS)[number];
   /** New achievements show up in the game. */
   awards: boolean;
   /** The banner with the task takes a single line. */

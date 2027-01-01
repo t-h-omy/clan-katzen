@@ -1,5 +1,6 @@
 import { calendarAt, SEASONS, TICKS_PER_DAY, TICKS_PER_HOUR } from './clock.ts';
 import { APPRENTICE_SUFFIX } from './creator.ts';
+import { checkHunt, playerAction, preyActor, scent } from './check-hunt.ts';
 import type { QuestRules } from './check-quests.ts';
 import { checkQuests } from './check-quests.ts';
 import type { ContentPack } from './content.ts';
@@ -8,6 +9,23 @@ import type { Id } from './ids.ts';
 import { balanceOf, portionsOf } from './ledger.ts';
 import { STREAMS } from './rng.ts';
 import { orderReasons } from './save.ts';
+import type { Report } from './shape.ts';
+import {
+  flag,
+  integer,
+  keyed,
+  list,
+  literal,
+  number,
+  object,
+  oneOf,
+  point,
+  position,
+  record,
+  text,
+  tick,
+  vector,
+} from './shape.ts';
 import { canTrack } from './tracking.ts';
 import {
   ADDRESSES,
@@ -61,7 +79,6 @@ import type {
   SkillState,
   SpotState,
   TutorialState,
-  Vec2,
   WorldState,
   ZoneState,
 } from './state.ts';
@@ -78,115 +95,7 @@ export interface StateRules
   balanceVersion: number;
 }
 
-type Report = (path: string, message: string) => void;
-interface Check<T> {
-  (value: unknown, path: string, report: Report): void;
-  /** Never set. Ties the check to the type it covers. */
-  readonly covers?: T;
-}
-type OptionalKeys<T> = {
-  [K in keyof T]-?: undefined extends T[K] ? K : Partial<Pick<T, K>> extends Pick<T, K> ? K : never;
-}[keyof T];
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function object<T extends object>(
-  fields: { [K in keyof T]-?: Check<T[K]> },
-  ...optional: OptionalKeys<T>[]
-): Check<T> {
-  const checks = Object.entries<Check<unknown>>(fields);
-  return (value, path, report) => {
-    if (!isRecord(value)) {
-      report(path, 'expected an object');
-      return;
-    }
-    for (const key of Object.keys(value)) {
-      if (!Object.hasOwn(fields, key)) report(`${path}.${key}`, 'unknown field');
-    }
-    for (const [key, check] of checks) {
-      if (Object.hasOwn(value, key)) check(value[key], `${path}.${key}`, report);
-      else if (!(optional as string[]).includes(key)) report(`${path}.${key}`, 'missing');
-    }
-  };
-}
-
-function record<T>(check: Check<T>): Check<Record<string, T>> {
-  return (value, path, report) => {
-    if (!isRecord(value)) {
-      report(path, 'expected an object');
-      return;
-    }
-    for (const [key, entry] of Object.entries(value)) {
-      if (key === '' || key === '__proto__') report(path, 'forbidden key');
-      check(entry, `${path}.${key}`, report);
-    }
-  };
-}
-
-function keyed<K extends string, T>(keys: readonly K[], check: Check<T>): Check<Record<K, T>> {
-  const fields = Object.fromEntries(keys.map((key) => [key, check])) as Record<K, Check<T>>;
-  return object(fields as never);
-}
-
-function list<T>(check: Check<T>, max: number): Check<T[]> {
-  return (value, path, report) => {
-    if (!Array.isArray(value)) {
-      report(path, 'expected a list');
-      return;
-    }
-    if (value.length > max) report(path, `more than ${max} entries`);
-    value.forEach((entry, index) => {
-      check(entry, `${path}.${index}`, report);
-    });
-  };
-}
-
-function oneOf<T extends string>(values: readonly T[]): Check<T> {
-  return (value, path, report) => {
-    if (!(values as readonly unknown[]).includes(value)) report(path, 'unknown value');
-  };
-}
-
-function number(min: number, max: number): Check<number> {
-  return (value, path, report) => {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
-      report(path, `expected a number from ${min} to ${max}`);
-    }
-  };
-}
-
-function integer(min: number, max: number = Number.MAX_SAFE_INTEGER): Check<number> {
-  return (value, path, report) => {
-    if (!Number.isSafeInteger(value) || (value as number) < min || (value as number) > max) {
-      report(path, `expected an integer from ${min} to ${max}`);
-    }
-  };
-}
-
-const flag: Check<boolean> = (value, path, report) => {
-  if (typeof value !== 'boolean') report(path, 'expected true or false');
-};
-const text: Check<string> = (value, path, report) => {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 200) {
-    report(path, 'expected text of 1 to 200 characters');
-  }
-};
-const literal =
-  <T extends string | number>(expected: T): Check<T> =>
-  (value, path, report) => {
-    if (value !== expected) report(path, `expected ${expected}`);
-  };
-
 const percent = number(0, 100);
-const tick = integer(0);
-const vector = object<Vec2>({ x: number(-1, 1), y: number(-1, 1) });
-const position = object<Position>({
-  x: number(0, 96),
-  y: number(0, 64),
-  zone: oneOf(ZONE_IDS),
-});
 const appearance = object<Appearance>({
   baseColor: oneOf(APPEARANCE_OPTIONS.baseColor),
   pattern: oneOf(APPEARANCE_OPTIONS.pattern),
@@ -242,10 +151,15 @@ const player = object<PlayerState>(
     reputation: percent,
     prey: list(preyItem, 4),
     herbs: list(herbItem, 3),
+    species: list(oneOf(PREY_KINDS), PREY_KINDS.length),
+    scent,
+    drinkAtStep: integer(0),
+    action: playerAction,
   },
   'warriorName',
   'starvingTicks',
   'safeTicks',
+  'action',
 );
 const npc = object<NpcState>(
   {
@@ -257,7 +171,7 @@ const npc = object<NpcState>(
     gait: oneOf(GAITS),
     follow: object<FollowState>({
       moving: flag,
-      path: list(object<Vec2>({ x: number(0, 96), y: number(0, 64) }), 512),
+      path: list(point, 512),
       goal: integer(-1),
       repathAtStep: integer(0),
       farSteps: integer(0),
@@ -312,6 +226,7 @@ const quest = object<QuestInstance>(
 const zoneState = object<ZoneState>({
   population: number(0.35, 1),
   visited: flag,
+  prey: list(preyActor, 16),
   ground: list(object<GroundItem>({ item: preyItem, pos: position }), 64),
   spots: list(object<SpotState>({ id: text, readyDay: integer(1) }), 64),
 });
@@ -368,6 +283,7 @@ const shape = object<GameState>({
     stage: oneOf([...TUTORIAL_IDS, 'done']),
     clockHeld: flag,
     misses: integer(0),
+    preyAtStep: integer(0),
   }),
   schedule: object<ScheduleState>(
     {
@@ -586,6 +502,7 @@ function checkRelations(state: GameState, rules: StateRules, report: Report): vo
     }
   }
   checkSupply(state, rules, report);
+  checkHunt(state, rules, { report, instance, inside });
 
   const own = (path: string, key: string, id: Id) => {
     if (key !== id) report(path, 'key differs from ID');

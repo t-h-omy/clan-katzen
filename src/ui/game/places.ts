@@ -4,6 +4,7 @@ import type { Id } from '../../game/core/ids.ts';
 import type { ZoneId } from '../../game/core/state.ts';
 import { catOf } from './cats.ts';
 import type { Atlas, Goal, Lead, PlayView } from './port.ts';
+import { thingName } from './things.tsx';
 
 export const zoneName = (zone: ZoneId): string => text(`zone.${zone}`);
 
@@ -20,9 +21,11 @@ export function placeOf({ pois }: Atlas, id: Id) {
 export const goalName = (atlas: Atlas, { zone, place }: Goal): string =>
   place ? placeOf(atlas, place).name : zoneName(zone);
 
-/** What the arrow leads to, a place, a zone or a cat. */
-export const leadName = (atlas: Atlas, { npc, ...goal }: Lead): string =>
-  npc === undefined ? goalName(atlas, goal) : catOf(atlas, npc).name;
+/** What the arrow leads to, a place, a zone, a cat or prey. */
+export function leadName(atlas: Atlas, { npc, prey, ...goal }: Lead): string {
+  if (npc !== undefined) return catOf(atlas, npc).name;
+  return prey === undefined ? goalName(atlas, goal) : thingName(prey);
+}
 /** With the distance, or with its zone, or with the first zone on the way there. */
 export function leadText(
   atlas: Atlas,
@@ -30,7 +33,7 @@ export function leadText(
 ): string {
   if (!lead) return '';
   const place = leadName(atlas, lead);
-  const isZone = lead.place === undefined && lead.npc === undefined;
+  const isZone = (lead.place ?? lead.npc ?? lead.prey) === undefined;
   if (via && !(isZone && via === lead.zone)) {
     return text(via === lead.zone ? 'hud.goalIn' : 'hud.goalVia', { place, zone: zoneName(via) });
   }

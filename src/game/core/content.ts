@@ -60,8 +60,9 @@ export interface Place extends Vec2 {
   id: Id;
   zone: ZoneId;
 }
-/** Places that food and healing depend on. */
+/** Places that food, water and healing depend on. */
 export const PILE = 'pile';
+export const WATER = 'water';
 export const HEALER_DEN = 'healerDen';
 export const POI_ICONS = [
   'rock',
@@ -128,6 +129,8 @@ export interface PreyDef {
   rareInWinter: boolean;
   /** Stays hidden while snow falls. */
   hidesFromSnow: boolean;
+  /** Once it flees it is out of reach for every paw. */
+  canFly: boolean;
 }
 /** What a cat does where it stays. One that sleeps notices nobody. */
 export const HABITS = ['idle', 'sit', 'groom', 'sleep'] as const;
@@ -149,6 +152,19 @@ export interface NpcDef {
   habit: Habit;
   /** Its place when the clan comes together. The others stay where they are. */
   seat?: Id;
+}
+/** A cat of another clan. It is met only where a quest or an event brings it. */
+export type StrangerDef = Pick<NpcDef, 'id' | 'nameKey' | 'roleKey' | 'role' | 'clan' | 'look'>;
+/** A meeting with such a cat. */
+export interface EncounterDef {
+  id: Id;
+  npc: Id;
+  /** Where the cat waits. */
+  socket: Id;
+  /** The question that decides how it ends. */
+  node: Id;
+  /** Answers that lead to each end. */
+  outcomes: Record<Id, Id[]>;
 }
 
 /** When a line fits. Everything named must hold. */
@@ -182,6 +198,12 @@ export interface DialogOption {
   labelKey: string;
   /** Node that follows. Without one the talk is over. */
   next?: Id;
+  /** Offers this cat a portion from the pile. A cat that has eaten today only thanks. */
+  deed?: 'offerMeal';
+  /** Follows instead if the cat has already eaten. */
+  whenFed?: Id;
+  /** Shown, but nobody can choose it. The text tells why. */
+  closedKey?: string;
 }
 export interface DialogNode {
   id: Id;
@@ -208,7 +230,10 @@ export type Proof =
   | { kind: 'crouch'; activeMs: number }
   | { kind: 'catch'; prey: PreyKind[] }
   | { kind: 'deposit'; actor: 'player' | 'party'; destination: Id; freshSinceStart: boolean }
+  /** A meal for one of these cats, whether it is still hungry or not. */
+  | { kind: 'offer'; npcs: Id[] }
   | { kind: 'consume' }
+  | { kind: 'drink' }
   | { kind: 'mark'; allowed: Id[]; allowFresh: boolean }
   | { kind: 'inspect'; socket: Id; scentMs: number }
   | { kind: 'encounter'; encounter: Id; outcome: Id }
@@ -222,6 +247,10 @@ export interface Objective {
   target: number;
   count: 'once' | 'distinctTarget' | 'portions' | 'duration' | 'hits';
   since: 'questStart' | 'stepStart';
+  /** Holds nothing up. Once reached it stays open until the quest is over. */
+  isOptional?: true;
+  /** Follows at once when it is met, even if an earlier step is still open. */
+  success?: Effect[];
 }
 export type Effect =
   | { kind: 'checkpoint' }
@@ -239,6 +268,12 @@ export interface Step {
   mode: 'all' | 'any' | 'ordered';
   objectives: Objective[];
   lines: QuestLines;
+  /** This cat walks ahead to another zone and waits whenever the player falls behind. */
+  guide?: { npc: Id; zone: ZoneId };
+  /** These cats of the quest go with the player. */
+  companions?: Id[];
+  /** Where cats of the quest wait meanwhile, by cat. The others wait at their post. */
+  stations?: Record<Id, Id>;
   success: Effect[];
   /** Missing on the last step. */
   next?: Id;
@@ -250,9 +285,13 @@ export interface QuestDef {
   requires: Id[];
   /** Cats that wait for the player until the report, by the part they play. */
   binds: Record<string, Id>;
+  /** Prey that comes back for as long as the quest needs it, and the stops of its round. */
+  prey?: { kind: PreyKind; way: Id[] };
+  /** Complete, but some of its rules come later. Until then it is offered and cannot begin. */
+  isAhead?: true;
   steps: Step[];
-  /** Ends the quest once every step is done. */
-  report: { npc: Id; node: Id; hintKey: string; labelKey: string; lines: QuestLines };
+  /** Ends the quest once every step is done. Without one it ends with its last step. */
+  report?: { npc: Id; node: Id; hintKey: string; labelKey: string; lines: QuestLines };
   rewards: Effect[];
 }
 /** Earned once and for show. The rule for each is part of the game. */
@@ -262,13 +301,13 @@ export interface AchievementDef {
   textKey: string;
 }
 
-/** Encounters are listed by ID until their package owns them. */
 export interface ContentPack {
   /** Rises whenever released definitions change. */
   version: number;
   zones: ZoneDef[];
   prey: PreyDef[];
   npcs: NpcDef[];
+  strangers: StrangerDef[];
   quests: QuestDef[];
   portals: PortalDef[];
   pois: PoiDef[];
@@ -276,7 +315,7 @@ export interface ContentPack {
   markers: MarkerDef[];
   herbSpots: HerbSpotDef[];
   spawns: SpawnDef[];
-  encounters: Id[];
+  encounters: EncounterDef[];
   achievements: AchievementDef[];
   dialogs: DialogNode[];
   texts: Readonly<Record<string, string>>;

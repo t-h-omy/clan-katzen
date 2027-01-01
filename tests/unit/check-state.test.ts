@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { content } from '../../src/game/content/index.ts';
 import { checkState } from '../../src/game/core/check-state.ts';
 import { TICKS_PER_DAY } from '../../src/game/core/clock.ts';
 import { openLedger } from '../../src/game/core/ledger.ts';
-import type { DailyReport, GameState, HerbItem } from '../../src/game/core/state.ts';
+import type {
+  DailyReport,
+  GameState,
+  HerbItem,
+  PlayerAction,
+  PreyActor,
+} from '../../src/game/core/state.ts';
+import { MAX_TRAIL } from '../../src/game/core/state.ts';
+import { openQuests } from '../../src/game/systems/quests.ts';
 import { caught, freeGame, rulesForState, sliceGame, stock } from '../fixtures/game.ts';
+import { hunting } from '../fixtures/hunt.ts';
 
 const problemsOf = (state: GameState) => {
   const result = checkState(state, rulesForState);
@@ -123,6 +133,7 @@ describe('checkState on quests, bonds and achievements', () => {
       lesson(state).status = 'completed';
       state.tutorial.stage = 'T02';
       delete birch(state).binding;
+      Object.assign(state, openQuests(state, content.quests)?.patch);
     }
     return state;
   };
@@ -173,6 +184,8 @@ describe('checkState on quests, bonds and achievements', () => {
     early.quests['X'] = { ...rest, choices, id: 'X', defId: 'X', bindings: {} };
     expect(problems(early)).toContain('quests.X: begun too early');
     const late = at('over');
+    delete late.quests['T02'];
+    delete birch(late).binding;
     expect(problems(late)).toContain('quests.X: missing');
     late.quests['X'] = early.quests['X'];
     expect(problems(late)).toEqual([]);
@@ -221,6 +234,12 @@ describe('checkState on quests, bonds and achievements', () => {
       at('ready'),
       (s) => void (lesson(s).objectives['pile'] = 2),
       'quests.T01: progress on unknown objectives',
+    ],
+    [
+      'work of a step that has not begun',
+      at('walked'),
+      (s) => void (lesson(s).objectives['pile'] = 1),
+      'quests.T01: progress before its step',
     ],
     [
       'progress on something else',
@@ -314,6 +333,18 @@ describe('checkState on quests, bonds and achievements', () => {
       at('over'),
       (s) => void (s.quests['quest/1'] = { ...lesson(s), id: 'quest/1' }),
       'quests.quest/1: repeated',
+    ],
+    [
+      'a lesson that has not begun',
+      at('over'),
+      (s) => void Reflect.deleteProperty(s.quests, 'T02'),
+      'quests.T02: missing',
+    ],
+    [
+      'a guide who has left',
+      at('over'),
+      (s) => void Reflect.deleteProperty(birch(s), 'binding'),
+      'npcs.birch: does not match its quest',
     ],
     [
       'a cat that waits for something every object knows',
@@ -647,5 +678,160 @@ describe('checkState on food', () => {
     expect(problemsOf(state)).toEqual([]);
     change(state);
     expect(problemsOf(state)).toContain(problem);
+  });
+});
+
+describe('checkState on the hunt', () => {
+  const mouseOf = (s: GameState): PreyActor => {
+    const [mouse] = s.world.zones.sand.prey;
+    if (!mouse) throw new Error('no mouse');
+    return mouse;
+  };
+  const pounce = (s: GameState, startStep: number): PlayerAction => {
+    const { x, y } = s.player.pos;
+    const direction = { x: -1, y: 0 };
+    return { kind: 'pounce', id: 'attack/1', startStep, from: { x, y }, direction, length: 1.5 };
+  };
+  const tooLate = (s: GameState) => s.world.activeStep + 1201;
+  /** After half a minute of play, so that something can lie in the past. */
+  const atWork = (change: (s: GameState) => void = () => undefined) =>
+    hunting(2, (s) => {
+      Object.assign(s.world, { activeStep: 600, playedTime: 30_000 });
+      mouseOf(s).untilStep = 640;
+      change(s);
+    });
+
+  it('accepts the middle of a hunt', () => {
+    const state = atWork((s) => {
+      const { activeStep } = s.world;
+      const { x, y } = mouseOf(s).pos;
+      mouseOf(s).trail = [
+        { x: x - 1, y, step: activeStep - 20 },
+        { x, y, step: activeStep },
+      ];
+      s.player.species = ['mouse'];
+      s.player.scent = { isOn: true, step: activeStep + 160, hasFound: true };
+      s.player.drinkAtStep = activeStep + 1200;
+      s.player.action = pounce(s, activeStep - 11);
+    });
+    expect(problemsOf(state)).toEqual([]);
+  });
+
+  it.each<[string, (state: GameState) => void, string]>([
+    [
+      'prey in the camp',
+      (s) => {
+        const mouse = { ...mouseOf(s), pos: { zone: 'camp', x: 20.5, y: 20.5 } as const };
+        s.world.zones.sand.prey = [];
+        s.world.zones.camp.prey = [mouse];
+      },
+      'world.zones.camp.prey.0: no prey lives here',
+    ],
+    [
+      'prey beyond the edge of the map',
+      (s) => void (mouseOf(s).pos = { zone: 'sand', x: 65, y: 20 }),
+      'world.zones.sand.prey.0: outside its zone',
+    ],
+    [
+      'prey listed under another zone',
+      (s) => void (mouseOf(s).pos = { zone: 'oak', x: 20, y: 20 }),
+      'world.zones.sand.prey.0: listed under another zone',
+    ],
+    [
+      'the prey of an unknown quest',
+      (s) => void (mouseOf(s).quest = 'T99'),
+      'world.zones.sand.prey.0: unknown quest',
+    ],
+    [
+      'prey that never moves again',
+      (s) => void (mouseOf(s).untilStep = tooLate(s)),
+      'world.zones.sand.prey.0: waits too long',
+    ],
+    [
+      'two animals with the same number',
+      (s) => void s.world.zones.sand.prey.push({ ...mouseOf(s) }),
+      'world.zones.sand.prey.1: duplicate ID animal/',
+    ],
+    [
+      'a trail longer than any nose can follow',
+      (s) => {
+        const point = (step: number) => ({ x: 30, y: 28, step });
+        mouseOf(s).trail = Array.from({ length: MAX_TRAIL + 1 }, (_, step) => point(step));
+      },
+      `world.zones.sand.prey.0.trail: more than ${String(MAX_TRAIL)} entries`,
+    ],
+    [
+      'a trail of tomorrow',
+      (s) => void (mouseOf(s).trail = [{ x: 30, y: 28, step: s.world.activeStep + 1 }]),
+      'world.zones.sand.prey.0: trail out of order',
+    ],
+    [
+      'a trail in the wrong order',
+      (s) => {
+        const at = { x: 30, y: 28, step: s.world.activeStep };
+        mouseOf(s).trail = [at, { ...at }];
+      },
+      'world.zones.sand.prey.0: trail out of order',
+    ],
+    [
+      'a kind of prey met twice for the first time',
+      (s) => void (s.player.species = ['mouse', 'mouse']),
+      'player.species: listed twice',
+    ],
+    [
+      'a jump that should long be over',
+      (s) => void (s.player.action = pounce(s, s.world.activeStep - 41)),
+      'player.action: not at this moment',
+    ],
+    [
+      'a jump that has not begun',
+      (s) => void (s.player.action = pounce(s, s.world.activeStep + 1)),
+      'player.action: not at this moment',
+    ],
+    [
+      'a jump across half the map',
+      (s) => {
+        s.player.action = { ...pounce(s, s.world.activeStep), length: 5.5 } as PlayerAction;
+      },
+      'player.action.length: ',
+    ],
+    [
+      'a jump without a number of its own',
+      (s) => {
+        const id = `attack/${s.world.nextId}`;
+        s.player.action = { ...pounce(s, s.world.activeStep), id } as PlayerAction;
+      },
+      'player.action: unallocated ID attack/',
+    ],
+    [
+      'a nose that finds something while it rests',
+      (s) => void (s.player.scent = { isOn: false, step: 0, hasFound: true }),
+      'player.scent: finds while it rests',
+    ],
+    [
+      'a nose that says it has found nothing',
+      (s) => void Object.assign(s.player, { scent: { isOn: true, step: 700, hasFound: false } }),
+      'player.scent.hasFound',
+    ],
+    [
+      'a nose that never rests',
+      (s) => void (s.player.scent = { isOn: true, step: tooLate(s) }),
+      'player.scent: waits too long',
+    ],
+    [
+      'water that never refreshes again',
+      (s) => void (s.player.drinkAtStep = tooLate(s)),
+      'player.drinkAtStep: waits too long',
+    ],
+    [
+      'a mouse that never comes',
+      (s) => void (s.tutorial.preyAtStep = tooLate(s)),
+      'tutorial.preyAtStep: waits too long',
+    ],
+  ])('rejects %s', (_, change, problem) => {
+    const state = atWork();
+    expect(problemsOf(state)).toEqual([]);
+    change(state);
+    expect(problemsOf(state).join()).toContain(problem);
   });
 });

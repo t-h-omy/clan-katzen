@@ -50,7 +50,9 @@ describe('QUEST-02 the first lesson', () => {
     const after = game.now();
     expect(after.quests['T01']?.status).toBe('completed');
     expect(after.tutorial.stage).toBe('T02');
-    expect(after.npcs['birch']).not.toHaveProperty('binding');
+    // The next one begins at once, and its guide sets off.
+    expect(after.quests['T02']).toMatchObject({ status: 'active', stepIndex: 0 });
+    expect(after.npcs['birch']?.binding).toEqual({ kind: 'companion', id: 'T02' });
     // GDD §12.2 gives a save and no points for this lesson.
     expect(after.player).toMatchObject({ reputation, skills });
     expect(typesOf(game).filter((type) => type === 'checkpointRequested')).toHaveLength(1);
@@ -61,7 +63,7 @@ describe('QUEST-02 the first lesson', () => {
 
     expect(game.send({ type: 'Report', instance: 'T01' }).status).toBe('rejected');
     expect(game.send(accept).status).toBe('rejected');
-    expect(game.now().quests).toEqual(after.quests);
+    expect(game.now().quests['T01']).toEqual(after.quests['T01']);
   });
 
   it('lets a quick cat talk before the walk is long enough', () => {

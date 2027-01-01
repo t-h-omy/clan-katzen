@@ -1,16 +1,29 @@
 import Phaser from 'phaser';
 import { offsetOf } from '../../core/ids.ts';
-import type { SceneCat, SceneFrame } from '../../core/stage.ts';
+import type { SceneCat, SceneFrame, SceneSmell } from '../../core/stage.ts';
 import type { Vec2 } from '../../core/state.ts';
 import { DETAIL_RULES } from '../../core/terrain.ts';
 import { FrameCache } from '../cat/frame-cache.ts';
 import type { Direction, Pose } from '../cat/pose.ts';
-import { POSE_FRAMES } from '../cat/pose.ts';
+import { DIRECTIONS, POSE_FRAMES } from '../cat/pose.ts';
 import type { Raster } from '../cat/render.ts';
 import { ANCHOR, CELL, catKey, renderCat } from '../cat/render.ts';
 import { Camera } from './camera.ts';
+import type { CritterPose } from './critters.ts';
+import { CRITTER_FRAMES, CRITTER_KINDS, critterName, isCritter, paintCritter } from './critters.ts';
 import { paintGround, TILE } from './ground.ts';
 import { isFlat, paintProp, PROP_KINDS, propsOf, VARIANTS } from './props.ts';
+import {
+  drawAim,
+  drawBadge,
+  drawEffect,
+  drawNotice,
+  drawScent,
+  drawTarget,
+  drawWaypoint,
+  drawWind,
+  EFFECT_MS,
+} from './signs.ts';
 import type { ThingKind } from './things.ts';
 import { paintThing, THING_KINDS } from './things.ts';
 
@@ -22,13 +35,24 @@ const CANOPY_ALPHA = 0.3;
 const EASE_MS = 80;
 /** Tiles covered by one round of paws. */
 const STRIDE = { walk: 1.1, run: 1.9, crouch: 0.7 };
+const SMALL_STRIDE = { walk: 0.45, flee: 0.9 };
 /** Time per picture while a cat holds still. */
 const BEAT_MS = { idle: 420, sit: 900, groom: 260, sleep: 1300, eat: 230 };
+const SMALL_BEAT_MS = 280;
+/** Pixels between the paws and the ground in the middle of a jump. */
+const LEAP_HEIGHT = 7;
+/** GDD §14: a catch holds the picture for a moment. The game goes on below. */
+const FREEZE_MS = 60;
+const SCENT_FADE_MS = 150;
+/** Prey never pops up or vanishes at once. */
+const [COME_MS, GO_MS] = [300, 160];
 /** Size of a shadow, and how much of it a kit has. */
 const [SHADOW, SMALL] = [{ width: 24, height: 10 }, 0.62];
 /** Tiles a prop may reach beyond its place. */
 const REACH = 4;
-const [AMBER, INK] = [0xffd56b, 0x17241e];
+const INK = 0x17241e;
+/** Takes some color out of the world while the cat follows its nose. */
+const HAZE = { color: 0x8f9a93, alpha: 0.32 };
 const FLAT_DEPTH = -3;
 /** Below the mark, or a full pile would hide it. The front lies on what is behind it. */
 const THING_DEPTH = -2.5;
@@ -36,8 +60,10 @@ const MARK_DEPTH = -2;
 const SHADOW_DEPTH = -1;
 /** A thing rests in the middle of its mark. */
 const THING_DROP = 4;
-/** Above crowns and rocks, and this far above the paws of a cat or a kit. */
-const [BADGE_DEPTH, BADGE_HEIGHT, LOW_BADGE_HEIGHT] = [1e6, 46, 34];
+/** All above crowns and rocks. */
+const [HAZE_DEPTH, AIR_DEPTH, BADGE_DEPTH] = [1e6, 1e6 + 1, 1e6 + 2];
+/** This far above the paws of a cat or a kit. */
+const [BADGE_HEIGHT, LOW_BADGE_HEIGHT] = [46, 34];
 
 interface Standing {
   image: Phaser.GameObjects.Image;
@@ -52,8 +78,22 @@ interface Walker {
   /** Own time, so that the cats do not breathe in step. */
   lateMs: number;
 }
+interface Critter {
+  image: Phaser.GameObjects.Image;
+  pos: Vec2;
+  walked: number;
+  lateMs: number;
+  bornMs: number;
+  notice: number;
+  noticedMs: number;
+}
 
 const thingName = (kind: ThingKind, isOld: boolean) => `thing/${kind}${isOld ? '/old' : ''}`;
+/** Picture of the jump. Three of the five belong to the way through the air. */
+const leapFrame = ({ phase, share }: NonNullable<SceneCat['leap']>): number => {
+  if (phase === 'coil') return 0;
+  return phase === 'land' ? 4 : 1 + Math.min(2, Math.floor(share * 3));
+};
 /** Nearest cardinal direction. Horizontal wins on exact diagonals. */
 function directionOf({ x, y }: Vec2): Direction {
   if (Math.abs(x) >= Math.abs(y)) return x < 0 ? 'west' : 'east';
@@ -69,11 +109,24 @@ export class WorldScene extends Phaser.Scene {
   #props: Standing[] = [];
   readonly #cats = new Map<string, Walker>();
   readonly #things = new Map<string, Phaser.GameObjects.Image>();
+  readonly #prey = new Map<string, Critter>();
+  /** Has just hidden or been caught. */
+  #gone: { image: Phaser.GameObjects.Image; sinceMs: number }[] = [];
+  readonly #glides = new Map<number, Phaser.GameObjects.Image>();
+  #haze: Phaser.GameObjects.Rectangle | undefined;
+  /** Below the cats. */
   #marks: Phaser.GameObjects.Graphics | undefined;
+  /** Above everything: scents, wind and leaves, and the signs over heads. */
+  #air: Phaser.GameObjects.Graphics | undefined;
   #badge: Phaser.GameObjects.Graphics | undefined;
   #anchors = new Map<string, Vec2>();
   #frames: FrameCache<string> | undefined;
   #lastMs = 0;
+  /** The catch whose moment holds the picture. */
+  #held: number | undefined;
+  /** How far the world has given way to its scents, from 0 to 1, and what was there last. */
+  #scent = 0;
+  #smells: readonly SceneSmell[] = [];
   #shown: (Vec2 & { tile: number }) | undefined;
 
   constructor() {
@@ -100,6 +153,8 @@ export class WorldScene extends Phaser.Scene {
       this.textures.remove(key);
     });
     this.#marks = this.add.graphics().setDepth(MARK_DEPTH);
+    this.#haze = this.add.rectangle(0, 0, 1, 1, HAZE.color).setDepth(HAZE_DEPTH);
+    this.#air = this.add.graphics().setDepth(AIR_DEPTH);
     this.#badge = this.add.graphics().setDepth(BADGE_DEPTH);
     this.scene.setVisible(false);
   }
@@ -113,10 +168,10 @@ export class WorldScene extends Phaser.Scene {
       this.#shown = undefined;
       return;
     }
+    if (this.#isHeld(frame)) return;
     if (this.#zone !== frame.zone.id) this.#enter(frame);
-    const share = frame.motion
-      ? 1 - Math.exp(-Math.max(0, frame.nowMs - this.#lastMs) / EASE_MS)
-      : 1;
+    const passedMs = Math.max(0, frame.nowMs - this.#lastMs);
+    const share = frame.motion ? 1 - Math.exp(-passedMs / EASE_MS) : 1;
     this.#lastMs = frame.nowMs;
 
     const view = this.#view.update({
@@ -133,13 +188,25 @@ export class WorldScene extends Phaser.Scene {
     this.#shown = view;
     this.cameras.main.setZoom(view.tile / TILE).centerOn(view.x * TILE, view.y * TILE);
     this.#drawThings(frame);
+    this.#drawPrey(frame);
     this.#drawCats(frame, view);
     this.#drawProps(frame, view, share);
     this.#drawMarks(frame);
+    this.#drawAir(frame, view, passedMs);
     this.#drawBadge(frame);
   }
 
-  #enter({ zone, motion }: SceneFrame): void {
+  /** Draws the first picture of a catch and keeps it for its moment. */
+  #isHeld({ effects, nowMs, motion }: SceneFrame): boolean {
+    const hit = effects.find(
+      ({ kind, startMs }) => kind === 'caught' && nowMs >= startMs && nowMs < startMs + FREEZE_MS,
+    );
+    const isHeld = motion && hit !== undefined && this.#held === hit.id;
+    this.#held = hit?.id;
+    return isHeld;
+  }
+
+  #enter({ zone, motion, prey }: SceneFrame): void {
     this.#buildAtlas();
     this.#ground?.destroy();
     for (const { image } of this.#props) image.destroy();
@@ -157,6 +224,11 @@ export class WorldScene extends Phaser.Scene {
     });
     if (motion) this.cameras.main.fadeIn(220, 20, 33, 29);
     this.#zone = zone.id;
+    for (const { image } of [...this.#prey.values(), ...this.#gone]) image.destroy();
+    this.#prey.clear();
+    this.#gone = [];
+    // What is there already has not just come.
+    for (const { id, pos } of prey) this.#prey.set(id, this.#bear(id, pos, -Infinity));
   }
 
   #upload(key: string, raster: Raster): void {
@@ -181,6 +253,16 @@ export class WorldScene extends Phaser.Scene {
           name: thingName(kind, isOld),
           ...paintThing(kind, { isOld }),
         })),
+      ),
+      ...CRITTER_KINDS.flatMap((kind) =>
+        (Object.keys(CRITTER_FRAMES) as CritterPose[]).flatMap((pose) =>
+          DIRECTIONS.flatMap((direction) =>
+            Array.from({ length: CRITTER_FRAMES[pose] }, (_, at) => ({
+              name: critterName(kind, pose, direction, at),
+              ...paintCritter(kind, pose, direction, at),
+            })),
+          ),
+        ),
       ),
     ].sort((a, b) => b.raster.height - a.raster.height);
     let [x, y, row] = [0, 0, 0];
@@ -222,6 +304,52 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  #bear(id: string, pos: Vec2, bornMs: number): Critter {
+    const image = this.add.image(0, 0, ATLAS).setOrigin(0);
+    const lateMs = offsetOf(id, 1000);
+    return { image, pos, walked: 0, lateMs, bornMs, notice: 0, noticedMs: 0 };
+  }
+
+  #drawPrey({ prey, nowMs, motion }: SceneFrame): void {
+    const present = new Set(prey.map(({ id }) => id));
+    for (const [id, { image }] of this.#prey) {
+      if (present.has(id)) continue;
+      this.#gone.push({ image, sinceMs: nowMs });
+      this.#prey.delete(id);
+    }
+    this.#gone = this.#gone.filter(({ image, sinceMs }) => {
+      const left = motion ? 1 - (nowMs - sinceMs) / GO_MS : 0;
+      if (left > 0) image.setAlpha(Math.min(1, left));
+      else image.destroy();
+      return left > 0;
+    });
+    for (const { id, kind, pos, facing, gait, notice } of prey) {
+      if (!isCritter(kind)) continue;
+      const critter = this.#prey.get(id) ?? this.#bear(id, pos, nowMs);
+      this.#prey.set(id, critter);
+      critter.walked += Math.hypot(pos.x - critter.pos.x, pos.y - critter.pos.y);
+      critter.pos = pos;
+      if (critter.notice !== notice) {
+        critter.notice = notice;
+        critter.noticedMs = nowMs;
+      }
+      let pose: CritterPose = notice > 0 ? 'alert' : 'idle';
+      let phase = motion ? (nowMs + critter.lateMs) / SMALL_BEAT_MS : 0;
+      if (gait !== 'still') {
+        pose = gait;
+        phase = (critter.walked / SMALL_STRIDE[gait]) * CRITTER_FRAMES[gait];
+      }
+      const frame = Math.floor(phase) % CRITTER_FRAMES[pose];
+      const name = critterName(kind, pose, directionOf(facing), frame);
+      const anchor = this.#anchors.get(name) ?? { x: 0, y: 0 };
+      critter.image
+        .setFrame(name)
+        .setPosition(Math.round(pos.x * TILE) - anchor.x, Math.round(pos.y * TILE) - anchor.y)
+        .setDepth(pos.y * TILE)
+        .setAlpha(motion ? Math.min(1, (nowMs - critter.bornMs) / COME_MS) : 1);
+    }
+  }
+
   #isNear({ x, y }: Vec2, view: Vec2 & { tile: number }): boolean {
     const [halfWidth, halfHeight] = [this.scale.width, this.scale.height].map(
       (size) => size / view.tile / 2 + 2,
@@ -237,7 +365,8 @@ export class WorldScene extends Phaser.Scene {
       if (present.has(id)) continue;
       image.destroy();
       shadow.destroy();
-      this.#frames?.release(key);
+      // Whoever was never near enough has no picture yet.
+      if (key) this.#frames?.release(key);
       this.#cats.delete(id);
     }
     frame.cats.forEach((cat, index) => {
@@ -265,8 +394,12 @@ export class WorldScene extends Phaser.Scene {
       this.#dress(walker, cat, frame, index === 0 && frame.outline);
       const snap = (value: number) => (Math.round(value * tile) / tile) * TILE;
       const [x, y] = [snap(cat.pos.x), snap(cat.pos.y)];
+      const isUp = frame.motion && cat.leap?.phase === 'air';
+      const lift = isUp ? Math.sin((cat.leap?.share ?? 0) * Math.PI) * LEAP_HEIGHT : 0;
       // IDs decide between cats at the same height, so they never flicker.
-      walker.image.setPosition(x, y).setDepth(cat.pos.y * TILE + order.indexOf(cat.id) / 1000);
+      walker.image
+        .setPosition(x, y - lift)
+        .setDepth(cat.pos.y * TILE + order.indexOf(cat.id) / 1000);
       walker.shadow.setPosition(x, y + 1);
     });
   }
@@ -274,7 +407,10 @@ export class WorldScene extends Phaser.Scene {
   #dress(walker: Walker, cat: SceneCat, frame: SceneFrame, rim: boolean): void {
     let pose: Pose = 'idle';
     let phase = 0;
-    if (cat.moving || cat.gait === 'crouch') {
+    if (cat.leap) {
+      pose = 'pounce';
+      phase = leapFrame(cat.leap);
+    } else if (!cat.rest && (cat.moving || cat.gait === 'crouch')) {
       const gait = cat.gait === 'crouch' ? 'crouch' : cat.gait === 'sprint' ? 'run' : 'walk';
       pose = gait;
       if (cat.moving) phase = Math.floor((walker.walked / STRIDE[gait]) * POSE_FRAMES[gait]);
@@ -310,7 +446,9 @@ export class WorldScene extends Phaser.Scene {
     ];
     const [cx, cy] = [view.x * TILE, view.y * TILE];
     const hidden = frame.cats.map(({ pos }) => ({ x: pos.x * TILE, y: pos.y * TILE }));
-    if (frame.target) hidden.push({ x: frame.target.x * TILE, y: frame.target.y * TILE });
+    for (const sight of [frame.target, frame.aim?.target]) {
+      if (sight) hidden.push({ x: sight.x * TILE, y: sight.y * TILE });
+    }
     for (const { image, isCanopy } of this.#props) {
       const near = Math.abs(image.x - cx) < halfWidth && Math.abs(image.y - cy) < halfHeight;
       image.setVisible(near);
@@ -325,57 +463,82 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  /** Points down at the cat with whom the quest goes on. */
-  #drawBadge({ cats, nowMs, motion }: SceneFrame): void {
-    const badge = this.#badge;
-    if (!badge) return;
-    badge.clear();
-    const cat = cats.find(({ isSought }) => isSought);
-    if (!cat) return;
-    const float = motion ? Math.sin(nowMs / 320) * 2 : 0;
-    const x = cat.pos.x * TILE;
-    const y = cat.pos.y * TILE - (cat.young ? LOW_BADGE_HEIGHT : BADGE_HEIGHT) + float;
-    for (const [color, grow] of [
-      [INK, 3],
-      [AMBER, 0],
-    ] as const) {
-      badge.fillStyle(color, 1);
-      badge.fillTriangle(x - 8 - grow, y - 5 - grow, x + 8 + grow, y - 5 - grow, x, y + 7 + grow);
-      badge.fillCircle(x, y - 11, 3 + grow);
-    }
-  }
-
-  #drawMarks({ target, waypoint, nowMs, motion }: SceneFrame): void {
+  /** What lies on the ground: the target, the way and where a jump would end. */
+  #drawMarks(frame: SceneFrame): void {
     const marks = this.#marks;
     if (!marks) return;
     marks.clear();
-    if (target) {
-      const swell = motion ? Math.sin(nowMs / 260) * 1.5 : 0;
-      for (const [color, width] of [
-        [INK, 5],
-        [AMBER, 2],
-      ] as const) {
-        marks.lineStyle(width, color, 1);
-        marks.strokeEllipse(target.x * TILE, target.y * TILE, 34 + swell * 2, 18 + swell);
-      }
+    const { target, waypoint, aim, cats } = frame;
+    if (target) drawTarget(marks, target, frame);
+    if (waypoint) drawWaypoint(marks, waypoint);
+    if (aim && cats[0]) drawAim(marks, cats[0].pos, aim);
+  }
+
+  /** Everything that floats: scents, wind, leaves and what glides to the pile. */
+  #drawAir(frame: SceneFrame, view: Vec2 & { tile: number }, passedMs: number): void {
+    const { nowMs, motion, smells, wind, effects, cats } = frame;
+    const [air, haze, player] = [this.#air, this.#haze, cats[0]];
+    if (!air || !haze || !player) return;
+    air.clear();
+    const change = passedMs / SCENT_FADE_MS;
+    this.#scent = Math.min(1, Math.max(0, this.#scent + (smells ? change : -change)));
+    if (smells) this.#smells = smells;
+    const strength = this.#scent;
+    const outlook = {
+      x: view.x,
+      y: view.y,
+      width: this.scale.width / view.tile,
+      height: this.scale.height / view.tile,
+    };
+    haze
+      .setVisible(strength > 0)
+      .setPosition(view.x * TILE, view.y * TILE)
+      .setDisplaySize((outlook.width + 2) * TILE, (outlook.height + 2) * TILE)
+      .setAlpha(HAZE.alpha * strength);
+    if (wind) drawWind(air, wind, outlook, { nowMs, motion, strength });
+    if (strength > 0) drawScent(air, player.pos, this.#smells, { nowMs, motion, strength });
+    for (const effect of effects) {
+      drawEffect(air, effect, { sinceMs: nowMs - effect.startMs, motion });
     }
-    if (waypoint) {
-      const [x, y] = [waypoint.x * TILE, waypoint.y * TILE];
-      for (const [color, grow] of [
-        [INK, 2],
-        [AMBER, 0],
-      ] as const) {
-        marks.fillStyle(color, 1);
-        marks.fillEllipse(x, y + 3, 10 + grow, 8 + grow);
-        for (const [dx, dy] of [
-          [-7, -3],
-          [-2.5, -7],
-          [2.5, -7],
-          [7, -3],
-        ] as const) {
-          marks.fillCircle(x + dx, y + dy, 2.2 + grow / 2);
-        }
-      }
+    this.#drawGlides(frame);
+  }
+
+  /** A delivered piece flies to the pile. Without motion it just lies there. */
+  #drawGlides({ effects, nowMs, motion }: SceneFrame): void {
+    const running = new Set<number>();
+    for (const { id, pos, glide, startMs, kind } of motion ? effects : []) {
+      const share = (nowMs - startMs) / EFFECT_MS[kind];
+      if (!glide || share < 0 || share >= 1) continue;
+      running.add(id);
+      const name = thingName(glide.kind, false);
+      const image =
+        this.#glides.get(id) ?? this.add.image(0, 0, ATLAS, name).setOrigin(0).setDepth(AIR_DEPTH);
+      this.#glides.set(id, image);
+      const anchor = this.#anchors.get(name) ?? { x: 0, y: 0 };
+      const eased = share * share * (3 - 2 * share);
+      const height = 10 + Math.sin(share * Math.PI) * 16;
+      image.setPosition(
+        (pos.x + (glide.to.x - pos.x) * eased) * TILE - anchor.x,
+        (pos.y + (glide.to.y - pos.y) * eased) * TILE - anchor.y - height * (1 - share),
+      );
+    }
+    for (const [id, image] of this.#glides) {
+      if (running.has(id)) continue;
+      image.destroy();
+      this.#glides.delete(id);
+    }
+  }
+
+  /** Signs above heads: with whom the quest goes on, and what the prey has noticed. */
+  #drawBadge(frame: SceneFrame): void {
+    const badge = this.#badge;
+    if (!badge) return;
+    badge.clear();
+    const cat = frame.cats.find(({ isSought }) => isSought);
+    if (cat) drawBadge(badge, cat.pos, cat.young ? LOW_BADGE_HEIGHT : BADGE_HEIGHT, frame);
+    for (const { id, pos, notice } of frame.prey) {
+      const sinceMs = frame.nowMs - (this.#prey.get(id)?.noticedMs ?? 0);
+      if (notice > 0) drawNotice(badge, pos, notice as 1 | 2, { sinceMs, motion: frame.motion });
     }
   }
 }

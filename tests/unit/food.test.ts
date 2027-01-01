@@ -6,11 +6,12 @@ import type { FactDraft, ModalCommand } from '../../src/game/core/commands.ts';
 import { portionsOf } from '../../src/game/core/ledger.ts';
 import type { GameState, Position, PreyItem, Vec2 } from '../../src/game/core/state.ts';
 import { ZONE_IDS } from '../../src/game/core/state.ts';
-import { createFood, MAX_ON_GROUND } from '../../src/game/systems/food.ts';
+import { createFood } from '../../src/game/systems/food.ts';
+import { MAX_ON_GROUND } from '../../src/game/systems/ground.ts';
 import { isLegal } from '../../src/game/world/recover.ts';
 import { standsAt } from '../../src/game/world/validate-maps.ts';
 import { createWorld } from '../../src/game/world/world.ts';
-import { caught, freeGame, rulesForState, stock } from '../fixtures/game.ts';
+import { caught, finishTraining, freeGame, rulesForState, stock } from '../fixtures/game.ts';
 
 const world = createWorld(content);
 const food = createFood(balance, content, world);
@@ -324,7 +325,8 @@ describe('FOOD-02 eating', () => {
     expect(act(poor, eat(first)).state.player.reputation).toBe(0);
 
     const training = hungry();
-    training.tutorial.stage = 'T03';
+    training.quests = {};
+    finishTraining(training, 'T03');
     expect(food.doubts(training, 'bag')).toEqual({ short: true, penalty: 0, full: false });
     refuses(training, { ...eat(first), confirmed: false } as ModalCommand);
     expect(act(training, eat(first)).state).toMatchObject({
@@ -404,6 +406,55 @@ describe('FOOD-01 a portion for one cat', () => {
   });
 });
 
+describe('a meal that the player offers from the pile', () => {
+  const offered = (state: GameState, id: string) => {
+    const change = food.offer(state, id);
+    if (!change) return undefined;
+    const next = { ...state, ...change.patch };
+    const checked = checkState(structuredClone(next), rulesForState);
+    expect(checked.ok ? [] : checked.problems).toEqual([]);
+    return { next, facts: change.facts ?? [] };
+  };
+
+  it('is the meal of the day for a hungry cat, from the oldest piece', () => {
+    const state = atPile(3, { hungry: true });
+    const [oldest] = state.freshKill;
+    expect(food.offerTo(state, 'elder1')).toBe('eats');
+    const { next, facts } = offered(state, 'elder1') ?? {};
+    expect(next?.npcs['elder1']?.fedToday).toBe(true);
+    expect(next?.schedule.needs['elder1']?.meal).toEqual({ tick: state.tick, itemId: oldest?.id });
+    expect(portionsOf(next?.freshKill ?? [])).toBe(2);
+    // The common meal books it like any other, so the day still adds up.
+    expect(next?.schedule.daily).toMatchObject({ eaten: { clan: 1 }, direct: { clan: 0 } });
+    expect(facts).toEqual([
+      { type: 'mealOffered', actor: 'player', payload: { npc: 'elder1', itemId: oldest?.id } },
+      { type: 'fed', actor: 'elder1', payload: { npc: 'elder1', itemId: oldest?.id } },
+      {
+        type: 'stockChanged',
+        actor: 'player',
+        payload: { before: 3, after: 2, cause: 'clanMeal' },
+      },
+    ]);
+  });
+
+  it('costs nothing for one that has eaten, even beside an empty pile', () => {
+    for (const portions of [3, 0]) {
+      const state = atPile(portions);
+      expect(food.offerTo(state, 'elder1')).toBe('thanks');
+      const { next, facts } = offered(state, 'elder1') ?? {};
+      expect(next).toEqual(state);
+      expect(facts).toEqual([{ type: 'mealOffered', actor: 'player', payload: { npc: 'elder1' } }]);
+    }
+  });
+
+  it('cannot come from an empty pile and is for the own clan only', () => {
+    const state = atPile(0, { hungry: true });
+    expect(food.offerTo(state, 'elder1')).toBe('empty');
+    expect(offered(state, 'elder1')).toBeUndefined();
+    expect(offered(atPile(3), 'windWarrior2')).toBeUndefined();
+  });
+});
+
 describe('dropping', () => {
   it('refuses foreign pieces and a zone that is already full of prey', () => {
     const state = atPile(3);
@@ -422,11 +473,11 @@ describe('dropping', () => {
   });
 
   /** What lies there after so many pieces were dropped one after the other. */
-  const dropAt = (pos: Position, count: number) => {
+  const dropAt = (pos: Position, count: number, drift = 0) => {
     let state = atPile(3);
-    state.player.pos = pos;
     for (let done = 0; done < count; done += 1) {
       state = structuredClone(state);
+      state.player.pos = { ...pos, x: pos.x + done * drift };
       const [piece] = carry(state, caught(state));
       state = act(state, { type: 'Drop', item: piece?.id ?? '' }).state;
     }
@@ -438,8 +489,11 @@ describe('dropping', () => {
     const places = dropAt(middle, 9);
     expect(places[0]).toEqual(middle);
     for (const place of places) expect(apart(place, middle)).toBeLessThan(reach);
-    const distances = places.flatMap((a, at) => places.slice(at + 1).map((b) => apart(a, b)));
-    expect(Math.min(...distances)).toBeGreaterThan(0.5);
+    const closest = (spots: readonly Position[]) =>
+      Math.min(...spots.flatMap((a, at) => spots.slice(at + 1).map((b) => apart(a, b))));
+    expect(closest(places)).toBeGreaterThan(0.5);
+    // A cat that has gone on a little does not cover the last ones either.
+    expect(closest(dropAt(middle, 6, 0.3))).toBeGreaterThan(0.5);
     // From then on pieces share the spot at the cat's own paws.
     expect(dropAt(middle, 11).slice(9)).toEqual([middle, middle]);
   });

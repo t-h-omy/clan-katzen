@@ -112,10 +112,10 @@ export function App({ host }: { host: CanvasHost }) {
     };
   }, [host, frames]);
 
-  const { outline, sprint, sneak, zoom, awards } = preferences;
+  const { outline, sprint, sneak, zoom, awards, trail } = preferences;
   const options = useMemo(
-    (): PlayOptions => ({ sprint, sneak, zoom, outline, awards, motion: !reduced }),
-    [sprint, sneak, zoom, outline, awards, reduced],
+    (): PlayOptions => ({ sprint, sneak, zoom, outline, awards, trail, motion: !reduced }),
+    [sprint, sneak, zoom, outline, awards, trail, reduced],
   );
   useEffect(() => {
     game?.configure(options);

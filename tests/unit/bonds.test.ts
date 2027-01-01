@@ -3,17 +3,13 @@ import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import { checkState } from '../../src/game/core/check-state.ts';
 import type { DomainFact } from '../../src/game/core/commands.ts';
+import { reached } from '../../src/game/core/levels.ts';
 import type { GameState, NpcState } from '../../src/game/core/state.ts';
 import { MAX_MEMORIES } from '../../src/game/core/state.ts';
 import { createAchievements, GUARDED } from '../../src/game/systems/achievements.ts';
 import { createBonds } from '../../src/game/systems/bonds.ts';
 import { maxStamina } from '../../src/game/systems/motion.ts';
-import {
-  changeBond,
-  changeReputation,
-  gainXp,
-  reached,
-} from '../../src/game/systems/progression.ts';
+import { changeBond, changeReputation, gainXp } from '../../src/game/systems/progression.ts';
 import { factOf } from '../fixtures/facts.ts';
 import { rulesForState, sliceGame } from '../fixtures/game.ts';
 

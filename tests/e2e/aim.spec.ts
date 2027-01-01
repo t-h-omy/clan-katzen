@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { content } from '../../src/game/content/index.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { atDen } from '../fixtures/den.ts';
 import { lay } from '../fixtures/game.ts';
 import { button, importSave, saveOf, settled } from './helpers.ts';
 import { atOnce, hudOf, middle, spotOf, startWalk } from './steering.ts';
+import { test } from './test.ts';
 
 const promptOf = (page: Page) => page.locator('.prompt');
 const carries = (page: Page, count: number) =>

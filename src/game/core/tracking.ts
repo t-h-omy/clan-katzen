@@ -1,15 +1,15 @@
 import type { ContentPack } from './content.ts';
-import type { GameState, MapTarget, WorldState, ZoneId } from './state.ts';
+import type { GameState, MapTarget, ZoneState, ZoneId } from './state.ts';
 
 /** The first day stays in the camp and the training hollow. */
 export const isOpenZone = ({ tutorial }: Readonly<GameState>, zone: ZoneId): boolean =>
   !['T01', 'T02', 'T03'].includes(tutorial.stage) || zone === 'camp' || zone === 'sand';
 
+/** Where the player has been. */
+export type Visits = Readonly<Record<ZoneId, Pick<ZoneState, 'visited'>>>;
+
 /** Visited zones and those behind their passages. */
-export function knownZones(
-  atlas: Pick<ContentPack, 'zones'>,
-  zones: WorldState['zones'],
-): Set<ZoneId> {
+export function knownZones(atlas: Pick<ContentPack, 'zones'>, zones: Visits): Set<ZoneId> {
   const known = atlas.zones.filter(({ id }) => zones[id].visited);
   return new Set(known.flatMap(({ id, edges }) => [id, ...edges]));
 }

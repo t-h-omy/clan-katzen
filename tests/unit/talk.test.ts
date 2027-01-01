@@ -3,12 +3,16 @@ import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import { portionsOf } from '../../src/game/core/ledger.ts';
 import type { GameState, NpcState } from '../../src/game/core/state.ts';
+import { createFood } from '../../src/game/systems/food.ts';
 import { createQuests } from '../../src/game/systems/quests.ts';
 import { createTalks } from '../../src/game/systems/talk.ts';
+import { createWorld } from '../../src/game/world/world.ts';
 import { caught, freeGame, sliceGame, stock } from '../fixtures/game.ts';
+import { lessonStep } from '../fixtures/hunt.ts';
 
 const quests = createQuests(content, balance);
-const talks = createTalks(content, balance, quests.lineOf);
+const food = createFood(balance, content, createWorld(content));
+const talks = createTalks(content, balance, quests.lineOf, food);
 const [critical = 0, , good = 0] = balance.food.bands;
 const cat = ({ npcs }: GameState, id: string): NpcState => {
   const found = npcs[id];
@@ -165,7 +169,8 @@ describe('what a cat says', () => {
     const thanks = content.dialogs.find(({ id }) => id === 'reed.thanks');
     if (!thanks) throw new Error('no thanks');
     const rescue = { ...thanks, id: 'reed.rescue', when: { remembers: 'rescued' } };
-    const richer = createTalks({ dialogs: [rescue, ...content.dialogs] }, balance, () => undefined);
+    const dialogs = [rescue, ...content.dialogs];
+    const richer = createTalks({ dialogs }, balance, () => undefined, food);
     const state = quietDay(6);
     cat(state, 'reed').memories = ['rescued', 'fed'].map((result) => ({
       day: 6,
@@ -240,6 +245,69 @@ describe('what a cat says', () => {
       isDue: false,
     });
     expect(talks.offer(state, 'nobody')).toBeUndefined();
+  });
+});
+
+describe('QUEST-02 offering a meal in a talk', () => {
+  const hungry = (portions = 5) => {
+    const state = lessonStep('T03', 'feed', 'pile');
+    stock(state, portions);
+    standBeside(state, 'elder1');
+    return state;
+  };
+  const answer = (state: GameState, id: string) => {
+    const option = talks.offer(state, 'elder1')?.node.options?.find((one) => one.id === id);
+    if (!option) throw new Error(`no answer ${id}`);
+    return option;
+  };
+  const choose = (choice: string) =>
+    ({ type: 'ChooseDialog', node: 'T03.elder1', choice }) as const;
+
+  it('feeds the cat with the answer, and the cat says so', () => {
+    const state = hungry();
+    expect(talks.offer(state, 'elder1')).toMatchObject({ quest: 'T03', isDue: true });
+    const offer = answer(state, 'offer');
+    expect(talks.refusal(state, 'elder1', offer)).toBeUndefined();
+    // Read before the answer, because afterwards everybody has eaten.
+    expect(talks.following(state, 'elder1', offer)).toBe(offer.next);
+    const change = talks.modal(state, choose('offer'));
+    expect(change?.facts?.map(({ type }) => type)).toEqual([
+      'npcTalked',
+      'choiceMade',
+      'mealOffered',
+      'fed',
+      'stockChanged',
+    ]);
+    expect(portionsOf(change?.patch?.freshKill ?? [])).toBe(4);
+  });
+
+  it('has other words for a cat that has already eaten', () => {
+    const state = hungry();
+    state.schedule.needs['elder1'] = { meal: { tick: state.tick, itemId: 'prey/1' } };
+    state.schedule.daily.direct.clan = 1;
+    cat(state, 'elder1').fedToday = true;
+    const offer = answer(state, 'offer');
+    expect(offer.whenFed).not.toBe(offer.next);
+    expect(talks.following(state, 'elder1', offer)).toBe(offer.whenFed);
+    expect(talks.modal(state, choose('offer'))?.patch).toBeUndefined();
+  });
+
+  it('is closed while the pile is empty, and nobody has to offer anything', () => {
+    const state = hungry(0);
+    expect(talks.refusal(state, 'elder1', answer(state, 'offer'))).toBe('empty');
+    expect(talks.modal(state, choose('offer'))).toBeUndefined();
+    const later = answer(state, 'later');
+    expect(talks.refusal(state, 'elder1', later)).toBeUndefined();
+    expect(talks.modal(state, choose('later'))?.facts?.map(({ type }) => type)).toEqual([
+      'npcTalked',
+      'choiceMade',
+    ]);
+  });
+
+  it('knows answers that are closed for now', () => {
+    const question = content.dialogs.find(({ id }) => id === 'T04.meeting');
+    const closed = question?.options?.map((option) => talks.refusal(sliceGame(), 'birch', option));
+    expect(closed?.filter((reason) => reason === 'closed')).toHaveLength(1);
   });
 });
 

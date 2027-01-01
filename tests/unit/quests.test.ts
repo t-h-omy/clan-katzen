@@ -4,7 +4,7 @@ import { content } from '../../src/game/content/index.ts';
 import type { DomainFact, FactDraft, FactType } from '../../src/game/core/commands.ts';
 import type { Effect, Objective, QuestDef, Step } from '../../src/game/core/content.ts';
 import { openObjectives } from '../../src/game/core/quests.ts';
-import type { GameState, NpcState, Vec2 } from '../../src/game/core/state.ts';
+import type { GameState, NpcState, PreyKind, Vec2 } from '../../src/game/core/state.ts';
 import { onlyNew } from '../../src/game/systems/compose.ts';
 import { createQuests, joinLessons, openQuests } from '../../src/game/systems/quests.ts';
 import { createSession } from '../../src/game/systems/session.ts';
@@ -359,7 +359,7 @@ describe('QUEST-01 objectives', () => {
   });
 
   it.each<[string, Partial<Objective> | Effect]>([
-    ['scent', { proof: { kind: 'scent' } }],
+    ['mark', { proof: { kind: 'mark', allowed: [], allowFresh: true } }],
     ['counting distinctTarget', { count: 'distinctTarget' }],
     ['unlock', { kind: 'unlock', quest: 'Q' }],
   ])('refuses to start with a quest that nobody can finish: %s', (problem, change) => {
@@ -522,7 +522,9 @@ describe('QUEST-01 reports and rewards', () => {
       startedTick: 4000,
       choices: { 'T01.naming': 'accept' },
     });
-    expect(npcs['birch']).not.toHaveProperty('binding');
+    // The next one begins at once and brings its guide along.
+    expect(quests['T02']).toMatchObject({ status: 'active', startedTick: 4000, stepIndex: 0 });
+    expect(npcs['birch']?.binding).toEqual({ kind: 'companion', id: 'T02' });
   });
 
   it('follows a quest under way and forgets it with the report', () => {
@@ -585,6 +587,285 @@ describe('QUEST-01 reports and rewards', () => {
     expect(line('leader')).toBe('p.watch');
     game.talk('reed');
     expect(line('birch')).toBe('Q.end');
+  });
+});
+
+describe('QUEST-02 what the lessons of the hunt ask for', () => {
+  const single = (proof: Objective['proof'], more: Partial<Objective> = {}) =>
+    gameWith(quest('Q', [step('a', [goal('a', proof, more)])]));
+  const done = (game: ReturnType<typeof gameWith>) => game.of('Q').objectives['a'];
+  const transfer = { itemId: 'prey/1', portions: 2, source: 'player', destination: 'pile' };
+
+  it('a way together, which counts once both have arrived', () => {
+    const game = single({ kind: 'follow', npc: 'birch', zone: 'sand' });
+    const arrive = () => game.happen('zoneEntered', { zone: 'sand', portalId: 'x' });
+    game.set(({ player }) => (player.pos = { zone: 'sand', x: 50, y: 24 }));
+    arrive();
+    expect(done(game)).toBe(0);
+    game.set(({ npcs }) => {
+      Object.assign(npcs['birch'] ?? {}, { pos: { zone: 'sand', x: 51, y: 24 } });
+    });
+    game.move();
+    expect(done(game)).toBe(1);
+  });
+
+  it('the nose, sneaking on four paws and a catch of the right kind', () => {
+    const nose = single({ kind: 'scent' });
+    // It is not enough to put the nose into the wind.
+    nose.happen('scentChanged', { on: true });
+    nose.happen('scentChanged', { on: false });
+    expect(done(nose)).toBe(0);
+    nose.happen('smelled', { source: 'animal/1' });
+    expect(done(nose)).toBe(1);
+
+    const time = { target: 100, count: 'duration' } as const;
+    const sneak = single({ kind: 'crouch', activeMs: 100 }, time);
+    sneak.move();
+    expect(done(sneak)).toBe(0);
+    sneak.set(({ player }) => (player.gait = 'crouch'));
+    sneak.move();
+    expect(done(sneak)).toBe(50);
+    // In the air nobody sneaks, although the cat was sneaking when it jumped.
+    sneak.set(({ player }) => (player.action = { kind: 'drink', startStep: 0 }));
+    sneak.move();
+    expect(done(sneak)).toBe(50);
+
+    const some = { kind: 'catch', prey: ['mouse', 'squirrel'] } as const;
+    const hunt = single({ ...some, prey: [...some.prey] }, { target: 4, count: 'portions' });
+    const catchOf = (kind: PreyKind, portions: number, actor?: string) =>
+      hunt.happen('preyCaught', { preyId: 'animal/1', itemId: 'prey/1', kind, portions }, actor);
+    catchOf('rabbit', 3);
+    catchOf('mouse', 1, 'reed');
+    expect(done(hunt)).toBe(0);
+    catchOf('mouse', 1);
+    expect(done(hunt)).toBe(1);
+    catchOf('squirrel', 2);
+    expect(done(hunt)).toBe(3);
+  });
+
+  it('prey for the pile, old or fresh as it says', () => {
+    const deposit = (freshSinceStart: boolean) =>
+      ({ kind: 'deposit', actor: 'player', destination: 'pile', freshSinceStart }) as const;
+    const give = (game: ReturnType<typeof gameWith>, caughtAtTick: number) =>
+      game.happen('preyDeposited', { ...transfer, caughtAtTick, origin: 'prey/1' });
+    const any = single(deposit(false), { target: 3, count: 'portions' });
+    any.set(({ quests }) => Object.assign(quests['Q'] ?? {}, { startedTick: 500 }));
+    give(any, 100);
+    expect(done(any)).toBe(2);
+    // A portion that a sated cat passes on ends up there too.
+    any.happen('handedOver', transfer);
+    expect(done(any)).toBe(3);
+
+    const fresh = single(deposit(true));
+    fresh.set(({ quests }) => Object.assign(quests['Q'] ?? {}, { startedTick: 500 }));
+    give(fresh, 499);
+    fresh.happen('handedOver', transfer);
+    expect(done(fresh)).toBe(0);
+    give(fresh, 500);
+    expect(done(fresh)).toBe(1);
+  });
+
+  it('a meal for one of these cats, by a question or right from the bag', () => {
+    const offer = { kind: 'offer', npcs: ['kit1', 'elder1'] } as const;
+    const game = () => single({ ...offer, npcs: [...offer.npcs] });
+    const asked = game();
+    asked.happen('mealOffered', { npc: 'reed' });
+    asked.happen('handedOver', transfer);
+    expect(done(asked)).toBe(0);
+    // Even a cat that has already eaten is glad to be asked.
+    asked.happen('mealOffered', { npc: 'elder1' });
+    expect(done(asked)).toBe(1);
+    const given = game();
+    given.happen('handedOver', { ...transfer, destination: 'kit1' });
+    expect(done(given)).toBe(1);
+  });
+
+  it('a meal, a drink and a night', () => {
+    const eat = single({ kind: 'consume' });
+    eat.happen('consumed', transfer);
+    expect(done(eat)).toBe(1);
+    const drink = single({ kind: 'drink' });
+    drink.happen('drank', { stamina: 0 });
+    expect(done(drink)).toBe(1);
+    const sleep = single({ kind: 'sleep' });
+    sleep.happen('dayOpened', { day: 2 }, 'world');
+    expect(done(sleep)).toBe(1);
+    expect(() => {
+      single({ kind: 'deposit', actor: 'party', destination: 'pile', freshSinceStart: false });
+    }).toThrow('no rule for deposit');
+  });
+
+  it('something that has consequences at once, whatever else is still open', () => {
+    const save: Effect[] = [{ kind: 'checkpoint' }];
+    const mouse = { kind: 'catch', prey: ['mouse'] } satisfies Objective['proof'];
+    const steps = [
+      step('a', [goal('must', talkTo('reed'))], { next: 'b' }),
+      step('b', [goal('catch', mouse, { since: 'questStart', success: save })]),
+    ];
+    const game = gameWith(quest('Q', steps));
+    const caught = () => {
+      const payload = { itemId: 'prey/1', kind: 'mouse', portions: 1 } as const;
+      game.happen('preyCaught', { preyId: 'animal/1', ...payload });
+    };
+    const saves = () => game.log.filter(({ type }) => type === 'checkpointRequested').length;
+    caught();
+    expect(game.of('Q')).toMatchObject({ stepIndex: 0, objectives: { catch: 1 } });
+    expect(saves()).toBe(1);
+    // Neither once more nor when its own step comes.
+    caught();
+    game.talk('reed');
+    expect(game.of('Q').status).toBe('ready');
+    expect(saves()).toBe(1);
+  });
+
+  it('something that was already true when its quest began, with the same consequences', () => {
+    const there = goal('pile', visit('pile'), { success: [{ kind: 'checkpoint' }] });
+    const steps = [
+      step('a', [goal('must', talkTo('reed'))], { next: 'b' }),
+      step('b', [there, goal('last', talkTo('amber'))]),
+    ];
+    const game = gameWith(quest('Q', steps));
+    game.standAt(placeOf('pile'));
+    expect(game.log).toEqual([]);
+    game.talk('reed');
+    expect(game.of('Q')).toMatchObject({ stepIndex: 1, objectives: { pile: 1 } });
+    expect(game.log.map(({ type }) => type)).toContain('checkpointRequested');
+  });
+
+  const optional = { isOptional: true } as const;
+  it('something voluntary that holds nothing up and stays open until the end', () => {
+    const steps = [
+      step('a', [goal('must', talkTo('reed')), goal('may', talkTo('fern'), optional)], {
+        next: 'b',
+      }),
+      step('b', [goal('last', talkTo('amber'))]),
+    ];
+    const def = quest('Q', steps);
+    const game = gameWith(def);
+    const open = () => openObjectives(game.of('Q'), def).map(({ id }) => id);
+    expect(open()).toEqual(['must', 'may']);
+    game.talk('reed');
+    // The next step comes first now.
+    expect(game.of('Q').stepIndex).toBe(1);
+    expect(open()).toEqual(['last', 'may']);
+    game.talk('amber');
+    expect(game.of('Q').status).toBe('ready');
+    expect(open()).toEqual(['may']);
+    game.talk('fern');
+    expect(game.of('Q')).toMatchObject({ status: 'ready', objectives: { may: 1 } });
+    expect(open()).toEqual([]);
+  });
+
+  it('nothing voluntary of a step that has not begun', () => {
+    const steps = [
+      step('a', [goal('first', talkTo('reed'))], { next: 'b' }),
+      step('b', [goal('last', talkTo('amber')), goal('may', talkTo('fern'), optional)]),
+    ];
+    const def = quest('Q', steps);
+    const game = gameWith(def);
+    expect(openObjectives(game.of('Q'), def).map(({ id }) => id)).toEqual(['first']);
+    game.talk('fern');
+    expect(game.of('Q').objectives).toEqual({ first: 0, last: 0, may: 0 });
+  });
+
+  it('a lesson that ends with its last step, rewards and all', () => {
+    const { report, ...ending } = quest('T03', [step('a', [goal('a', { kind: 'sleep' })])], {
+      rewards: [{ kind: 'reputation', amount: 2 }, { kind: 'checkpoint' }],
+    });
+    expect(report).toBeDefined();
+    const next = quest('T04', [step('a', [goal('b', talkTo('reed'))])], {
+      requires: ['T03'],
+      isAhead: true,
+    });
+    const game = gameWith(ending, next);
+    game.set(({ tutorial, world }) => {
+      tutorial.stage = 'T03';
+      world.pinnedQuest = 'T03';
+    });
+    const { reputation } = game.now().player;
+    game.happen('dayOpened', { day: 2 }, 'world');
+    expect(game.of('T03').status).toBe('completed');
+    expect(game.now().tutorial.stage).toBe('T04');
+    expect(game.now().player.reputation).toBe(reputation + 2);
+    expect(game.now().world).not.toHaveProperty('pinnedQuest');
+    expect(game.now().npcs['birch']).not.toHaveProperty('binding');
+    expect(game.log.map(({ type }) => type)).toEqual([
+      'objectiveMet',
+      'questChanged',
+      'questChanged',
+      'reputationChanged',
+      'checkpointRequested',
+    ]);
+    // The next one waits for its rules. Nothing moves it and nobody can follow it.
+    expect(game.of('T04').status).toBe('available');
+    game.talk('reed');
+    expect(game.of('T04')).toMatchObject({ status: 'available', objectives: { b: 0 } });
+    expect(game.send({ type: 'Pin', quest: 'T04' })).toBeUndefined();
+    expect(game.quests.lineOf(game.now(), 'birch')).toBeUndefined();
+  });
+
+  it('a guide who walks ahead, then waits at a place, then is free', () => {
+    const steps = [
+      step('a', [goal('there', { kind: 'follow', npc: 'birch', zone: 'sand' })], {
+        guide: { npc: 'birch', zone: 'sand' },
+        next: 'b',
+      }),
+      step('b', [goal('talk', talkTo('reed'))], {
+        stations: { birch: 'lessonMentor' },
+        next: 'c',
+      }),
+      step('c', [goal('meet', talkTo('fern'))], { companions: ['birch'] }),
+    ];
+    const game = gameWith(quest('Q', steps));
+    const birch = () => game.now().npcs['birch']?.binding;
+    const role = () => [
+      game.quests.leads(game.now(), 'birch'),
+      game.quests.station(game.now(), 'birch'),
+    ];
+    expect(birch()).toEqual({ kind: 'companion', id: 'Q' });
+    expect(role()).toEqual(['sand', undefined]);
+    expect(game.quests.leads(game.now(), 'reed')).toBeUndefined();
+    // Its plan for the way belongs to the part it plays.
+    game.set(({ npcs, player }) => {
+      Object.assign(npcs['birch'] ?? {}, {
+        follow: {
+          moving: true,
+          path: [],
+          goal: -1,
+          repathAtStep: 0,
+          farSteps: 0,
+          stuckSteps: 0,
+        },
+        pos: { zone: 'sand', x: 50, y: 24 },
+      });
+      player.pos = { zone: 'sand', x: 50, y: 25 };
+    });
+    game.move();
+    expect(birch()).toEqual({ kind: 'quest', id: 'Q' });
+    expect(game.now().npcs['birch']).not.toHaveProperty('follow');
+    expect(role()).toEqual([undefined, 'lessonMentor']);
+    game.talk('reed');
+    expect(birch()).toEqual({ kind: 'companion', id: 'Q' });
+    expect(role()).toEqual([undefined, undefined]);
+    game.talk('fern');
+    // Only the report is left, so it waits at its post.
+    expect(birch()).toEqual({ kind: 'quest', id: 'Q' });
+    expect(role()).toEqual([undefined, undefined]);
+  });
+
+  it('a night that nobody may skip', () => {
+    const steps = [
+      step('a', [goal('talk', talkTo('reed'))], { next: 'b' }),
+      step('b', [goal('sleep', { kind: 'sleep' })]),
+    ];
+    const game = gameWith(quest('T03', steps));
+    game.set(({ tutorial }) => (tutorial.stage = 'T03'));
+    expect(game.quests.mayRest(game.now())).toBe(false);
+    game.talk('reed');
+    expect(game.quests.mayRest(game.now())).toBe(true);
+    // Another lesson decides about its own day.
+    game.set(({ tutorial }) => (tutorial.stage = 'T02'));
+    expect(game.quests.mayRest(game.now())).toBe(false);
   });
 });
 

@@ -1,7 +1,20 @@
-import type { ContentPack, Objective } from '../game/core/content.ts';
+import { arrivalOf } from '../game/ai/prey.ts';
+import type { Balance } from '../game/core/balance.ts';
+import type { ContentPack, Objective, QuestDef, Step } from '../game/core/content.ts';
+import { PILE, WATER } from '../game/core/content.ts';
 import type { Id } from '../game/core/ids.ts';
 import { openObjectives, REPORT, runningQuests } from '../game/core/quests.ts';
-import type { GameState, Position, QuestInstance, Vec2, ZoneId } from '../game/core/state.ts';
+import type {
+  GameState,
+  Position,
+  PreyKind,
+  QuestInstance,
+  Vec2,
+  ZoneId,
+} from '../game/core/state.ts';
+import { oldestFresh } from '../game/systems/food-items.ts';
+import { supplyOf } from '../game/systems/lesson-prey.ts';
+import { sleepingPlace } from '../game/systems/rest.ts';
 import { exitOf } from '../game/world/portals.ts';
 import { standsAt } from '../game/world/validate-maps.ts';
 import type { World } from '../game/world/world.ts';
@@ -22,12 +35,25 @@ export interface Way {
 export interface Aim {
   objective: Id;
   lead: Lead;
+  /** The cat with whom the quest goes on, even if the arrow leads elsewhere. */
+  cat?: Id;
+}
+/** The prey of a lesson, as somebody would show it who has watched it. */
+export interface Quarry {
+  /** Who would show it. */
+  mentor: Id | undefined;
+  kind: PreyKind;
+  /** Where it is, or where another one comes. */
+  pos: Position;
+  isThere: boolean;
 }
 export interface Guide {
   /** Undefined if no way leads there. */
   wayTo: (state: State, lead: Lead) => Way | undefined;
   /** What is open in this quest. Without anything that has no place of its own. */
   aimsOf: (state: State, quest: Id) => readonly Aim[];
+  /** The prey that a running quest asks for. */
+  quarry: (state: State) => Quarry | undefined;
   /** The quest that the player has chosen, or else the first one of the story. */
   followed: (state: State) => Id | undefined;
   /** Whether both look the same on the screen. */
@@ -36,27 +62,105 @@ export interface Guide {
 
 /** Running time only moves a bar. In steps, or it would redraw the display 20 times a second. */
 const BAR_STEPS = 20;
+/** After so many misses the mentor helps, GDD §12.1. */
+export const COACH_AFTER = 3;
+/** Whoever is this close to where something happens needs no arrow. */
+const NEARBY = 8;
+/** Prey this close is in the picture on every screen. */
+const IN_SIGHT = 5;
+
+const between = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Knows where a quest goes on and how to get there. */
 export function createGuide(
   world: World,
-  { pois, quests: defs, dialogs }: Pick<ContentPack, 'pois' | 'quests' | 'dialogs'>,
-  reach: number,
+  {
+    pois,
+    sockets,
+    quests: defs,
+    dialogs,
+  }: Pick<ContentPack, 'pois' | 'sockets' | 'quests' | 'dialogs'>,
+  { movement, hunt }: Pick<Balance, 'movement' | 'hunt'>,
 ): Guide {
-  const endsOf = ({ zone, place, npc, pos }: Lead): Position[] => {
-    if (npc !== undefined) return pos ? [{ zone, ...pos }] : [];
+  const reach = movement.interactionRange;
+  const endsOf = ({ zone, place, npc, prey, pos }: Lead): Position[] => {
+    if (npc !== undefined || prey !== undefined) return pos ? [{ zone, ...pos }] : [];
     return pois
       .filter((poi) => (place === undefined ? poi.zone === zone : poi.id === place))
       .flatMap((poi) => standsAt(world, poi, reach).map((point) => ({ zone: poi.zone, ...point })));
   };
-
+  const toPlace = (id: Id): Lead | undefined => {
+    const place = pois.find((poi) => poi.id === id);
+    return place && { zone: place.zone, place: id };
+  };
   const toCat = ({ npcs }: State, npc: Id): Lead | undefined => {
     const cat = npcs[npc];
     if (!cat) return undefined;
     const { zone, x, y } = cat.pos;
     return { zone, npc, pos: { x, y } };
   };
-  const leadTo = (state: State, { proof }: Objective): Lead | undefined => {
+  const toPrey = ({ zone, x, y }: Position, prey: PreyKind): Lead => ({
+    zone,
+    prey,
+    pos: { x, y },
+  });
+  const isWithin = ({ player }: State, { zone, x, y }: Position, tiles: number) =>
+    player.pos.zone === zone && between(player.pos, { x, y }) <= tiles;
+
+  const roundOf = ({ prey }: QuestDef): Position[] =>
+    (prey?.way ?? []).flatMap((stop) => sockets.filter((place) => place.id === stop));
+  const quarryOf = (state: State, def: QuestDef): Quarry | undefined => {
+    const way = roundOf(def);
+    const [first] = way;
+    if (!def.prey || !first) return undefined;
+    const { player, world: here } = state;
+    const animal = here.zones[first.zone].prey.find(
+      ({ quest, mode }) => quest === def.id && mode !== 'flee',
+    );
+    const isHere = player.pos.zone === first.zone;
+    const next = isHere ? arrivalOf(way, player.pos, hunt.lesson.distance) : first;
+    const pos = animal?.pos ?? next ?? first;
+    const mentor = def.report?.npc;
+    return { mentor, kind: def.prey.kind, pos, isThere: animal !== undefined };
+  };
+  /** Where the quest has its prey. In sight of it the arrow goes, unless the mentor helps. */
+  const toHunt = (state: State, def: QuestDef): Lead | undefined => {
+    const quarry = quarryOf(state, def);
+    if (!quarry) return undefined;
+    const isInSight = quarry.isThere && isWithin(state, quarry.pos, IN_SIGHT);
+    return isInSight && state.tutorial.misses < COACH_AFTER
+      ? undefined
+      : toPrey(quarry.pos, quarry.kind);
+  };
+  /** There is something to eat, in the bag or in the pile. */
+  const hasMeal = ({ player, freshKill, tick }: State) =>
+    oldestFresh([...player.prey, ...freshKill], tick) !== undefined;
+  /** The next meal: a piece that still lies somewhere, or else a new catch. */
+  const toMeal = (state: State, def: QuestDef): Lead | undefined => {
+    const supply = supplyOf(state);
+    return supply?.pos ? toPrey(supply.pos, supply.item.kind) : toHunt(state, def);
+  };
+  /** Hungry ones first, then the nearest. */
+  const toGuest = (state: State, npcs: readonly Id[]): Lead | undefined => {
+    const { npcs: cats, player, schedule } = state;
+    const [guest] = npcs
+      .flatMap((id) => {
+        const cat = cats[id];
+        if (!cat) return [];
+        const isHere = cat.pos.zone === player.pos.zone;
+        const distance = isHere ? between(cat.pos, player.pos) : Infinity;
+        return [{ id, distance, hasEaten: schedule.needs[id]?.meal !== undefined }];
+      })
+      .sort((a, b) => Number(a.hasEaten) - Number(b.hasEaten) || a.distance - b.distance);
+    return guest && toCat(state, guest.id);
+  };
+
+  const leadTo = (
+    state: State,
+    { proof }: Objective,
+    def: QuestDef,
+    step: Step | undefined,
+  ): Lead | undefined => {
     switch (proof.kind) {
       case 'visit': {
         const { zone, socket } = proof;
@@ -64,12 +168,43 @@ export function createGuide(
           ? { zone, place: socket }
           : { zone };
       }
+      case 'follow': {
+        // Whoever has lost the guide has to fetch it first.
+        const cat = toCat(state, proof.npc);
+        return cat?.zone === state.player.pos.zone ? { zone: proof.zone } : cat;
+      }
       case 'talk':
         return toCat(state, proof.npc);
       case 'choice': {
         const asked = dialogs.find(({ id }) => id === proof.node);
         return asked && toCat(state, asked.speaker);
       }
+      case 'scent':
+      case 'crouch': {
+        // The lesson takes place where the mentor waits and where its prey goes around.
+        const [mentor] = Object.keys(step?.stations ?? {});
+        const cat = mentor === undefined ? undefined : state.npcs[mentor];
+        const isAway =
+          cat && ![cat.pos, ...roundOf(def)].some((pos) => isWithin(state, pos, NEARBY));
+        if (isAway) return toCat(state, cat.id);
+        return proof.kind === 'scent' ? toHunt(state, def) : undefined;
+      }
+      case 'catch':
+        return toHunt(state, def);
+      case 'deposit': {
+        const supply = supplyOf(state);
+        return supply && !supply.pos ? toPlace(proof.destination) : toMeal(state, def);
+      }
+      case 'offer':
+        // The offer comes from the pile. What is still in the bag has to get there first.
+        if (oldestFresh(state.freshKill, state.tick)) return toGuest(state, proof.npcs);
+        return hasMeal(state) ? toPlace(PILE) : toMeal(state, def);
+      case 'consume':
+        return hasMeal(state) ? toPlace(PILE) : toMeal(state, def);
+      case 'drink':
+        return toPlace(WATER);
+      case 'sleep':
+        return toPlace(sleepingPlace(state));
       default:
         return undefined;
     }
@@ -88,7 +223,7 @@ export function createGuide(
       const next = world.portals.find(({ id }) => id === way[0]);
       if (!next) {
         const { x, y } = best.point;
-        const isSpot = lead.place !== undefined || lead.npc !== undefined;
+        const isSpot = lead.place !== undefined || lead.pos !== undefined;
         return isSpot ? { way, via: undefined, waypoint: { x, y } } : undefined;
       }
       const via = world.portals.find(({ id }) => id === next.to)?.zone;
@@ -98,14 +233,21 @@ export function createGuide(
       const task = runningQuests(state.quests, defs).find(({ quest }) => quest.id === id);
       if (!task) return [];
       const { quest, def } = task;
-      if (quest.status === 'ready') {
-        const lead = toCat(state, def.report.npc);
-        return lead ? [{ objective: REPORT, lead }] : [];
-      }
-      return openObjectives(quest, def).flatMap((objective) => {
-        const lead = leadTo(state, objective);
-        return lead ? [{ objective: objective.id, lead }] : [];
-      });
+      const end = quest.status === 'ready' && def.report && toCat(state, def.report.npc);
+      const step = def.steps[quest.stepIndex];
+      return [
+        ...(end ? [{ objective: REPORT, lead: end }] : []),
+        ...openObjectives(quest, def).flatMap((objective): Aim[] => {
+          const lead = leadTo(state, objective, def, step);
+          const { proof } = objective;
+          const cat = proof.kind === 'follow' ? { cat: proof.npc } : {};
+          return lead ? [{ objective: objective.id, lead, ...cat }] : [];
+        }),
+      ];
+    },
+    quarry(state) {
+      const task = runningQuests(state.quests, defs).find(({ def }) => def.prey);
+      return task && quarryOf(state, task.def);
     },
     followed(state) {
       const running = runningQuests(state.quests, defs).map(({ quest }) => quest.id);

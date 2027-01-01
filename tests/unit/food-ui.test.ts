@@ -57,6 +57,9 @@ function playOf({ view = {}, supply = {} }: Scene) {
     pileState: 'scarce',
     maxStamina: 100,
     quests: {},
+    scent: 'off',
+    smells: [],
+    wind: 2,
     ...view,
   } as unknown as PlayView;
   const answer: Supply = {
@@ -83,7 +86,7 @@ function playOf({ view = {}, supply = {} }: Scene) {
   };
   const play = {
     atlas: content,
-    limits: { prey: 4, herbs: 3, pile: 40, stock: 12, rationDays: 3 },
+    limits: { prey: 4, herbs: 3, pile: 40, stock: 12, rationDays: 3, jumpCost: 10, drink: 10 },
     supply: () => answer,
     view: () => shown,
     vitals: () => vitals,
@@ -216,6 +219,12 @@ describe('the pile', () => {
       ['Alles ablegen', 'off', 'Du trägst keine Beute.'],
       ['Schließen', 'on', 'first'],
     ]);
+    const lead = { zone: 'sand', prey: 'mouse', pos: { x: 36.5, y: 28.5 } } as const;
+    expect(buttonsOf(place('pile', { view: { lead } }))).toContainEqual([
+      'Alles ablegen',
+      'off',
+      'Du trägst keine Beute. Der Pfeil zeigt dir, wo du welche findest.',
+    ]);
     const full = place('pile', { view: { prey: [rabbit], pile: 40 } });
     expect(buttonsOf(full)).toContainEqual(['Alles ablegen', 'off', 'Der Haufen ist voll.']);
   });
@@ -312,7 +321,9 @@ describe('the prompt in the world', () => {
 
 describe('the line that tells what has happened', () => {
   const linesOf = (view: Partial<PlayView>) =>
-    [...hud(view).matchAll(/<p role="status"[^>]*>(.*?)<\/p>/g)].map(([, line = '']) => line);
+    [...hud(view).matchAll(/<p role="status" class="banner[^>]*>(.*?)<\/p>/g)].map(
+      ([, line = '']) => line,
+    );
   const rabbitTaken = { kind: 'prey', prey: 'rabbit', portions: 3 } as const;
   it.each<[string, Partial<PlayView>, string]>([
     ['prey', { note: rabbitTaken }, 'Kaninchen aufgenommen: 3 Portionen.'],

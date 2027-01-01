@@ -4,6 +4,7 @@ import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
 import type { DomainFact } from '../../src/game/core/commands.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { calendarTasks, createBoundary } from '../../src/game/systems/calendar.ts';
+import { integrateNeeds } from '../../src/game/systems/needs.ts';
 import { advanceRest } from '../../src/game/systems/rest-advance.ts';
 import { planRest } from '../../src/game/systems/rest-plan.ts';
 import type { RestHandlers } from '../../src/game/systems/session.ts';
@@ -43,7 +44,7 @@ function freeAt(day: number, minute: number, player: Partial<GameState['player']
   Object.assign(state.player, player);
   return state;
 }
-function approve(state: GameState, mode: 'night' | 'nap', lessonReady = false) {
+function approve(state: GameState, mode: 'night' | 'nap' | 'evening', lessonReady = false) {
   const plan = planRest(state, mode, lessonReady);
   if (!plan.ok) throw new Error(plan.reason);
   return plan;
@@ -133,6 +134,32 @@ describe('rest time advancement', () => {
     expect(result.state.player.energy).toBeCloseTo(22.5);
     expect(result.state.tutorial.clockHeld).toBe(true);
     expect(result.state.tick).toBe(tickAt(1, 20 * 60));
+  });
+
+  it('lets a cat that waits for the evening get hungry and tired like any other', () => {
+    const state = sliceGame();
+    state.tick = tickAt(1, 14 * 60);
+    Object.assign(state, calendarAt(state.tick));
+    state.tutorial.stage = 'T03';
+    const plan = approve(state, 'evening', true);
+    const { state: after, facts } = advanceRest(state, plan, balance, true, live);
+    expect(after.tick).toBe(tickAt(1, 20 * 60));
+    const { weather, settings, player } = state;
+    const context = { weather, difficulty: settings.difficulty, safeCamp: true, tutorial: true };
+    const ticks = plan.end - plan.start;
+    const awake = integrateNeeds(player, ticks, { ...context, activity: 'awake' }, balance).vitals;
+    expect(after.player.energy).toBeCloseTo(awake.energy, 6);
+    expect(after.player.hunger).toBeCloseTo(awake.hunger, 6);
+    expect(after.player.energy).toBeLessThan(player.energy);
+    expect(facts.map(({ type }) => type)).not.toContain('dayOpened');
+  });
+
+  it('ends a jump and a drink, which nobody does asleep', () => {
+    const state = freeAt(9, 21 * 60);
+    state.player.action = { kind: 'drink', startStep: state.world.activeStep };
+    const result = advanceRest(state, approve(state, 'night'), balance, false, live);
+    expect(result.state.player).not.toHaveProperty('action');
+    expect(state.player).toHaveProperty('action');
   });
 
   it('releases the tutorial clock after an approved night', () => {

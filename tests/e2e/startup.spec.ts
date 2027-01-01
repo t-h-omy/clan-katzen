@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { watchFrameDrivers } from './frames.ts';
+import { test } from './test.ts';
 
 test('the build starts with one canvas, one frame driver and local files only', async ({
   page,

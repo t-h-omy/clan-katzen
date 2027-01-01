@@ -24,8 +24,11 @@ export type Command =
   | { type: 'Drink' }
   | { type: 'Collect'; item: Id };
 
-/** Full sleep to dawn, a two-hour nap, or rest until a gathering begins. */
-export const REST_MODES = ['night', 'nap', 'gathering'] as const;
+/**
+ * Full sleep to dawn, a two-hour nap, rest until a gathering begins, or the evening of a
+ * training day, for which the cat only waits.
+ */
+export const REST_MODES = ['night', 'nap', 'gathering', 'evening'] as const;
 export type RestMode = (typeof REST_MODES)[number];
 
 export type ModalCommand =
@@ -75,6 +78,8 @@ export type StockCause =
 export interface Payloads {
   moved: { distance: number };
   scentChanged: { on: boolean };
+  /** The first thing that the nose has found since it began. */
+  smelled: { source: Id };
   preyCaught: { preyId: Id; itemId: Id; kind: PreyKind; portions: number };
   missed: { attackId: Id };
   /** `origin` is the first ID of the catch, which every split and transfer keeps. */
@@ -82,12 +87,16 @@ export interface Payloads {
   preyDropped: Transfer;
   preyCollected: Transfer;
   consumed: Transfer;
+  /** What the water gave back. It refreshes only once in a while. */
+  drank: { stamina: number };
   handedOver: Transfer;
   preySpoiled: { pile: number; bag: number; ground: number };
   /** Portions in the pile before and after one change. */
   stockChanged: { before: number; after: number; cause: StockCause };
   /** The one meal of this cat today. */
   fed: { npc: Id; itemId: Id };
+  /** Asked whether it is hungry. The portion is missing if the cat had already eaten. */
+  mealOffered: { npc: Id; itemId?: Id };
   /** A hint, never a duty. `forecast` is what the next common meal is expected to leave. */
   supplyLow: { stock: number; forecast: number };
   /** Decided at dawn, the hunters return at 09:30. */

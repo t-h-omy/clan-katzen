@@ -4,12 +4,14 @@ import { createGuide } from '../../src/app/guide.ts';
 import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import type { QuestDef } from '../../src/game/core/content.ts';
-import type { GameState } from '../../src/game/core/state.ts';
+import type { GameState, Position, PreyActor } from '../../src/game/core/state.ts';
 import { standsAt } from '../../src/game/world/validate-maps.ts';
-import { finishTraining, sliceGame } from '../fixtures/game.ts';
+import { PRIORITY } from '../fixtures/day.ts';
+import { caught, finishTraining, sliceGame } from '../fixtures/game.ts';
+import { lessonStep, mouseAt, pointOf } from '../fixtures/hunt.ts';
 
 const reach = balance.movement.interactionRange;
-const guide = createGuide(world, content, reach);
+const guide = createGuide(world, content, balance);
 
 /** The first lesson at this step. */
 function at(stepIndex: number, met: Record<string, number> = {}, status = 'active'): GameState {
@@ -60,7 +62,7 @@ describe('where a quest goes on', () => {
     const [lesson] = content.quests;
     if (!lesson) throw new Error('no lesson');
     const second: QuestDef = { ...lesson, id: 'S01' };
-    const both = createGuide(world, { ...content, quests: [lesson, second] }, reach);
+    const both = createGuide(world, { ...content, quests: [lesson, second] }, balance);
     const state = at(1);
     const quest = state.quests['T01'];
     if (!quest) throw new Error('no lesson');
@@ -70,6 +72,175 @@ describe('where a quest goes on', () => {
     expect(both.followed(state)).toBe('S01');
     state.quests['S01'].status = 'completed';
     expect(both.followed(state)).toBe('T01');
+  });
+});
+
+describe('the prey of a lesson', () => {
+  const [near, middle] = ['lessonMouse1', 'lessonMouse2'].map(pointOf);
+  const only = (state: GameState, id: string) => guide.aimsOf(state, id)[0]?.lead;
+  const withMouse = (changes: Partial<PreyActor> = {}) => {
+    const state = lessonStep('T02', 'hunt');
+    state.world.zones.sand.prey = [mouseAt(middle ?? state.player.pos, changes)];
+    return state;
+  };
+
+  it('is what the mentor would point at, there or on its way', () => {
+    expect(guide.quarry(sliceGame())).toBeUndefined();
+    expect(guide.quarry(withMouse())).toMatchObject({
+      mentor: 'birch',
+      kind: 'mouse',
+      pos: { x: middle?.x, y: middle?.y },
+      isThere: true,
+    });
+    // One that runs away is as good as gone. The next one comes as far away as it can.
+    const gone = { isThere: false, pos: { zone: 'sand', x: near?.x, y: near?.y } };
+    expect(guide.quarry(withMouse({ mode: 'flee' }))).toMatchObject(gone);
+    const west = lessonStep('T02', 'hunt', 'lessonMouse3');
+    expect(guide.quarry(west)).toMatchObject(gone);
+    const last = pointOf('lessonMouse3');
+    expect(guide.quarry(lessonStep('T02', 'hunt', 'lessonMouse1'))).toMatchObject({
+      isThere: false,
+      pos: { zone: 'sand', x: last.x, y: last.y },
+    });
+    // Prey that is not part of the lesson does not count.
+    const wild = withMouse();
+    delete wild.world.zones.sand.prey[0]?.quest;
+    expect(guide.quarry(wild)?.isThere).toBe(false);
+  });
+
+  it('is where the arrow leads until it is in sight, and after three misses all the way', () => {
+    const mouse = { zone: 'sand', prey: 'mouse', pos: { x: middle?.x, y: middle?.y } };
+    const at = (distance: number, misses = 0) => {
+      const state = withMouse();
+      state.player.pos = { zone: 'sand', x: (middle?.x ?? 0) + distance, y: middle?.y ?? 0 };
+      state.tutorial.misses = misses;
+      return only(state, 'T02');
+    };
+    expect(at(8)).toEqual(mouse);
+    expect(at(5.1)).toEqual(mouse);
+    expect(at(5)).toBeUndefined();
+    expect(at(1, 2)).toBeUndefined();
+    expect(at(1, 3)).toEqual(mouse);
+    // Nobody can see one that has yet to come, however near that will be.
+    expect(only(lessonStep('T02', 'hunt', 'lessonMouse2'), 'T02')).toEqual({
+      zone: 'sand',
+      prey: 'mouse',
+      pos: { x: near?.x, y: near?.y },
+    });
+    // From the camp the arrow leads to the place, with or without misses.
+    for (const misses of [0, 3]) {
+      const away = lessonStep('T02', 'hunt', 'gate');
+      away.tutorial.misses = misses;
+      expect(only(away, 'T02')).toMatchObject({ zone: 'sand', prey: 'mouse' });
+    }
+  });
+
+  it('leads back from the pile if the bag is empty, first to what still lies somewhere', () => {
+    const state = lessonStep('T03', 'give', 'pile');
+    state.player.prey = [];
+    expect(only(state, 'T03')).toMatchObject({ zone: 'sand', prey: 'mouse' });
+    const pos = { x: 31.2, y: 27.4 };
+    const item = caught(state, 'mouse');
+    state.world.zones.sand.ground = [{ item, pos: { zone: 'sand', ...pos } }];
+    expect(only(state, 'T03')).toEqual({ zone: 'sand', prey: 'mouse', pos });
+    state.player.prey = [caught(state, 'mouse')];
+    expect(only(state, 'T03')).toEqual({ zone: 'camp', place: 'pile' });
+  });
+});
+
+describe('where the second and the third lesson go on', () => {
+  const move = (state: GameState, id: string, pos: Position) => {
+    Object.assign(state.npcs[id] ?? {}, { pos });
+  };
+  const leads = (state: GameState, id: string) =>
+    guide
+      .aimsOf(state, id)
+      .map(({ objective, lead }) => [objective, lead.place ?? lead.npc ?? lead.prey]);
+
+  it('along with the guide, or back to a guide who was left behind', () => {
+    const state = lessonStep('T02', 'way', 'gate');
+    move(state, 'birch', pointOf('gate'));
+    expect(guide.aimsOf(state, 'T02')).toEqual([
+      { objective: 'follow', lead: { zone: 'sand' }, cat: 'birch' },
+    ]);
+    move(state, 'birch', { zone: 'oak', x: 20.5, y: 20.5 });
+    expect(guide.aimsOf(state, 'T02')).toEqual([
+      {
+        objective: 'follow',
+        lead: { zone: 'oak', npc: 'birch', pos: { x: 20.5, y: 20.5 } },
+        cat: 'birch',
+      },
+    ]);
+  });
+
+  it('to the mentor only from afar, and then to what there is to smell', () => {
+    const at = (step: string, pos: Position) => {
+      const state = lessonStep('T02', step);
+      state.player.pos = pos;
+      return leads(state, 'T02');
+    };
+    // Where the cat comes in, she and the round of the mouse are both far away.
+    const entrance = { zone: 'sand' as const, x: 53.5, y: 22.5 };
+    expect(at('scent', entrance)).toEqual([['scent', 'birch']]);
+    expect(at('sneak', entrance)).toEqual([['sneak', 'birch']]);
+    for (const spot of ['lessonMentor', 'lessonStart', 'lessonMouse3']) {
+      expect(at('scent', pointOf(spot)), spot).toEqual([['scent', 'mouse']]);
+      // Any way will do for sneaking.
+      expect(at('sneak', pointOf(spot)), spot).toEqual([]);
+    }
+    expect(at('scent', pointOf('gate'))).toEqual([['scent', 'birch']]);
+  });
+
+  it('to the nearest cat that eats first and has not eaten yet', () => {
+    const state = lessonStep('T03', 'feed', 'pile');
+    const { x, y } = state.player.pos;
+    PRIORITY.forEach((id, index) => {
+      move(state, id, { zone: 'camp', x: x + index + 2, y });
+      state.schedule.needs[id] = {};
+    });
+    const feed = (id: string) => {
+      state.schedule.needs[id] = { meal: { tick: state.tick, itemId: 'prey/1' } };
+    };
+    const order = PRIORITY.map((id) => {
+      const [guest] = leads(state, 'T03');
+      feed(id);
+      return guest;
+    });
+    expect(order).toEqual(PRIORITY.map((id) => ['offer', id]));
+    // If nobody is hungry any more, the nearest one is asked all the same.
+    expect(leads(state, 'T03')).toEqual([['offer', PRIORITY[0]]]);
+  });
+
+  it('back to the hunt if nothing is left to eat', () => {
+    for (const [step, objective] of [
+      ['feed', 'offer'],
+      ['eat', 'eat'],
+    ] as const) {
+      const state = lessonStep('T03', step, 'pile');
+      const lead = () => guide.aimsOf(state, 'T03')[0];
+      state.freshKill = [];
+      expect(lead(), step).toMatchObject({ objective, lead: { zone: 'sand', prey: 'mouse' } });
+      // What still lies somewhere comes first.
+      const pos = { x: 31.2, y: 27.4 };
+      const item = caught(state, 'mouse');
+      state.world.zones.sand.ground = [{ item, pos: { zone: 'sand', ...pos } }];
+      expect(lead()?.lead, step).toEqual({ zone: 'sand', prey: 'mouse', pos });
+      // What is in the bag goes to the pile first, where everybody eats.
+      state.player.prey = [caught(state, 'mouse')];
+      expect(lead()?.lead, step).toEqual({ zone: 'camp', place: 'pile' });
+      // Nobody can eat what has spoiled.
+      for (const { spoilAtTick } of [item]) state.tick = spoilAtTick;
+      expect(lead()?.lead, step).toMatchObject({ zone: 'sand', prey: 'mouse' });
+    }
+  });
+
+  it('to the meal, the water, the talk and the bed', () => {
+    const at = (step: string) => leads(lessonStep('T03', step, 'gate'), 'T03');
+    // The drink is voluntary and stays open up to the end.
+    const drink = ['drink', 'water'];
+    expect(at('eat')).toEqual([['eat', 'pile'], drink]);
+    expect(at('talk')).toEqual([['talk', 'birch'], drink]);
+    expect(at('sleep')).toEqual([['sleep', 'apprenticeDen'], drink]);
   });
 });
 

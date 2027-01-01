@@ -1,7 +1,8 @@
 import type { MarkerDef } from '../core/content.ts';
-import type { GameState, Position, Vec2 } from '../core/state.ts';
+import type { GameState, PlayerState, Position, Vec2 } from '../core/state.ts';
 import type { Grid } from './grid.ts';
-import { centerOf, fits, tileAt } from './grid.ts';
+import { centerOf, fits, PREY_RADIUS, tileAt } from './grid.ts';
+import { sweepCircle } from './sweep.ts';
 import type { World } from './world.ts';
 import { clone } from '../core/clone.ts';
 
@@ -9,6 +10,16 @@ import { clone } from '../core/clone.ts';
 export function isLegal(world: World, pos: Position, radius: number): boolean {
   const grid = world.grids[pos.zone];
   return fits(grid, pos, radius) && world.reachable(pos.zone)[tileAt(grid, pos)] === 1;
+}
+
+/** A jump goes on from where it began, so the whole way has to be free. */
+function isJumpFree(world: World, { action, pos }: PlayerState, radius: number): boolean {
+  if (action?.kind !== 'pounce') return true;
+  const { from, direction, length } = action;
+  const { x, y } = direction;
+  const isUnit = Math.abs(x * x + y * y - 1) < 0.001;
+  if (!isUnit || !isLegal(world, { zone: pos.zone, ...from }, radius)) return false;
+  return sweepCircle(world.grids[pos.zone], from, direction, length, radius) > length - 0.001;
 }
 
 /** Nearest open tile by rings of steps, smallest index first. Never foreign land or thorns. */
@@ -46,7 +57,7 @@ export function nearestLegal(world: World, pos: Position): Vec2 | undefined {
 
 export interface Recovery {
   state: GameState;
-  /** One line per moved thing. */
+  /** One line per thing that has moved or gone. */
   corrections: string[];
   /** Things without any legal point. */
   problems: string[];
@@ -77,11 +88,38 @@ export function recoverPositions(
     else problems.push(`${path}: no legal point in ${pos.zone}`);
   };
 
-  settle('player.pos', state.player.pos);
+  const { player } = state;
+  if (!isLegal(world, player.pos, radius)) {
+    settle('player.pos', player.pos);
+    // A jump and a drink belong to the spot where they began.
+    delete player.action;
+  } else if (!isJumpFree(world, player, radius)) {
+    corrections.push('player.action: no room for this jump');
+    delete player.action;
+  }
   for (const [id, { pos }] of Object.entries(state.npcs)) settle(`npcs.${id}.pos`, pos);
   for (const [zone, { ground }] of Object.entries(state.world.zones)) {
     ground.forEach(({ pos }, index) => {
       settle(`world.zones.${zone}.ground.${index}.pos`, pos);
+    });
+  }
+  for (const [zone, wild] of Object.entries(state.world.zones)) {
+    // An animal without room is gone, which never keeps anybody from playing.
+    wild.prey = wild.prey.filter((animal, index) => {
+      const { pos, path } = animal;
+      const stands = isLegal(world, pos, PREY_RADIUS);
+      if (stands && path.every((corner) => fits(world.grids[pos.zone], corner, PREY_RADIUS))) {
+        return true;
+      }
+      const at = `world.zones.${zone}.prey.${String(index)}`;
+      const target = stands ? pos : nearestLegal(world, pos);
+      if (!target) {
+        corrections.push(`${at}: gone`);
+        return false;
+      }
+      place(`${at}.pos`, pos, target);
+      animal.path = [];
+      return true;
     });
   }
   // Markers stand where the catalog puts them.

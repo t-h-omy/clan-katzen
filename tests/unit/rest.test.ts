@@ -83,7 +83,7 @@ describe('rest at the den', () => {
 
   it('refuses a kind of rest that does not exist and leaves a held clock alone', () => {
     const state = atDen(1, 20 * 60);
-    state.tutorial = { stage: 'T03', clockHeld: true, misses: 0 };
+    state.tutorial = { stage: 'T03', clockHeld: true, misses: 0, preyAtStep: 0 };
     for (const tutorial of [state.tutorial, { ...state.tutorial, stage: 'done' as const }]) {
       const session = createSession({ ...state, tutorial }, baseRules(), 1);
       const before = session.snapshot();
@@ -117,7 +117,7 @@ describe('rest at the den', () => {
 
   it('keeps tutorial nights locked until a lesson reports readiness', () => {
     const state = atDen(1, 20 * 60);
-    state.tutorial = { stage: 'T03', clockHeld: true, misses: 0 };
+    state.tutorial = { stage: 'T03', clockHeld: true, misses: 0, preyAtStep: 0 };
     const locked = createSession(state, baseRules(), 1);
     expect(rester(locked)({ type: 'Sleep', mode: 'night' })).toMatchObject({ reason: 'illegal' });
     const lessons = createResting(balance, content.pois, (now) => now.tutorial.stage === 'T03');

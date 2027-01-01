@@ -150,8 +150,12 @@ export const balance: Balance = {
     instantFlight: 0.55,
     maxFlightMs: 6000,
     alertPerLevel: 0.04,
+    hearing: 0.6,
+    calm: { pace: 0.8, forageMs: 2000 },
+    lesson: { alert: 0.6, distance: 5 },
     pounce: {
       range: 2.5,
+      freeRange: 1.5,
       rangePerLevel: 0.04,
       width: 0.7,
       windupMs: 120,
@@ -205,6 +209,8 @@ export const balance: Balance = {
   progress: {
     xpLevels: [0, 40, 100, 190, 320],
     xpPerDay: 35,
+    xpFromCatch: 5,
+    xpFromSpecies: 3,
     startReputation: 20,
     reputationTiers: [30, 55, 80],
     startBond: 20,

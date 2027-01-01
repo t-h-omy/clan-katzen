@@ -76,7 +76,7 @@ export function PauseMenu({
           </button>
           {!canSave && (
             <p id="save-locked" className="note">
-              {text('pause.locked')}
+              {text(view.isBusy ? 'pause.busy' : 'pause.locked')}
             </p>
           )}
           {entry('quests', 'quests.title')}
@@ -84,6 +84,7 @@ export function PauseMenu({
           <button type="button" onClick={exportNow}>
             {text(save === 'unsaved' ? 'pause.emergency' : 'pause.export')}
           </button>
+          {entry('aids', 'aids.title')}
           {entry('help', 'help.title')}
           {entry('settings', 'menu.settings')}
         </div>

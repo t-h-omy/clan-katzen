@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Action, Bindings, Key } from '../bindings.ts';
 import { actionOf, ACTIONS, bind, DEFAULT_BINDINGS, isBindable, keyFrom } from '../bindings.ts';
@@ -14,6 +14,8 @@ export function KeyBindings({
   const [waiting, setWaiting] = useState<Action>();
   const [message, setMessage] = useState('');
   const [conflict, setConflict] = useState<{ action: Action; key: Key; owner: Action }>();
+  /** Space presses a button when it comes up again, but not right after it has been chosen. */
+  const chosen = useRef('');
 
   const take = (action: Action, key: Key) => {
     if (!isBindable(key.code)) {
@@ -54,8 +56,13 @@ export function KeyBindings({
                 event.preventDefault();
                 event.stopPropagation();
                 if (event.repeat) return;
+                chosen.current = event.code;
                 if (event.code === 'Escape') setWaiting(undefined);
                 else take(action, keyFrom(event));
+              }}
+              onKeyUp={(event) => {
+                if (event.code === chosen.current) event.preventDefault();
+                chosen.current = '';
               }}
             >
               <span>{name}</span>

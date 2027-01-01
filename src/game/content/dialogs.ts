@@ -35,6 +35,50 @@ const lessons: DialogNode[] = [
   story('T01.guide', 'birch', 1),
   story('T01.sendOff', 'leader', 1),
   story('T01.report', 'birch', 2),
+
+  story('T02.way', 'birch', 1),
+  story('T02.scent', 'birch', 2),
+  story('T02.hunt', 'birch', 1),
+  story('T02.report', 'birch', 3),
+
+  ...['back', 'give', 'feed', 'eat', 'talk', 'sleep'].map((step) =>
+    story(`T03.${step}`, 'birch', 1),
+  ),
+  // Whether a cat has eaten can change with every bell, so its answer tells it, not its question.
+  ...['kit1', 'kit2', 'queen', 'elder1', 'elder2'].flatMap((cat) => [
+    story(`T03.${cat}`, cat, 1, {
+      options: [
+        {
+          id: 'offer',
+          labelKey: 'talk.T03.offer',
+          deed: 'offerMeal',
+          next: `T03.${cat}.eats`,
+          whenFed: `T03.${cat}.full`,
+        },
+        { id: 'later', labelKey: 'talk.T03.later' },
+      ],
+    }),
+    story(`T03.${cat}.eats`, cat, 1),
+    story(`T03.${cat}.full`, cat, 1),
+  ]),
+
+  ...['way', 'marks', 'trace', 'warn', 'home', 'report'].map((step) =>
+    story(`T04.${step}`, 'birch', 1),
+  ),
+  story('T04.meeting', 'windWarrior2', 1, {
+    options: [
+      { id: 'remind', labelKey: 'talk.T04.meeting.remind', next: 'T04.agrees' },
+      { id: 'dismiss', labelKey: 'talk.T04.meeting.dismiss', next: 'T04.yields' },
+      {
+        id: 'attack',
+        labelKey: 'talk.T04.meeting.attack',
+        closedKey: 'talk.T04.meeting.attack.closed',
+      },
+      { id: 'leave', labelKey: 'talk.T04.meeting.leave' },
+    ],
+  }),
+  story('T04.agrees', 'windWarrior2', 1),
+  story('T04.yields', 'windWarrior2', 1),
 ];
 
 const guests: Id[] = [

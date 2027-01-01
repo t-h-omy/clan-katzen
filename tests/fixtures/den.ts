@@ -21,15 +21,20 @@ export function spotAt(id: string): Position {
 }
 
 /**
- * Free play after the tutorial, standing at the apprentice den. The clan has eaten so far, and
- * all are where this time of day finds them, so none of them walks through a test.
+ * The same day at this time. The clan has eaten so far, and all are where this time finds
+ * them, so none of them walks through a test.
  */
+export function laterToday(state: GameState, minute: number): GameState {
+  state.tick = tickAt(state.day, minute);
+  Object.assign(state, calendarAt(state.tick));
+  state.schedule.lastBoundary = state.tick - (state.tick % STEPS_PER_HOUR);
+  return settleCats(withSupply(state), campLife);
+}
+/** Free play after the tutorial, standing at the apprentice den. */
 export function atDen(day: number, minute: number, place = 'apprenticeDen'): GameState {
   const state = sliceGame();
   finishTraining(state);
   state.player.pos = spotAt(place);
-  state.tick = tickAt(day, minute);
-  Object.assign(state, calendarAt(state.tick));
-  state.schedule.lastBoundary = state.tick - (state.tick % STEPS_PER_HOUR);
-  return settleCats(withSupply(state), campLife);
+  state.day = day;
+  return laterToday(state, minute);
 }

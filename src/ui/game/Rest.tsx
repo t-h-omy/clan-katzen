@@ -1,24 +1,29 @@
 import { useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { RestMode } from '../../game/core/commands.ts';
+import type { Id } from '../../game/core/ids.ts';
 import { clockText } from '../time.ts';
 import { DayReport, reportTitle } from './DayReport.tsx';
 import { Panel } from './Panel.tsx';
 import type { Play, PlayView, RestAnswer, RestChoices as Choices, WakeReport } from './port.ts';
+import { aheadOf, titleOf } from './tasks.ts';
 
 /** Shortest first, so a tired cat loses no more of its day than needed. */
-const MODES = ['nap', 'gathering', 'night'] as const satisfies readonly RestMode[];
+const SHORTEST = ['nap', 'evening', 'gathering', 'night'] as const satisfies readonly RestMode[];
+/** After the last lesson of the day nothing is left to be missed. */
+const LONGEST = ['night', 'evening', 'nap', 'gathering'] as const satisfies readonly RestMode[];
+const modesOf = ({ isDayDone }: Choices): readonly RestMode[] => (isDayDone ? LONGEST : SHORTEST);
 
 /** The rest to lead to. None if each would harm the cat or miss a gathering. */
 export const bestRest = (choices: Choices): RestMode | undefined =>
-  MODES.find((mode) => {
+  modesOf(choices).find((mode) => {
     const answer = choices[mode];
     return answer.ok && !answer.danger && !answer.missesMeeting;
   });
 
 /** The rest that gets the focus by itself, best or not. */
 export const firstRest = (choices: Choices): RestMode | undefined =>
-  MODES.find((mode) => choices[mode].ok);
+  modesOf(choices).find((mode) => choices[mode].ok);
 
 function Choice({
   mode,
@@ -80,7 +85,7 @@ export function RestChoices({ play, choices }: { play: Play; choices: Choices })
         </p>
       )}
       {/* Only the night says why it is not possible. */}
-      {MODES.filter((mode) => mode === 'night' || choices[mode].ok).map((mode) => (
+      {SHORTEST.filter((mode) => mode === 'night' || choices[mode].ok).map((mode) => (
         <Choice
           key={mode}
           mode={mode}
@@ -106,6 +111,25 @@ const SAVE_KEYS = {
   saving: 'pause.saving',
   saved: 'wake.saved',
 } as const;
+const TITLES = {
+  night: 'wake.title',
+  nap: 'wake.titleShort',
+  gathering: 'wake.titleShort',
+  evening: 'wake.titleEvening',
+} as const;
+
+/** The lesson that this night has finished, and what comes of it. */
+function LessonDone({ play, view, lesson }: { play: Play; view: PlayView; lesson: Id }) {
+  const { quests } = play.atlas;
+  const done = quests.find(({ id }) => id === lesson);
+  const ahead = aheadOf(play.atlas, view.quests);
+  return (
+    <div className="lesson-done" id="wake-lesson">
+      <p className="task-met">{text('wake.lesson', { lesson: done ? titleOf(done) : '' })}</p>
+      {ahead && <p>{text('wake.ahead', { lesson: titleOf(ahead) })}</p>}
+    </div>
+  );
+}
 
 /** Shown after a rest. A new day reports the last one and saves while this holds the game. */
 export function WakePanel({ play, view, wake }: { play: Play; view: PlayView; wake: WakeReport }) {
@@ -117,8 +141,10 @@ export function WakePanel({ play, view, wake }: { play: Play; view: PlayView; wa
     text('wake.retry', { retry: text('common.retry'), emergency: text('pause.emergency') });
   return (
     <Panel
-      title={text(wake.mode === 'night' ? 'wake.title' : 'wake.titleShort')}
-      describedBy={wake.hunger ? 'wake-time wake-hunger' : 'wake-time'}
+      title={text(TITLES[wake.mode])}
+      describedBy={['wake-time', wake.lesson && 'wake-lesson', wake.hunger && 'wake-hunger']
+        .filter(Boolean)
+        .join(' ')}
       tone="night"
       onClose={close}
       footer={
@@ -146,6 +172,7 @@ export function WakePanel({ play, view, wake }: { play: Play; view: PlayView; wa
             [text('pause.unsaved'), text(`problem.${problem}`), retry()].join(' ')}
         </p>
       )}
+      {wake.lesson !== undefined && <LessonDone play={play} view={view} lesson={wake.lesson} />}
       {wake.changes.length > 0 && (
         <dl className="figures">
           {wake.changes.map(({ stat, before, after }) => (

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { sliceGame } from '../fixtures/game.ts';
+import { test } from './test.ts';
 
 type Storage = typeof import('../../src/app/slots/storage.ts');
 type Task = 'create' | 'commit' | 'read';
