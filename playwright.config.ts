@@ -15,7 +15,13 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env['CI']),
   reporter: [['list'], ['html', { open: 'never' }]],
-  use: { locale: 'de-DE', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  use: {
+    locale: 'de-DE',
+    // The CI may not upload a trace (docs/planning/DEPLOYMENT.md), and writing one for every test
+    // costs more time than many of the tests.
+    trace: process.env['CI'] ? 'off' : 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
   // Existing servers are never reused, so a run cannot test a stale build.
   webServer: [
     {

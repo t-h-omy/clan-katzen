@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
-import { useEffect, useId, useRef } from 'react';
+import { useContext, useEffect, useId, useRef } from 'react';
 import { text } from '../game/content/de.ts';
+import { keepTab } from './keep-tab.ts';
+import { useMore } from './more.ts';
+import { SoundContext } from './ports.ts';
 
 /** Heading, scrolling content and a footer that stays reachable. */
 export function Screen({
@@ -16,6 +19,7 @@ export function Screen({
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  useMore(content);
   useEffect(() => {
     content.current?.scrollTo(0, 0);
     // Arrow keys in the creator tabs change the title too and keep their focus.
@@ -140,6 +144,59 @@ export function Toggle({
   );
 }
 
+/** A loudness from 0 to 100. Native, so arrow keys and screen readers know it. */
+export function Slider({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const percent = text('settings.scaleValue', { percent: value });
+  /** A finger that only wanted to scroll has moved it already when the browser takes over. */
+  const before = useRef(value);
+  return (
+    <label className="slider">
+      <span className="label">{label}</span>
+      <span aria-hidden="true">{percent}</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={value}
+        aria-label={label}
+        aria-valuetext={percent}
+        onPointerDown={() => {
+          before.current = value;
+        }}
+        onPointerCancel={() => {
+          onChange(before.current);
+        }}
+        onChange={(event) => {
+          onChange(event.target.valueAsNumber);
+        }}
+      />
+    </label>
+  );
+}
+
+/** Some browsers play nothing at first. The game goes on, and a press tries it again. */
+export function SilentNote() {
+  const sound = useContext(SoundContext);
+  if (!sound?.isFailed) return null;
+  return (
+    <div className="notice">
+      <p role="status">{text('sound.failed')}</p>
+      <button type="button" onClick={sound.retry}>
+        {text('sound.retry')}
+      </button>
+    </div>
+  );
+}
+
 /** A second click of a double click never confirms. Panels wait as long, see base.css. */
 export const SETTLE_MS = 400;
 /** Last press, to open a dialog away from it. */
@@ -189,6 +246,7 @@ export function Confirm({
       ref={ref}
       aria-labelledby={`${id}title`}
       aria-describedby={`${id}text`}
+      onKeyDown={keepTab}
       onCancel={(event) => {
         event.preventDefault();
         onCancel();

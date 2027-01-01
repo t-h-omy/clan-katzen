@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import { PREFIXES } from '../../game/content/names.ts';
 import type { CreatorDraft, NameResult } from '../../game/core/creator.ts';
@@ -9,15 +9,15 @@ import { Choices } from '../parts.tsx';
 export function NamePanel({
   draft,
   result,
-  attempted,
+  attempts,
   input,
   onChange,
   onRoll,
 }: {
   draft: CreatorDraft;
   result: NameResult;
-  /** The player tried to go on, so even an empty name gets its error. */
-  attempted: boolean;
+  /** How often the player tried to go on without a name. Then even an empty one gets its error. */
+  attempts: number;
   input: RefObject<HTMLInputElement | null>;
   onChange: (change: Partial<CreatorDraft>) => void;
   onRoll: () => void;
@@ -25,8 +25,13 @@ export function NamePanel({
   const id = useId();
   const [left, setLeft] = useState(false);
   // One letter is no mistake yet while the player still types.
-  const typing = !attempted && (draft.name === '' || (!left && draft.name.trim().length < 2));
+  const typing = attempts === 0 && (draft.name === '' || (!left && draft.name.trim().length < 2));
   const problem = result.ok || typing ? undefined : result.problem;
+  const reason = useRef<HTMLParagraphElement>(null);
+  // On a phone the reason would otherwise stay below the edge of the screen.
+  useEffect(() => {
+    if (attempts > 0) reason.current?.scrollIntoView({ block: 'nearest' });
+  }, [attempts]);
   return (
     <>
       <div className="field">
@@ -41,7 +46,7 @@ export function NamePanel({
             autoCapitalize="words"
             spellCheck={false}
             aria-invalid={problem !== undefined}
-            aria-describedby={`${id}help ${id}problem`}
+            aria-describedby={`${id}problem ${id}help`}
             onBlur={() => {
               setLeft(true);
             }}
@@ -54,11 +59,11 @@ export function NamePanel({
             {text('creator.rollName')}
           </button>
         </div>
+        <p ref={reason} id={`${id}problem`} className="problem" role="status">
+          {problem && text(`name.${problem}`)}
+        </p>
         <p id={`${id}help`} className="note">
           {text('creator.nameHelp')}
-        </p>
-        <p id={`${id}problem`} className="problem" role="status">
-          {problem && text(`name.${problem}`)}
         </p>
         <p className="full-name" aria-live="polite">
           {result.ok ? text('creator.fullName', { name: result.fullName }) : text('creator.noName')}

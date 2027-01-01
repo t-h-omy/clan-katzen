@@ -33,6 +33,24 @@ const catOf = (game: Game, id: string) => {
   return cat;
 };
 describe('QUEST-02 the first day', () => {
+  it('begins with what the contract of the first day names', () => {
+    const { player, freshKill, herbStock, settings, day, minuteOfDay, weather } = sliceGame();
+    expect({ day, minuteOfDay, weather }).toEqual({ day: 1, minuteOfDay: 360, weather: 'clear' });
+    expect(player).toMatchObject({
+      rank: 'apprentice',
+      hp: 100,
+      stamina: 100,
+      energy: 100,
+      hunger: 90,
+      reputation: 20,
+      prey: [],
+      herbs: [],
+    });
+    expect(Object.values(player.skills).every(({ xp }) => xp === 0)).toBe(true);
+    expect([freshKill.length, portionsOf(freshKill), herbStock]).toEqual([14, 20, 5]);
+    expect(settings).toMatchObject({ difficulty: 'normal', huntAssist: false, aimAssist: false });
+  });
+
   it('is played from the first step to the second morning', () => {
     const game = before('way');
     expect(catOf(game, 'birch').binding).toEqual({ kind: 'companion', id: 'T02' });
@@ -54,13 +72,15 @@ describe('QUEST-02 the first day', () => {
     LEGS.sneak(game);
     expect(t02(game)).toMatchObject({ stepIndex: 3, objectives: { sneak: 2000 } });
 
-    const { stamina } = game.now().player;
+    expect(game.now().player.stamina).toBe(100);
     LEGS.hunt(game);
+    // One jump was enough, and it has been paid for once.
+    expect(game.of('missed')).toEqual([]);
+    expect(game.now().player.stamina).toBe(90);
     expect(t02(game)).toMatchObject({ status: 'ready', objectives: { catch: 1, second: 1 } });
     expect(game.now().player.prey).toHaveLength(1);
     expect(portionsOf(game.now().player.prey)).toBe(1);
     expect(game.now().player.skills.hunt).toEqual({ xp: 8, earnedToday: 8 });
-    expect(stamina).toBeGreaterThan(game.now().player.stamina - 10);
     expect(game.now().chronicle.achievements.map(({ id }) => id)).toEqual(['A05', 'A01']);
     LEGS.report(game);
     expect(t02(game).status).toBe('completed');
@@ -131,6 +151,39 @@ describe('QUEST-02 the first day', () => {
     expect(playInLegs(sliceGame())).toEqual(whole.now());
   });
 
+  it.each([
+    ['way', 9],
+    ['hunt', 15],
+    ['give', 11],
+    ['give', 13],
+    ['feed', 17],
+    ['eat', 12.5],
+    ['talk', 18.5],
+    ['evening', 19.5],
+  ] as const)('ends the same if everything waits before „%s“ until %d', (leg, hour) => {
+    const game = before(leg);
+    until(
+      () => game.now().minuteOfDay >= hour * 60,
+      () => {
+        game.wait(20);
+      },
+    );
+    play(game, leg);
+    const { day, minuteOfDay, chronicle } = game.now();
+    expect({ day, minuteOfDay }).toEqual({ day: 2, minuteOfDay: 360 });
+    // Nobody goes without, no hunter stays at home, and nothing is counted twice.
+    expect(chronicle.reports).toMatchObject([
+      {
+        opening: 20,
+        incoming: { npc: 17, player: 1 },
+        eaten: { clan: 16, player: 1 },
+        spoiled: { pile: 0 },
+        closing: 21,
+      },
+    ]);
+    expect(pile(game)).toBe(21);
+  });
+
   it('comes back from its save exactly as it was', async () => {
     const game = before('way');
     play(game, 'way');
@@ -176,15 +229,14 @@ describe('QUEST-02 the hunt of the second lesson', () => {
     for (let tries = 1; tries <= 5; tries += 1) {
       game.walkTo(pointOf('lessonStart'));
       until(
-        () => game.now().player.stamina >= 10,
+        () => game.now().player.stamina === 100,
         () => {
           game.wait(1);
         },
       );
-      const { stamina } = game.now().player;
       pounce(game, EAST);
       expect(game.now().tutorial.misses).toBe(tries);
-      expect(stamina - game.now().player.stamina).toBeLessThanOrEqual(10);
+      expect(game.now().player.stamina).toBe(90);
       expect(game.of('missed')).toHaveLength(tries);
     }
     // Nothing is given away for it, whether the offered help is taken or not.

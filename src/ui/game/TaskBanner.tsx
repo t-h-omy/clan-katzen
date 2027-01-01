@@ -1,17 +1,20 @@
 import { text } from '../../game/content/de.ts';
 import type { Bindings } from '../bindings.ts';
 import { Icon } from './icons.tsx';
-import { leadText } from './places.ts';
+import { leadOf } from './places.ts';
 import type { Play, PlayView } from './port.ts';
 import { hintOf, metText, progressOf, taskOf, titleOf } from './tasks.ts';
 import { useBrief } from './use-play.ts';
 
 const MET_MS = 1500;
+/** Comes unasked, like other news. */
+const HELD_MS = 5000;
 
 /**
  * What to do next and where. It opens the questbook. Folded, or while the arrow leads to the
  * player's own mark, it takes a single line. What has just been done stays for its moment,
- * even if nothing comes after it.
+ * even if nothing comes after it. Where there is little room, the note that the clock waits
+ * takes the place of the task for a moment, and then the clock alone shows it.
  */
 export function TaskBanner({
   play,
@@ -28,8 +31,10 @@ export function TaskBanner({
 }) {
   const { atlas } = play;
   const { quests, followed, goal, lead, isHeld, progress } = view;
-  // Nobody sees it under a panel, so its moment begins afterwards.
-  const news = useBrief(progress, MET_MS, { hold: view.panel !== undefined || view.away });
+  // Nobody sees them under a panel, so their moment begins afterwards.
+  const hold = view.panel !== undefined || view.away;
+  const news = useBrief(progress, MET_MS, { hold });
+  const justHeld = useBrief(isHeld || undefined, HELD_MS, { showFirst: true, hold });
   const task = taskOf(atlas, quests, followed);
   const newsOf = news && taskOf(atlas, quests, news.quest);
   const met = news && newsOf ? metText(newsOf, news.objective) : undefined;
@@ -43,6 +48,7 @@ export function TaskBanner({
   );
   const share = measure?.kind === 'share' ? measure.share : undefined;
   const isLed = task && lead && !goal;
+  const { place, far } = leadOf(atlas, view);
   return (
     <section className={isShort ? 'task short' : 'task'} aria-label={text('quests.title')}>
       <button
@@ -61,7 +67,11 @@ export function TaskBanner({
             {hint} {count}
           </span>
         )}
-        {isHeld && <span className="task-held">{text('hud.held')}</span>}
+        {isHeld && (
+          <span className={justHeld || !task ? 'task-held first' : 'task-held'}>
+            {text('hud.held')}
+          </span>
+        )}
         {met ? (
           <span className="task-met">{met}</span>
         ) : (
@@ -70,7 +80,10 @@ export function TaskBanner({
               {isLed && (
                 <>
                   <Icon name="arrow" turn={view.bearing} />
-                  <span className="task-lead">{leadText(atlas, view)}</span>
+                  <span className="task-lead">
+                    <span>{place}</span>
+                    <span>{far}</span>
+                  </span>
                 </>
               )}
               {share !== undefined && (
@@ -98,7 +111,7 @@ export function TaskBanner({
       )}
       {/* Without the distance, which changes with every tile. */}
       <p role="status" className="spoken">
-        {met ?? hint}
+        {met ?? (justHeld ? text('hud.held') : hint)}
       </p>
     </section>
   );

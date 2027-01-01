@@ -5,7 +5,7 @@ import type { GameState } from '../../src/game/core/state.ts';
 import { atDen } from '../fixtures/den.ts';
 import { lay } from '../fixtures/game.ts';
 import { button, importSave, saveOf, settled } from './helpers.ts';
-import { atOnce, hudOf, middle, spotOf, startWalk } from './steering.ts';
+import { atOnce, hudOf, middle, pictured, spotOf, startWalk } from './steering.ts';
 import { test } from './test.ts';
 
 const promptOf = (page: Page) => page.locator('.prompt');
@@ -16,7 +16,7 @@ async function start(page: Page, state: GameState, by: 'click' | 'tap' = 'click'
   await importSave(page, await saveOf(state));
   await button(page, 'Laden, Platz 1')[by]();
   await expect(hudOf(page)).toBeFocused();
-  await settled(page);
+  await pictured(page);
 }
 /** A mouse and a frog in reach, away from every place. The mouse is closer. */
 function betweenTwo() {
@@ -42,7 +42,7 @@ test('a press keeps its target while another key takes it and the button goes on
   const { state, mouse } = betweenTwo();
   await start(page, state);
   await expect(promptOf(page)).toContainText('Maus aufnehmen');
-  for (const at of [await middle(promptOf(page)), spotOf(page, state, mouse)]) {
+  for (const at of [await middle(promptOf(page)), await spotOf(page, state, mouse)]) {
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     await page.keyboard.press('KeyE');
@@ -77,7 +77,7 @@ test('the second half of a double click takes nothing else', async ({ page }) =>
 test('a double click on a mouse beside the pile takes it and opens nothing', async ({ page }) => {
   const { state, mouse } = besidePile();
   await start(page, state);
-  const { x, y } = spotOf(page, state, mouse);
+  const { x, y } = await spotOf(page, state, mouse);
   await atOnce(page, async () => {
     await page.mouse.click(x, y);
     await carries(page, 1);
@@ -151,7 +151,7 @@ test('the same answer twice is read aloud twice', async ({ page }) => {
   state.player.pos = { zone: 'camp', x: 24, y: 20 };
   const { pos } = lay(state, 'frog', { x: 3, y: -1 });
   await start(page, state);
-  const { x, y } = spotOf(page, state, pos);
+  const { x, y } = await spotOf(page, state, pos);
   const answer = page.getByText('Zu weit entfernt.');
   await page.mouse.click(x, y);
   const first = await answer.elementHandle();

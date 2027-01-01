@@ -6,39 +6,39 @@ One row per asset or generated family, required before import by the [asset mani
 
 | Field | Value |
 |---|---|
-| Revision | 2: kits added, grown cats unchanged |
+| Revision | 3: a greeting and turning ears added, everything else unchanged |
 | Creator | Drawn by code written for this project by Claude, commissioned by @t-h-omy |
 | Source | `src/game/presentation/cat/{palette,pose,render}.ts`, no imported pictures or third-party material |
-| Created | 2026-12-29, kits 2026-12-31 |
+| Created | 2026-12-29, kits 2026-12-31, greeting and ears 2027-01-01 |
 | License | None granted yet. The repository has no license, the owner decides |
 | Redistribution and derivatives | Original work for this repository. Release needs the owner's clearance |
 | Transformations | Rendered at runtime from code. Review sheets: `node scripts/assets/contact-sheets.ts` |
 | Attribution | None required |
-| Review | Self-review by the creating agent on 2026-12-31. Owner review open |
+| Review | Self-review by the creating agent on 2027-01-01. Owner review open |
 | Approval scope | Development only, no publication |
-| Source checksum | `cc79868766457e705cd75963e5aea7aff0a2bfd8a9bbaf34da04685d153e417b` |
-| Output checksum | `5df244b3463488fe58e25021b9504519cf8bf9dfefc6d3b68542eff5abbbb8a7` |
+| Source checksum | `d1825ad8a47f265f4c5fcfe31ab7cb35b694eaa7953f112d95a3b669f3a6d78d` |
+| Output checksum | `42c131092ac8ae89f4e9f9bf361de65fe6a153b0ae40c03ee1d8673dac751a54` |
 
 `node scripts/assets/cat-checksums.ts` prints both checksums. The output covers the default cat as a grown cat and as a kit in all poses and directions, one portrait per option and one of a kit. The sheets `cast-1` and `cast-2` show all 16 cats of the clan.
 
-## WORLD: ground, scenery, prey, herbs and signs
+## WORLD: ground, scenery, prey, herbs, signs and light
 
 | Field | Value |
 |---|---|
-| Revision | 3: living mouse and the signs of the hunt added |
+| Revision | 4: light of the day, moonlight on the own cat, prints, falling leaves, and ground and wood beside each map added |
 | Creator | Drawn by code written for this project by Claude, commissioned by @t-h-omy |
-| Source | `src/game/presentation/world/{noise,ground,sketch,props,things,critters,signs}.ts`, no imported pictures or third-party material |
-| Created | Ground and scenery 2026-12-29, prey and herbs 2026-12-31, living mouse and signs 2027-01-01 |
+| Source | `src/game/presentation/world/{noise,ground,sketch,props,things,critters,signs,light,moon,glow,footfall,body,brush}.ts`, no imported pictures or third-party material |
+| Created | Ground and scenery 2026-12-29, prey and herbs 2026-12-31, living mouse, signs and light 2027-01-01 |
 | License | None granted yet. The repository has no license, the owner decides |
 | Redistribution and derivatives | Original work for this repository. Release needs the owner's clearance |
 | Transformations | Rendered at runtime from code. Review sheets `world-props`, `world-things` and `world-critters`: `node scripts/assets/contact-sheets.ts` |
 | Attribution | None required |
 | Review | Self-review by the creating agent on 2027-01-01. Owner review open |
 | Approval scope | Development only, no publication |
-| Source checksum | `d740a82d37a6e63caf52d2fb6b7960cf7bdf3b049f525b0768dbf89bada4d988` |
-| Output checksum | `770f0070bb907c60e6c6d3f319cdef752c16075d5ad5fa7560b86e54767a32de` |
+| Source checksum | `bf26beca41a6680e9494de5742ed6453cebc0fa7e74779129facce3f577d601d` |
+| Output checksum | `e03baded8e9895979cbbe30a0368e6eef8b0c083df741f78bc47b0f9fe759be8` |
 
-`node scripts/assets/world-checksums.ts` prints both checksums and the one of the icons. The output covers a floor with all grounds, every piece of scenery in all variants, prey and herbs fresh and old, and every picture of living prey. Signs such as the arc of a jump, scent, wind and marks are drawn anew for every frame, so only the source stands for them.
+`node scripts/assets/world-checksums.ts` prints both checksums and those of the icons and the screens. The output covers a floor with all grounds, every piece of scenery in all variants, prey and herbs fresh and old, and every picture of living prey. Signs such as the arc of a jump, scent, wind and marks are drawn anew for every frame, and so are prints, leaves, fireflies and the light of the day. The moonlight is a line that follows from the picture of the cat. Only the source stands for them.
 
 ## ICONS: symbols of the game screen
 
@@ -51,3 +51,32 @@ One row per asset or generated family, required before import by the [asset mani
 | License, rights and scope | As for the world pictures |
 | Review | Self-review by the creating agent on 2027-01-01. Owner review open |
 | Source checksum | `c4a0a1c2ae75e68b0b8cb5fc76b35b2318b52c19ee5c30f6784d891539c54480` |
+
+## SCREENS: title picture and maps
+
+| Field | Value |
+|---|---|
+| Revision | 1: forest behind the menu, small and large map |
+| Creator | Drawn by code written for this project by Claude, commissioned by @t-h-omy |
+| Source | `src/game/presentation/title-scene.ts`, `src/ui/game/{Minimap,WorldMap}.tsx`, no imported pictures or third-party material |
+| Created | 2026-12-29, maps extended 2026-12-31 |
+| License, rights and scope | As for the world pictures |
+| Review | Self-review by the creating agent on 2027-01-01. Owner review open |
+| Source checksum | `8293e59371eb1f45d0dce731583ddbe17c97c55756ce7f4a86d3ba42f4bbbe19` |
+
+## SOUND: music, surroundings and short sounds
+
+| Field | Value |
+|---|---|
+| Revision | 1: four pieces of music, three surroundings, 72 short sounds |
+| Creator | Composed as notes and built as sound by code written for this project by Claude, commissioned by @t-h-omy |
+| Source | `src/game/presentation/sound/{tape,instruments,score,effects,ambience,library}.ts`, no recordings, samples, imported notes or third-party material |
+| Created | 2027-01-01 |
+| License, rights and scope | As for the world pictures |
+| Transformations | Rendered from code in a worker of the browser when the game needs it, 24 kHz. Pictures of all sounds and WAV files for listening: `node scripts/assets/sound-sheets.ts <folder>` |
+| Attribution | None required |
+| Review | Measured and seen as pictures by the creating agent on 2027-01-01, which cannot listen. Nobody has heard them yet. Owner review open |
+| Source checksum | `bc270cc3213905f4120810b941764d5ded5e0f53231c7fa023d586aa342b2894` |
+| Output checksum | `0eb85fbf07d378ea07a576a07886ec296a6a17aeaecb932cc53c13772e3a93d0` |
+
+`node scripts/assets/sound-checksums.ts` prints both checksums. The output covers all 79 sounds with the 16 bits of a sound file.

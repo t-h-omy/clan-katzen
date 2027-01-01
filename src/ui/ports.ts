@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 import type { SaveEnvelope, SaveProblem, SlotId, StorageProblem } from '../game/core/save.ts';
+import type { Volumes } from '../game/core/sound.ts';
 import type { Appearance, Herb, PreyKind } from '../game/core/state.ts';
 import type { Bindings } from './bindings.ts';
 
@@ -50,6 +51,7 @@ export interface Preferences {
   taskFolded: boolean;
   sprint: (typeof HOLDS)[number];
   sneak: (typeof HOLDS)[number];
+  volumes: Volumes;
   bindings: Bindings;
 }
 
@@ -78,3 +80,10 @@ export interface CatArt {
   outline: boolean;
 }
 export const CatArtContext = createContext<CatArt | undefined>(undefined);
+
+export interface SoundAccess {
+  /** The browser has refused to play. Another press may help. */
+  isFailed: boolean;
+  retry: () => void;
+}
+export const SoundContext = createContext<SoundAccess | undefined>(undefined);

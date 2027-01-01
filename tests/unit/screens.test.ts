@@ -36,6 +36,20 @@ describe('readPreferences', () => {
     expect(readPreferences(stored)).toEqual({ ...DEFAULT_PREFERENCES, scale: 150, outline: true });
   });
 
+  it('keeps every loudness that makes sense, and mutes only on a clear word', () => {
+    const volumes = (stored: unknown) =>
+      readPreferences(JSON.stringify({ volumes: stored })).volumes;
+    const usual = DEFAULT_PREFERENCES.volumes;
+    expect(usual).toEqual({ master: 80, music: 80, effects: 90, ambience: 80, isMuted: false });
+    const own = { master: 0, music: 100, effects: 35, ambience: 5, isMuted: true };
+    expect(volumes(own)).toEqual(own);
+    for (const damaged of [undefined, null, 7, 'loud', []]) expect(volumes(damaged)).toEqual(usual);
+    expect(volumes({ master: -1, music: 101, effects: '40', ambience: null, isMuted: 1 })).toEqual(
+      usual,
+    );
+    expect(volumes({ music: 42.4 })).toEqual({ ...usual, music: 42 });
+  });
+
   it('knows three amounts of scent, and shows all of it at first', () => {
     const trail = (stored: unknown) => readPreferences(JSON.stringify({ trail: stored })).trail;
     expect([4, 6, 8].map(trail)).toEqual([4, 6, 8]);

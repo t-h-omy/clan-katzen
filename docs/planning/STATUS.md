@@ -1,6 +1,13 @@
 # Nächster Schritt für Clan-Katzen
 
-**[Masterprompt 02 öffnen](MASTERPROMPT_02.md)** · Der Auftrag für K01 bis K12 ist erteilt. Den aktuellen Arbeitsstand enthält die [Übergabe](COPILOT_HANDOFF.md). Ziel ist ein spielbarer erster Tag vom Erstellen der Katze bis zum erneuten Laden am zweiten Morgen.
+**[Prüfbericht zum ersten Tag öffnen](TEST_REPORT_02.md)** · [Masterprompt 02](MASTERPROMPT_02.md) ist mit K01 bis K12 umgesetzt: ein spielbarer erster Tag vom Erstellen der Katze bis zum erneuten Laden am zweiten Morgen. Einzelheiten stehen in der [Übergabe](COPILOT_HANDOFF.md).
+
+Vor weiterer Programmierung stehen vier Dinge an:
+
+1. **Spielprobe.** Eine Person, die die Bedienung nicht kennt, spielt den ersten Tag allein. Erst danach gilt K12 als abgenommen. Worauf zu achten ist, steht im [Prüfbericht](TEST_REPORT_02.md).
+2. **Klang anhören.** Musik und Geräusche sind bisher nur gemessen, gehört hat sie niemand.
+3. **Zwei Zahlen entscheiden.** Schleichen ist mit den Werten des GDD nie nötig, und der Vorrat des Clans erreicht abends nie den Normalwert. Beides beschreibt die [Übergabe](COPILOT_HANDOFF.md), geändert ist nichts.
+4. **Auftrag für K13.** Ohne ihn geht es nicht weiter. Dafür werden auch die Entscheidungen O1 und O3 bis O5 gebraucht.
 
 [Masterprompt 01](MASTERPROMPT_01.md) wurde auf Grundlage von `main` bei `d210eb0` abgeschlossen. Der Planungscommit `7a35d93` enthält den [Prüfbericht](REVIEW_REPORT.md), den [Umsetzungsplan](IMPLEMENTATION_PLAN.md) und die [Abnahmekriterien](VERTICAL_SLICE.md). Der [Fortschritt](../IMPLEMENTATION_STATUS.md) erfasst die spätere Umsetzung. Ein lokaler Commit ist in dieser Arbeitskopie verfügbar. Auf GitHub wird er erst nach dem Hochladen sichtbar.
 

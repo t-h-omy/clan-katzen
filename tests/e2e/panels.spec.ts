@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { atDen } from '../fixtures/den.ts';
 import {
@@ -80,6 +81,127 @@ test('the pause menu starts on its first choice and gives the focus back to the 
   await page.keyboard.press('Enter');
   await expect(pause).toBeHidden();
   await expect(hud).toBeFocused();
+});
+
+const shadeOf = (box: Locator) => box.evaluate((part) => getComputedStyle(part).maskImage);
+
+test('a window that goes on below fades out there, but never what has the focus', async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await importSave(page, await saveOf(atDen(9, 21 * 60)));
+  await expect(page.getByText('Platz 1 wurde importiert.')).toBeVisible();
+  await setScale(page, 150);
+  await page.goto('./');
+  await button(page, 'Fortsetzen').click();
+  await expect(button(page, /Schülerbau ansehen/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  const content = page.getByRole('dialog', { name: 'Pause' }).locator('.panel-content');
+  await expect(content).toHaveAttribute('data-more');
+  expect(await shadeOf(content)).toContain('gradient');
+  for (let count = 0; count < 12; count += 1) {
+    const { isMore, room } = await content.evaluate(async (box) => {
+      // The box notices only with the next picture that the focus has moved it.
+      await new Promise((done) => requestAnimationFrame(done));
+      const here = document.activeElement?.getBoundingClientRect();
+      const isInside = here && box.contains(document.activeElement);
+      return {
+        isMore: box.hasAttribute('data-more'),
+        room: isInside ? box.getBoundingClientRect().bottom - here.bottom : undefined,
+      };
+    });
+    // The fade is two lines of small letters high.
+    if (isMore && room !== undefined) expect(room).toBeGreaterThanOrEqual(32);
+    await page.keyboard.press('Tab');
+  }
+  await content.evaluate((box) => {
+    box.scrollTo(0, box.scrollHeight);
+  });
+  await expect(content).not.toHaveAttribute('data-more');
+  await content.evaluate((box) => {
+    box.scrollTo(0, 0);
+  });
+  await expect(content).toHaveAttribute('data-more');
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await expect(content).not.toHaveAttribute('data-more');
+
+  // Chromium gives the focus of this window to the whole box. The fade would take its ring away.
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('KeyM');
+  const map = page.getByRole('dialog', { name: 'Karte' }).locator('.panel-content');
+  await expect(map).toHaveAttribute('data-more');
+  if (browserName === 'chromium') await expect(map).toBeFocused();
+  const isWhole = await map.evaluate((box) => box === document.activeElement);
+  if (isWhole) expect(await shadeOf(map)).toBe('none');
+  await page.keyboard.press('Tab');
+  await expect(map).not.toBeFocused();
+  await expect(map).toHaveAttribute('data-more');
+  expect(await shadeOf(map)).toContain('gradient');
+});
+
+/** Tab leads to every button of this window and round again, and Shift+Tab the same way back. */
+async function goRound(page: Page, name: string) {
+  const panel = page.getByRole('dialog', { name });
+  await expect(panel).toBeVisible();
+  const look = () =>
+    panel.evaluate((window) => {
+      const here = document.activeElement;
+      const all = [...window.querySelectorAll('*')];
+      const buttons = all.filter((one) => one.matches('button:enabled') && one.checkVisibility());
+      return {
+        // In the window, and not among the buttons of the browser.
+        at: document.hasFocus() && here ? all.indexOf(here) : -1,
+        buttons: buttons.map((one) => all.indexOf(one)),
+      };
+    });
+  const { at: start, buttons } = await look();
+  const walk = async (key: string) => {
+    const seen: number[] = [];
+    while (seen.at(-1) !== start && seen.length < 60) {
+      await page.keyboard.press(key);
+      seen.push((await look()).at);
+    }
+    return seen;
+  };
+  const ahead = await walk('Tab');
+  expect(ahead, name).toEqual(expect.arrayContaining(buttons));
+  expect(ahead, name).not.toContain(-1);
+  const back = await walk('Shift+Tab');
+  expect(back, name).toEqual([...ahead.slice(0, -1).reverse(), start]);
+}
+
+test('Tab goes round in every window and never leaves it', async ({ page }) => {
+  // Two questions to the page for each of some two hundred presses.
+  test.setTimeout(180_000);
+  await importSave(page, await saveOf(atDen(9, 21 * 60)));
+  await button(page, 'Löschen, Platz 1').click();
+  await goRound(page, 'Platz 1 löschen?');
+  await page.keyboard.press('Escape');
+  await button(page, 'Laden, Platz 1').click();
+  await expect(button(page, /Schülerbau ansehen/)).toBeVisible();
+  for (const [key, name] of [
+    ['KeyE', 'Schülerbau'],
+    ['KeyI', 'Beutel'],
+    ['KeyJ', 'Aufgaben'],
+    ['KeyM', 'Karte'],
+  ] as const) {
+    await page.keyboard.press(key);
+    await goRound(page, name);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await page.keyboard.press('Escape');
+  await goRound(page, 'Pause');
+  for (const name of ['Spielhilfen', 'Hilfe']) {
+    await settled(page);
+    await button(page, name).click();
+    await goRound(page, name);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name })).toBeHidden();
+  }
 });
 
 test.describe('in the game', () => {
@@ -183,7 +305,7 @@ test.describe('in the game', () => {
         await expect(page.locator('.turn-hint')).toBeHidden();
         await check(`touch without the hint at ${String(scale)} %`);
         // An answer comes together with the goal.
-        const { x, y } = spotOf(page, state, 'elderDen', 1);
+        const { x, y } = await spotOf(page, state, 'elderDen', 1);
         const around = { x: x - 40, y: y - 40, width: 80, height: 80 };
         const far = await spotOn(page, around, 'canvas');
         await page.touchscreen.tap(far.x, far.y);

@@ -4,6 +4,7 @@ import { content } from '../../src/game/content/index.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { DATABASE } from '../../src/game/persistence/indexed-db.ts';
 import { Camera } from '../../src/game/presentation/world/camera.ts';
+import { coversOf, LASTING } from '../../src/ui/game/covers.ts';
 import { atDen } from '../fixtures/den.ts';
 import { button, importSave, saveOf, settled } from './helpers.ts';
 
@@ -27,8 +28,7 @@ export async function start(page: Page, state: GameState, slot = 1) {
   await importSave(page, await saveOf(state), slot);
   await button(page, `Laden, Platz ${String(slot)}`).click();
   await expect(hudOf(page)).toBeFocused();
-  // By then the world has been drawn, and the same spot may be pressed again.
-  await runOn(page, 500);
+  await pictured(page);
 }
 /** Turns the page, but not so fast that it counts as the second half of a press. */
 export async function turnTo(page: Page, talk: Locator, words: string) {
@@ -37,30 +37,52 @@ export async function turnTo(page: Page, talk: Locator, words: string) {
   await expect(talk).toContainText(words);
 }
 
-/** The keys for each direction of the arrow, clockwise from north. */
+/** Goes this way from now on, in eighths of a turn from north, clockwise, or stands still. */
+export type Head = (way?: number) => Promise<void>;
+/** The keys for each of these ways. */
 const KEYS = ['W', 'WD', 'D', 'DS', 'S', 'SA', 'A', 'AW'];
-/** Steers like a player who looks at nothing but the arrow. */
-export function byArrow(page: Page) {
+export function keysOn(page: Page): Head {
   let held = '';
-  const hold = async (keys: string) => {
+  return async (way) => {
+    const keys = way === undefined ? '' : (KEYS[way] ?? '');
     for (const key of held) if (!keys.includes(key)) await page.keyboard.up(`Key${key}`);
     for (const key of keys) if (!held.includes(key)) await page.keyboard.down(`Key${key}`);
     held = keys;
   };
+}
+/** After so long without getting any nearer there must be something in the way. */
+const STUCK_MS = 1500;
+/** Steers like a player who follows the arrow and goes around what stands in the way. */
+export function byArrow(page: Page, head = keysOn(page)) {
+  let seen = '';
+  let since = 0;
+  let tries = 0;
   return {
-    /** Takes the keys for this moment. Without an arrow it stands still. */
+    /** Takes the way for this moment. Without an arrow it stands still. */
     steer: async () => {
-      const angle = await page.evaluate(() => {
-        const arrow = document.querySelector('.task .arrow path');
-        return /rotate\((\d+)/.exec(arrow?.getAttribute('transform') ?? '')?.[1];
+      const { angle, words } = await page.evaluate(() => {
+        const task = document.querySelector('.task');
+        const arrow = task?.querySelector('.arrow path')?.getAttribute('transform') ?? '';
+        return { angle: /rotate\((\d+)/.exec(arrow)?.[1], words: task?.textContent ?? '' };
       });
-      await hold((angle !== undefined && KEYS[Number(angle) / 45]) || '');
+      const way = angle === undefined ? undefined : Number(angle) / 45;
+      if (way === undefined || words !== seen) {
+        [seen, since] = [words, Date.now()];
+        if (way === undefined) tries = 0;
+      } else if (Date.now() - since > STUCK_MS) {
+        // The arrow points straight to the goal. First to one side, then farther to the other.
+        tries += 1;
+        await head((way + (tries % 2 ? 2 : 6)) % 8);
+        await page.waitForTimeout(400 * tries);
+        since = Date.now();
+      }
+      await head(way);
     },
-    stop: () => hold(''),
+    stop: () => head(),
   };
 }
-export async function followArrow(page: Page, until: Locator) {
-  const { steer, stop } = byArrow(page);
+export async function followArrow(page: Page, until: Locator, head?: Head) {
+  const { steer, stop } = byArrow(page, head);
   await expect(async () => {
     // The arrow rests for a moment while the banner shows what has just been done.
     await steer();
@@ -69,10 +91,10 @@ export async function followArrow(page: Page, until: Locator) {
   await stop();
 }
 /** Follows the arrow until this thing is in reach. Whoever has walked past it turns back. */
-export async function reach(page: Page, name: RegExp) {
+export async function reach(page: Page, name: RegExp, head?: Head) {
   const thing = button(page, name);
   await expect(async () => {
-    await followArrow(page, thing);
+    await followArrow(page, thing, head);
     expect(await thing.isVisible()).toBe(true);
   }).toPass({ timeout: 90_000 });
 }
@@ -84,8 +106,7 @@ export async function startWalk(page: Page, by: 'click' | 'tap' = 'click', state
   await importSave(page, await saveOf(state));
   await button(page, 'Laden, Platz 1')[by]();
   await expect(hudOf(page)).toBeFocused();
-  // Whoever taps faster than this double taps, and the second half reaches nothing.
-  await runOn(page, 500);
+  await pictured(page);
 }
 async function tilesLeft(page: Page): Promise<number> {
   const goal = await page.locator('.goal').innerText();
@@ -102,7 +123,7 @@ export async function walks(page: Page, to: 'north' | 'south', start?: () => Pro
   else await now.toBeGreaterThan(before);
 }
 /** Lets the game run. A slow machine needs longer until enough pictures were drawn. */
-const runOn = (page: Page, ms: number) =>
+export const runOn = (page: Page, ms: number) =>
   page.evaluate(
     (length) =>
       new Promise<void>((done) => {
@@ -117,6 +138,14 @@ const runOn = (page: Page, ms: number) =>
       }),
     ms,
   );
+/**
+ * Where nothing is drawn yet, a press on the world reaches nothing. On a busy machine the picture
+ * may come seconds after the display. By then the same spot may be pressed again as well.
+ */
+export async function pictured(page: Page) {
+  await page.locator('.stage canvas[aria-hidden]').waitFor({ state: 'attached' });
+  await runOn(page, 500);
+}
 /** Prove first that the same way is free, or a wall could stop the cat instead. */
 export async function stands(page: Page) {
   await runOn(page, 150);
@@ -135,17 +164,53 @@ export async function middle(locator: Locator): Promise<Spot> {
   return { x: x + width / 2, y: y + height / 2 };
 }
 /** Where a place, or a spot so many tiles above it, is on the screen while the cat stands. */
-export function spotOf(page: Page, { player }: GameState, at: string | Spot, above = 0): Spot {
+export async function spotOf(
+  page: Page,
+  { player }: GameState,
+  at: string | Spot,
+  above = 0,
+): Promise<Spot> {
   const screen = page.viewportSize();
   const place = typeof at === 'string' ? content.pois.find((poi) => poi.id === at) : at;
   const map = content.zones.find((zone) => zone.id === player.pos.zone);
   if (!screen || !place || !map) throw new Error(`${JSON.stringify(at)} is not on the screen`);
-  const still = { heading: undefined, nowMs: 0, motion: false, zoom: 1 };
+  const covers = await page.locator('.hud').evaluate(coversOf, LASTING);
+  const still = { heading: undefined, nowMs: 0, motion: false, zoom: 1, covers };
   const view = new Camera().update({ zone: map.id, map, screen, player: player.pos, ...still });
   return {
     x: screen.width / 2 + (place.x - view.x) * view.tile,
     y: screen.height / 2 + (place.y - above - view.y) * view.tile,
   };
+}
+/** Whether the words of a talk leave this cat and the other one in sight, from ears to paws. */
+export async function bothSeen(page: Page, { player, npcs }: GameState, id: string, talk: Locator) {
+  const [screen, other] = [page.viewportSize(), npcs[id]?.pos];
+  const map = content.zones.find((zone) => zone.id === player.pos.zone);
+  if (!screen || !map || !other) throw new Error(`nobody speaks with ${id}`);
+  const { y: free } = await boxOf(talk);
+  const focus = { cats: [player.pos, other], room: free / screen.height };
+  const still = { heading: undefined, nowMs: 0, motion: false, zoom: 1, focus };
+  const view = new Camera().update({ zone: map.id, map, screen, player: player.pos, ...still });
+  return focus.cats.every(({ y }) => {
+    const [ears, paws] = [y - 1.1, y].map((at) => screen.height / 2 + (at - view.y) * view.tile);
+    return ears !== undefined && paws !== undefined && ears >= 0 && paws <= free;
+  });
+}
+const SHOWN = `${LASTING}, .banner, .prompt, .scents, .stick, .cluster button`;
+/** Which parts of the display lie over the own cat now, from its ears to its paws. */
+export async function onOwnCat(page: Page, state: GameState, parts = SHOWN) {
+  const { pos } = state.player;
+  const [ears, paws] = [await spotOf(page, state, pos, 1.1), await spotOf(page, state, pos)];
+  return page.evaluate(
+    ([{ x, y }, lowest, selector]) =>
+      [...document.querySelectorAll(selector)]
+        .filter((part) => {
+          const { left, right, top, bottom } = part.getBoundingClientRect();
+          return left < x + 8 && right > x - 8 && top < lowest && bottom > y;
+        })
+        .map(({ className }) => className),
+    [ears, paws.y, parts] as const,
+  );
 }
 /** A spot within the box where such a part lies now. */
 export const spotOn = (page: Page, box: Awaited<ReturnType<typeof boxOf>>, part: string) =>
@@ -191,6 +256,24 @@ export async function fingersOn(page: Page) {
       down.clear();
       return send('touchCancel');
     },
+  };
+}
+
+/** A thumb that holds the stick, until it stands still. Only in Chromium. */
+export async function thumbOn(page: Page): Promise<Head> {
+  const fingers = await fingersOn(page);
+  const stick = page.locator('.stick');
+  let held: number | undefined;
+  return async (way) => {
+    if (way === held) return;
+    if (way === undefined) await fingers.lift();
+    else {
+      const { x, y } = await middle(stick);
+      if (held === undefined) await fingers.press(1, { x, y });
+      const angle = (way * Math.PI) / 4;
+      await fingers.move(1, { x: x + 50 * Math.sin(angle), y: y - 50 * Math.cos(angle) });
+    }
+    held = way;
   };
 }
 
@@ -277,12 +360,15 @@ const readSlot = (page: Page) =>
 export const savedGame = async (page: Page): Promise<GameState> =>
   (JSON.parse((await readSlot(page)).text) as { payload: GameState }).payload;
 /** Saves in the open pause menu and returns the whole state. */
-export async function saveNow(page: Page): Promise<GameState> {
+export async function saveNow(
+  page: Page,
+  press = (save: Locator) => save.press('Enter'),
+): Promise<GameState> {
   const { revision } = await readSlot(page);
   const pause = page.getByRole('dialog', { name: 'Pause' });
   await expect(pause).toBeVisible();
   await settled(page);
-  await pause.getByRole('button', { name: 'Speichern' }).press('Enter');
+  await press(pause.getByRole('button', { name: 'Speichern' }));
   await expect.poll(async () => (await readSlot(page)).revision).toBe(revision + 1);
   return savedGame(page);
 }

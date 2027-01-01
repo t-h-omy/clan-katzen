@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { Bus, Volumes } from '../game/core/sound.ts';
 import { DEFAULT_BINDINGS, readBindings } from '../ui/bindings.ts';
 import type { Preferences } from '../ui/ports.ts';
 import { HOLDS, MOTIONS, SCALES, TRAILS, ZOOMS } from '../ui/ports.ts';
@@ -17,8 +18,29 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
   taskFolded: false,
   sprint: 'hold',
   sneak: 'toggle',
+  volumes: { master: 80, music: 80, effects: 90, ambience: 80, isMuted: false },
   bindings: DEFAULT_BINDINGS,
 };
+
+function readVolumes(stored: unknown): Volumes {
+  const found = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<
+    Record<keyof Volumes, unknown>
+  >;
+  const { volumes } = DEFAULT_PREFERENCES;
+  const percent = (key: 'master' | Bus) => {
+    const value = found[key];
+    return typeof value === 'number' && value >= 0 && value <= 100
+      ? Math.round(value)
+      : volumes[key];
+  };
+  return {
+    master: percent('master'),
+    music: percent('music'),
+    effects: percent('effects'),
+    ambience: percent('ambience'),
+    isMuted: typeof found.isMuted === 'boolean' ? found.isMuted : volumes.isMuted,
+  };
+}
 
 /** Device settings, never part of a save. Every damaged value falls back alone. */
 export function readPreferences(stored: string | null): Preferences {
@@ -46,6 +68,7 @@ export function readPreferences(stored: string | null): Preferences {
     taskFolded: flag('taskFolded'),
     sprint: HOLDS.find((hold) => hold === found.sprint) ?? DEFAULT_PREFERENCES.sprint,
     sneak: HOLDS.find((hold) => hold === found.sneak) ?? DEFAULT_PREFERENCES.sneak,
+    volumes: readVolumes(found.volumes),
     bindings: readBindings(found.bindings),
   };
 }

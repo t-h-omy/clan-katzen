@@ -1,7 +1,8 @@
 import type { ZoneDef } from '../../core/content.ts';
 import type { Detail } from '../../core/terrain.ts';
 import { DETAILS } from '../../core/terrain.ts';
-import { DOT, TILE } from './ground.ts';
+import type { Around } from './ground.ts';
+import { ALONE, DOT, TILE } from './ground.ts';
 import { hills, scatter } from './noise.ts';
 import type { Prop, Shades } from './sketch.ts';
 import { Sketch } from './sketch.ts';
@@ -303,7 +304,9 @@ const PLANS: Record<PropKind, Plan> = {
 };
 
 export const PROP_KINDS = Object.keys(PLANS) as PropKind[];
-export const isFlat = (kind: PropKind) => PLANS[kind].flat === true;
+const isFlat = (kind: PropKind) => PLANS[kind].flat === true;
+/** Below everything that stands. */
+const FLAT_DEPTH = -3;
 
 export function paintProp(kind: PropKind, variant: number): Prop {
   const plan = PLANS[kind];
@@ -317,24 +320,42 @@ export function paintProp(kind: PropKind, variant: number): Prop {
   return { raster: sketch.raster(), anchor: { x: x * DOT, y: (foot + 1) * DOT } };
 }
 
-/** What stands on each tile of a zone. Rocks side by side join to one raised block. */
-export function propsOf({ width, map }: Pick<ZoneDef, 'width' | 'map'>) {
-  const at = (index: number) => DETAILS[map.detail[index] ?? 0] ?? 'none';
-  return [...map.detail].flatMap((_, index) => {
-    const detail = at(index);
-    if (detail === 'none') return [];
-    const x = index % width;
-    const same = (step: number) => {
-      const isWrapped = Math.abs(step) === 1 && (x + step < 0 || x + step >= width);
-      return !isWrapped && at(index + step) === detail;
-    };
-    const isMassif =
-      detail === 'rock' && [1, -1, width, -width].filter((step) => same(step)).length > 1;
-    const kind: PropKind = isMassif ? 'cliff' : detail;
-    const place = placeProp(kind, x, Math.floor(index / width));
-    const mask = (same(1) ? FENCE.east : 0) | (same(width) ? FENCE.south : 0);
-    return [{ kind, ...place, variant: kind === 'fence' ? mask : place.variant }];
-  });
+/**
+ * What stands on each tile of a zone. Rocks side by side join to one raised block. Beside it
+ * the tiles at its edge go on. No two have the same depth, or the way of the cat would decide
+ * which of them lies in front.
+ */
+export function propsOf(
+  { width, height, map }: Pick<ZoneDef, 'width' | 'height' | 'map'>,
+  { left, right, above, below }: Around = ALONE,
+) {
+  const inside = (at: number, length: number) => Math.min(Math.max(at, 0), length - 1);
+  const detailAt = (x: number, y: number) =>
+    DETAILS[map.detail[inside(y, height) * width + inside(x, width)] ?? 0] ?? 'none';
+  const props = [];
+  for (let y = -above; y < height + below; y += 1) {
+    for (let x = -left; x < width + right; x += 1) {
+      const detail = detailAt(x, y);
+      if (detail === 'none') continue;
+      const [east, south, west, north] = [
+        detailAt(x + 1, y) === detail,
+        detailAt(x, y + 1) === detail,
+        detailAt(x - 1, y) === detail,
+        detailAt(x, y - 1) === detail,
+      ];
+      const isMassif = detail === 'rock' && [east, south, west, north].filter(Boolean).length > 1;
+      const kind: PropKind = isMassif ? 'cliff' : detail;
+      const place = placeProp(kind, x, y);
+      props.push({
+        kind,
+        ...place,
+        variant:
+          kind === 'fence' ? (east ? FENCE.east : 0) | (south ? FENCE.south : 0) : place.variant,
+        depth: (isFlat(kind) ? FLAT_DEPTH : place.y) + (y * 1000 + x) / 1e9,
+      });
+    }
+  }
+  return props;
 }
 
 /** Repeatable choice, and a small shift so that forests do not stand in rows. */

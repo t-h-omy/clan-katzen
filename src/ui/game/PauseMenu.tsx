@@ -1,5 +1,6 @@
 import type { TextKey } from '../../game/content/de.ts';
 import { text } from '../../game/content/de.ts';
+import { SilentNote } from '../parts.tsx';
 import { Panel } from './Panel.tsx';
 import type { Panel as PanelId, Play, PlayView } from './port.ts';
 import { useExport, useLeaving } from './saving.tsx';
@@ -54,6 +55,7 @@ export function PauseMenu({
           </button>
         }
       >
+        <SilentNote />
         <div className="stack choices">
           <button
             type="button"

@@ -7,12 +7,12 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 | Zweig | `codex/k07-fortsetzung` auf GitHub, auf Basis von `claude/t-h-omyclan-katzen-planning-docs` |
 | Basis | `main` bei `0ac6dba` |
 | Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
-| Abgeschlossen | Planungsimport, Freigaben, K01–K06 |
-| Offen | K07–K12 |
-| Unfertige Arbeit | K07 bis K11 sind umgesetzt. Es fehlt die Abnahme in WebKit, mit den festgelegten Browsern der CI, auf echten Geräten und mit Screenreader. Aus K08 fehlen noch die Speicheranlässe, die an späteren Paketen hängen. Nach T03 geht das Spiel bis K18 frei weiter, höchstens bis 20:00 Uhr des zweiten Tages. Außer der Maus der Lektion lebt bis K13 keine Beute in den Gebieten. |
-| Prüfungen | Die vorigen K06-Tests waren laut Übergabe grün. Neue Ergebnisse zu K07 bis K11 stehen unten, zuletzt der Abschnitt „K11 Die erste Jagd und der erste ganze Tag“. |
-| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 bis K11 liefen deshalb nur das installierte Chrome und seit dem 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft, die Abnahme offen. Lokal lief am 2026-12-30 Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb einmalig mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
-| Nächster Schritt | K12 nach [SLICE-01](VERTICAL_SLICE.md): eigene Musik und Geräusche für Lager, Sandkuhle und Ernennung mit Lautstärke und Stummschaltung, Abend- und Nachtlicht im Lager, die übrigen Bewegungen der eigenen Katze (Putzen, Schlafen, der Rutscher nach einem Fehlsprung, Stauchen und Strecken beim Fang), das Bild der gefangenen Beute, sehr kurze Tastendrücke, danach ART-01, CC-05, SAVE-03 und die Messwerte nach Testplan. Die Spielprobe verlangt eine Person, die die Bedienung nicht kennt. Dazu gehört die Frage, ob Schleichen nötig sein soll (Befund zur Balance im Abschnitt zu K11). Mit K12 endet der Auftrag. WebKit und die festgelegten Browser laufen erst mit einem Pull Request in der CI. `tests/fixtures/{day,den,hunt,lesson,loaded,play,walk}.ts` liefern laufende Spiele mit versorgtem Clan und an jedem Punkt der drei Lektionen, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf. |
+| Abgeschlossen | Planungsimport, Freigaben, K01–K06. K07–K12 sind umgesetzt, geprüft und warten auf ihre Abnahme. |
+| Offen | Eine Person, die die Bedienung nicht kennt, spielt den ersten Tag. Jemand hört sich Musik und Geräusche an. WebKit mit dem Spiel selbst, die festgelegten Browser der CI, echte Geräte und ein Screenreader fehlen. Worauf zu achten ist, steht im [Prüfbericht](TEST_REPORT_02.md). |
+| Unfertige Arbeit | Keine angefangene. Aus K08 fehlen noch die Speicheranlässe, die an späteren Paketen hängen. Nach T03 geht das Spiel bis K18 frei weiter, höchstens bis 20:00 Uhr des zweiten Tages. Außer der Maus der Lektion lebt bis K13 keine Beute in den Gebieten. |
+| Prüfungen | Überblick mit Messwerten und Reviews im [Prüfbericht](TEST_REPORT_02.md). Einzelheiten zu jedem Paket stehen unten, zuletzt im Abschnitt „K12 Klang, Licht und Bewegung des ersten Tages“. |
+| Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 bis K12 liefen deshalb nur das installierte Chrome und seit dem 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft. Die Abnahme hält nur die Spielprobe durch eine Person auf, ein Fehler, der sie verhindert, ist nicht bekannt. Lokal läuft Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb am 2026-12-30 mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
+| Nächster Schritt | **Der Auftrag endet hier, an der Abnahmegrenze von K12.** Als Nächstes: Spielprobe und Hörprobe durch Personen, ein Lauf der CI mit allen drei Browsern (er beginnt mit einem Pull Request), dann die Entscheidungen zu Schleichen und Vorrat. K13 „Freie Beute“ beginnt erst mit einem neuen Auftrag und braucht die Entscheidungen O1 und O3 bis O5 ([Planungsstand](STATUS.md)). Werkzeug dafür: `tests/fixtures/{day,den,hunt,lesson,loaded,play,walk}.ts` liefern laufende Spiele mit versorgtem Clan und an jedem Punkt der drei Lektionen, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf, `tests/e2e/ear.ts` erkennt jeden Klang, der die Seite verlässt. |
 
 ## Fortsetzung nach Commit 8231909
 
@@ -51,7 +51,7 @@ Nachweise
 
 - SIM-02 (`tests/unit/rest-advance.test.ts`, `rest.test.ts`, `tests/integration/sleep.test.ts`): D9 21:00 wach gegen Schlaf bis 06:00 mit denselben neun Grenzen, Hunger −13,5 gegen −36, Nickerchen, Übergang um 05:59, Ruhe bis zur Versammlung, gesperrte Tutorialnacht, Verhungern genau zur Dämmerung.
 - SIM-03: Tick 17999 → 18000 öffnet D2 außerhalb des Lagers und speichert. Hunger 0 hält den Speicherpunkt zurück, Tod verwirft ihn.
-- SAVE-03 als Teilmenge: Morgen gesichert, dann Weiterspielen mit 100 Steuerbefehlen und Wetterwechsel bis zum Tod. Der Platz bleibt genau der Morgen, und der neu geladene Lauf gleicht dem ersten in jedem Schritt. Dazu Schreibfehler mit Kontingentmeldung.
+- SAVE-03 als Teilmenge, seit K12 vollständig für den ersten Tag in `tests/integration/acceptance.test.ts`: Morgen gesichert, dann Weiterspielen mit 100 Steuerbefehlen und Wetterwechsel bis zum Tod. Der Platz bleibt genau der Morgen, und der neu geladene Lauf gleicht dem ersten in jedem Schritt. Dazu Schreibfehler mit Kontingentmeldung.
 - Oberfläche als statisches Markup in `tests/unit/rest-ui.test.ts`: Reihenfolge, Hervorhebung, Fokusmarke, Warnungen und Speicherstatus.
 - Prüfungen: Lint mit Abhängigkeitsregeln, Format, Typen und Inhalte bestanden. Vitest bestand mit 32 Dateien und 571 Tests (`npx vitest run --maxWorkers=4`). Beide Produktionsbuilds für `/` und `/clan-katzen/` waren erfolgreich. Acht absichtlich eingebaute Fehler in Ruhe- und Speicherregeln wurden alle von den Tests gefunden.
 - Browser-Tests mit dem installierten Chrome auf dem Build unter `/clan-katzen/` und dem Entwicklungsserver: 19 von 19 Fällen bestanden. Benutzt wurde eine nicht eingecheckte Konfiguration mit `channel: 'chrome'`. Firefox und WebKit liefen nicht.
@@ -65,7 +65,6 @@ Offen
 
 - Die Versammlung selbst (K21). Bis dahin endet die Ruhe um 21:30, danach geschieht nichts Besonderes.
 - Tutorialnächte T03 und T06 aus dem Questzustand (K10/K11). Bis dahin erhält `createResting` keine Bereitschaft und diese Nächte bleiben gesperrt. Ebenso Pflicht-Speicherpunkt nach T03, Story- und Szenenanlässe.
-- Schlafdarstellung (K12).
 - Die Ruheprüfung muss mit Kampf, laufenden Aktionen und Setpieces erweitert werden.
 
 ## K08 Todesbildschirm (2026-12-30)
@@ -174,7 +173,6 @@ Nachweise
 Bekannte Grenzen
 
 - Bei 360 × 640 und 150 % Textgröße bleibt neben Zielfeld und Querformat-Hinweis kein Platz für eine Meldung. Der Hinweis verdeckt sie, bis man ihn schließt.
-- Bei 1024 × 500 und 150 % Textgröße verdeckt die Statusanzeige den Steuerknüppel, weil dort noch das große Layout gilt. Das war schon vor dieser Änderung so.
 - Ein Doppelklick auf „Route anzeigen“ in der Kartenliste setzt die Route und beendet sie gleich wieder, weil beide Male derselbe Knopf gemeint ist. Auch das war schon so.
 - `importSave` in den Browsertests wartet nach der Dateiauswahl eine halbe Sekunde. Sonst gilt der nächste Klick auf dieselbe Stelle als zweite Hälfte eines Doppelklicks. Ein Mensch kann in dieser Zeit keine Datei wählen.
 - Ein Ziel geht verloren, wenn im selben Augenblick (bis 50 Millisekunden nach dem Klick) ein Fenster aufgeht. Der Klick muss dann wiederholt werden.
@@ -304,12 +302,8 @@ Nachweise
 Bekannte Grenzen
 
 - Bis K11 endete die Ausbildung nach T01, und in einem neuen Spiel gab es keine Beute, die man einer Katze geben konnte. Beides ist mit K11 erledigt.
-- Die Zeremonie hat noch keinen Ton, das Lager nachts kein eigenes Licht, und die eigene Katze putzt sich noch nicht (K12).
 - Während eines Gesprächs rückt die Kamera weiter als drei Felder vom Spieler ab. Die Regel für unsichtbar entstehende Beute gilt dann nicht, das Spiel steht in dieser Zeit still.
-- Reicht der Platz für die gewählte Textgröße nicht, lässt die Aufgabenanzeige zuerst ihren Titel und dann die hinteren Zeilen weg, beides steht im Aufgabenbuch. Bei 360 × 640 und 150 % Schrift verdeckt sie ausgeklappt die obere Hälfte der eigenen Katze, am oberen Rand einer Zone die ganze. Eingeklappt ist die Katze frei, mit der üblichen Schrift auch immer bei 125 % und auf größeren Telefonen (gemessen bei 390 × 844 und 414 × 896).
-- Bei 960 × 540, 150 % Schrift und einem Namen, der zwei Zeilen braucht, reicht die Wertetafel 23 Pixel weit unter den Steuerknüppel. Diese Größe gehört nicht zu den geprüften.
-- Bei 640 × 360 und 150 % Schrift reicht das Fenster mit dem neuen Namen fast bis zum oberen Rand und verdeckt beide Katzen. Auf allen anderen Seiten und Größen sind sie zu sehen.
-- Eine Richtungstaste, die vor dem nächsten Schritt der Simulation (alle 50 ms) wieder oben ist, bewegt die Katze nicht. Das gilt seit K07 und gehört zum Feinschliff in K12.
+- Reicht der Platz für die gewählte Textgröße nicht, lässt die Aufgabenanzeige zuerst ihren Titel und dann die hinteren Zeilen weg, beides steht im Aufgabenbuch.
 - Nicht geprüft sind WebKit, die Browser der CI, echte Geräte und Screenreader.
 
 ## K11 Die erste Jagd und der erste ganze Tag (2027-01-01)
@@ -381,14 +375,73 @@ Bekannte Grenzen
 
 - Nach T03 geht es bis K18 nicht weiter. Lager und Sandkuhle stehen offen, um 20:00 Uhr des zweiten Tages hält die Uhr, und das Aufgabenbuch sagt, dass die Lektion T04 noch fehlt.
 - Außer der Maus der Lektion lebt noch keine Beute in den Gebieten (K13). Nach T03 gibt es deshalb nichts mehr zu jagen.
-- Jagd, Fang und Geruchssinn haben noch keinen Ton. Es fehlen auch der Rutscher nach einem Fehlsprung, Stauchen und Strecken beim Fang und ein eigenes Bild der gefangenen Beute aus GDD §16.2 und §16.3 (K12).
-- Bei 800 × 600 und 150 % Schrift verdeckt die Wertetafel Beute im Westen, bis sie etwa vier Felder nah ist. Der Pfeil der Aufgabe zeigt trotzdem hin.
+- Bei 800 × 600 und 150 % Schrift verdeckt die Wertetafel Beute im Westen, bis sie etwa sechs Felder nah ist. Der Pfeil der Aufgabe zeigt trotzdem hin.
 - Bei 640 × 360 und bei 320 × 568 mit 150 % Schrift endet der Hinweis der Aufgabe manchmal nach zwei oder drei Zeilen, in 9 von 540 geprüften Fällen. Das Aufgabenbuch zeigt ihn ganz, und Screenreader lesen ihn ganz vor.
 - Das kleinste vorgesehene Format ist 360 × 640. Auf 320 Pixel breiten Bildschirmen ragt die Anzeige bei 150 % Schrift rechts über den Rand.
 - Steht die Katze mitten auf der Runde der Maus, sind beide Enden näher als fünf Felder. Dann erscheint sie in 3,0 bis 4,9 Feldern Entfernung.
-- Bei 800 × 600 und 150 % Schrift verdecken die Meldungen über einen Fang oder einen neuen Ort für einen Moment die eigene Katze.
-- Aus K10 gelten weiter: keine Töne, kein Licht in der Nacht, die eigene Katze putzt sich nicht, sehr kurze Tastendrücke bewegen sie nicht (K12), die Aufgabe über der Katze bei 360 × 640 und 150 %, die Wertetafel bei 960 × 540, das Fenster mit dem neuen Namen bei 640 × 360.
 - Nicht geprüft sind WebKit, die Browser der CI, echte Geräte und Screenreader.
+
+## K12 Klang, Licht und Bewegung des ersten Tages (2027-01-02)
+
+Klang
+
+- Vier Musikstücke (Lager, Wald, Nacht, Ernennung), drei Umgebungen (Wind, Grillen, Wasser) und 72 kurze Geräusche entstehen aus Noten und Instrumenten, die im Programm stehen (`src/game/presentation/sound`). Ein Worker der Seite rechnet sie aus, sobald das Spiel sie braucht. Es gibt keine Klangdateien und keine fremden Vorlagen.
+- Die App macht aus dem, was im Spiel geschieht, Töne (`src/app/sound-view.ts`), das Mischpult spielt sie nur. Ein geladener Stand wiederholt deshalb nichts. Höchstens 16 Geräusche klingen zugleich, zuerst weichen Rufe aus dem Wald, dann Schritte, zuletzt Warnungen. Musik wechselt in 1,5 Sekunden. Unter einem Fenster werden Musik und Umgebung leiser, außer in den Einstellungen und vor der Ernennung, beim Schleichen nur die Musik. Kleine Melodien warten aufeinander. Von einer Rast ist nur zu hören, was ihr Bericht sagt, und ein Erfolg klingt, wenn seine Meldung erscheint.
+- Der Ton beginnt mit dem ersten Druck und hält an, solange das Fenster nicht den Fokus hat. Spielt der Browser keinen, sagen das die Pause ganz oben und die Einstellungen bei „Klang“, beide mit „Ton noch einmal starten“.
+- In den Einstellungen stehen unter „Klang“ „Stumm“ und vier Regler: Gesamt, Musik, Geräusche, Umgebung. Sie wirken sofort und gehören zum Gerät. Zu jedem Ton gibt es etwas zu sehen.
+
+Licht und Bewegung
+
+- Von 18 bis 20 Uhr wird es golden, rot und blau, von 5 bis 7 Uhr wieder hell (GDD §3.3), im Winter abends anderthalb Stunden früher. Boden, Dinge und Katzen bekommen je eine eigene Farbe, Katzen bleiben am hellsten. Nachts zieht das Mondlicht eine feine helle Linie über Ohren, Rücken und Schwanz der eigenen Katze, sonst wäre schwarzes Fell kaum zu finden. In warmen Nächten leuchten Glühwürmchen. Bis zur Ernennung fallen Licht und Blätter auf den Hochstein.
+- Wer schläft, sieht seine Katze liegen und die Nacht vorüberziehen. Erst danach lässt sich der Bericht lesen und schließen. Wer nur auf den Abend wartet, bleibt sitzen.
+- Ein Fang staucht und streckt die Katze, die Beute liegt kurz vor ihren Pfoten, dann nimmt sie sie auf. Nach einem Fehlsprung rutscht sie ein wenig. Pfoten wirbeln Staub auf, biegen Gras und ziehen Ringe im Wasser. Neue Freunde grüßen sich mit erhobenem Schwanz und einem Zeichen. Nach acht Sekunden ohne Druck setzt sich die eigene Katze, putzt sich und dreht die Ohren. Eine tote Katze liegt.
+- Mit reduzierter Bewegung bleiben alle Hinweise, alles Übrige steht still oder fällt weg.
+
+Bedienung
+
+- Auch der kürzeste Tastendruck bewegt die Katze um einen Schritt.
+- Wohin der Pfeil der Aufgabe führt, das bietet der Knopf zuerst an, ob Ort, Katze oder Beute am Boden (GDD §5.3). Vorher bot er am Haufen oft ein Gespräch mit der Mentorin an, statt die Beute abzugeben. Eine Auswahl mit Tab gilt, bis das Ziel außer Reichweite ist oder die Aufgabe etwas Neues in Reichweite bringt. Bisher blieb sie für immer gemerkt.
+- Ab 360 × 640 im Hochformat und ab 640 Pixeln Breite im Querformat verdeckt nichts, was auf dem Bildschirm stehen bleibt, mehr die eigene Katze: weder Werte, Aufgabe, Uhr und Ziel noch Steuerknüppel, Knöpfe und der Hinweis zum Querformat. Die Kamera weicht zur Seite, nach unten oder nach oben aus. Dafür gehen Boden und Wald rund um jedes Gebiet weiter, und offene Wege führen dort weiter. Hinter dem Menü bleibt die Welt stehen, auch auf dem Rückweg aus den Einstellungen.
+- Die Aufgabe richtet sich nach der Größe des Bildschirms und nicht mehr nach den Knöpfen, die gerade darunter stehen. Was zu tun ist und wie weit es noch ist, steht auf jedem geprüften Bildschirm da. Auf kleinen nimmt „Deine Ausbildung wartet auf dich“ den Platz des Hinweises nur fünf Sekunden ein, danach zeigt ein Pausenzeichen an der Uhr, dass sie steht.
+- Fenster, die unten weitergehen, laufen dort weich aus. Wer über einen Regler scrollt, verstellt ihn nicht, und ein Regler klingt erst, wenn er ruht und niemand ihn mehr hält. Beim Gestalten der Katze verschwindet nichts mehr hinter ihrem Bild, was den Fokus hat.
+- Auf niedrigen Bildschirmen steht der neue Name neben dem Titel, damit beide Katzen zu sehen bleiben. Große Schrift verzichtet auf wenig hohen Bildschirmen auf das eigene Bild neben den Werten.
+- Lehnt das Spiel einen Namen ab, steht der Grund direkt unter dem Feld und rückt ins Bild. Auf einem Handy blieb er vorher unter dem Rand.
+- Tab läuft in jedem Fenster im Kreis, mit Umschalt rückwärts. Vorher führte er aus dem Fenster hinaus, und in Firefox ließ sich mit Tasten allein nicht fressen.
+- Hinter den Seiten des Menüs wird nichts mehr gezeichnet. Ohne Grafikkarte stauten sich dort unsichtbare Bilder, und nach zehn Sekunden in den Einstellungen stand alles 45 Sekunden still, auch ein danach geladenes Spiel. Jetzt sind es 0,2 Sekunden.
+- Solange das Bild lädt, steht „Der Wald wird geladen …“ da und das Spiel wartet. Bleibt es aus, sagt das Spiel auch das.
+
+Entscheidungen
+
+- Klang aus dem Programm, Licht ohne Filter und die kleineren Festlegungen stehen mit Begründung im [Entscheidungsregister](../DECISIONS.md).
+
+Nachweise
+
+- Am 1. und 2. Januar 2027 bestanden 1699 Unit- und Integrationstests, Typprüfung, Lint mit Abhängigkeitsregeln, Format, Inhaltsprüfung und beide Produktionsbuilds. `npm run sim` lief mit 16.000 Tagen ohne Buchungsfehler und mit denselben Zahlen wie in K09 bis K11.
+- Die Browsertests bestanden in Chrome unter beiden Adressen (je 240 von 240), in Chrome ohne Grafikkarte (237 von 237) und mit breiter Schrift (165 von 165). Im installierten Firefox 162 waren es 235 von 237, die zwei übrigen gelten nur für Chromium.
+- Der ganze erste Tag läuft jetzt als Browsertest (`tests/e2e/slice.spec.ts`), in Chrome und Firefox, vom leeren Platz bis zum erneut geladenen zweiten Morgen: nur mit Tasten, mit Tasten und Fingern bei 800 × 600, 150 % Schrift und reduzierter Bewegung, nur mit zwei Daumen bei 360 × 640. Ohne jeden Testeingriff lief der Tag außerdem in Chrome in 103 und in Firefox in 123 Sekunden, ohne Fehler in der Konsole und mit je einem Sprung bis zur ersten Maus.
+- Vier getrennte Review-Agenten prüften Aufbau und Speichern, Regeln und Daten, Spielprobe und Gestaltung, Tests und Qualität, vier weitere nacheinander die Korrekturen. Umfang und Befunde stehen im [Prüfbericht](TEST_REPORT_02.md). Das letzte fand nur noch Lücken in Tests und CI. Der erstellende Agent hat sie behoben und selbst geprüft.
+- Von 423 absichtlich eingebauten Fehlern bemerken die Tests 421. Einer schaltet nur eine zusätzliche Sicherung ab, einer spielt die Lagermusik etwas schneller.
+- Ein voller Durchlauf in Chrome hatte zuvor 16 Fehlschläge. Keiner kam vom Spiel. Acht Tests vertrugen keinen voll ausgelasteten Rechner, fünf fanden einen Satz doppelt, weil er für Screenreader ein zweites Mal in der Seite steht, und drei suchten am Ende des Tages nach dem falschen Knopf. Alle sind berichtigt.
+- Die Abschlussläufe fanden noch drei echte Fehler. Zwei stehen oben: der Knopf am Haufen und die unsichtbaren Bilder hinter dem Menü. Den zweiten zeigten nur die Läufe ohne Grafikkarte: Nach einem Besuch der Einstellungen standen dort Tests minutenlang still. Der dritte: Mit breiter Schrift lag der Hinweis zum Querformat bei 360 × 640 und 150 % über der Katze, auf noch kleineren Bildschirmen auch mit der üblichen. Jetzt treten Aufgabe und eigenes Ziel dort zurück, bis der Hinweis beantwortet ist. In 3.720 geprüften Anordnungen der Anzeige ist die Katze damit in keiner mehr verdeckt.
+- Beim Ansehen der Bilder fielen zwei Kleinigkeiten auf, beide behoben und mit Test: Auf Handys sah der zuletzt angetippte Knopf weiter hervorgehoben aus. Und in Fenstern, die man mit den Pfeiltasten rollt, verschwand ein Teil des Fokusrahmens.
+- Die CI zeichnet Browsertests nicht mehr auf. Sie darf die Aufzeichnungen nicht hochladen, und sie kosteten mehr Zeit als viele der Tests selbst. Lokal bleiben sie, außer bei `display.spec.ts` mit seinen Hunderten Bildschirmgrößen.
+- Messwerte zu Bildrate, Rechenzeit, Speichern, Ladezeit und Speicherbedarf stehen im [Prüfbericht](TEST_REPORT_02.md).
+
+Bekannte Grenzen
+
+- **Die Klänge hat noch niemand gehört.** Der erstellende Agent und die Review-Agenten können nur messen: Lautstärke, Spitzen, Übergänge am Ende einer Schleife, Tonhöhen. Ob Musik und Geräusche gefallen, nerven oder zu laut sind, muss eine Person sagen. `node scripts/assets/sound-sheets.ts <Ordner>` schreibt jede Datei als WAV.
+- Die gesamte Oberfläche haben nur Agenten angesehen. Ob neue Spieler ohne Hilfe bis zum zweiten Morgen kommen, ist offen.
+- Nicht geprüft sind WebKit mit dem Spiel selbst, die festgelegten Browser der CI, der neue Ablauf der CI mit je zwei Aufträgen für jeden Browser, echte Telefone und Tablets sowie Screenreader. Rechner ohne Tonausgabe, wie es CI-Rechner sein können, könnten einen Teil von `tests/e2e/sound.spec.ts` scheitern lassen.
+- WebKit lässt Knöpfe bei Tab aus, wenn das Betriebssystem so eingestellt ist. `creator.spec.ts` berücksichtigt das, der Tagestest nur mit Tasten und zwei Fälle in `hunt.spec.ts` noch nicht.
+- Im Winter wird es ab 16:30 dunkel und ist ab 18:30 Nacht, Sonnensymbol, Vögel und Lagermusik bleiben aber bis 20:00 Uhr. Der erste Winter beginnt an Tag 31.
+- Sehr kurze Tastendrücke: Vor dem ersten gezeichneten Bild wirkt einer erst einen Schritt später. Fällt er in ein automatisches Speichern, wirkt er danach. Direkt nach der Pause während eines Speicherns von Hand geht er verloren.
+- Meldungen, die nach wenigen Sekunden verschwinden, dürfen die eigene Katze kurz verdecken. Die Kamera weicht nur dem aus, was stehen bleibt. Auf kleineren Bildschirmen als den geforderten bleibt ein Fall: Im Querformat unter 640 Pixeln Breite (568 × 320, 600 × 481) kann die Aufgabe bei 150 % Schrift über der Katze liegen.
+- Mit eigenem Ziel gleitet das Bild in sehr niedrigen Fenstern (640 × 320 und 640 × 340, 150 % Schrift) einmal um bis zu 5,5 Felder zur Seite, wenn die Entfernung von zehn auf neun Felder fällt. Der Text braucht dann eine Zeile weniger. Das betrifft 3 von 7.776 geprüften Einstellungen.
+- Bei 800 × 600 und 150 % Schrift verdecken die Werte Beute im Westen, bis sie etwa sechs Felder nah ist. Der Pfeil der Aufgabe zeigt trotzdem hin.
+- Ein Gebietswechsel dauert auf einem sechsfach gebremsten Prozessor 0,6 bis 0,9 Sekunden. So lange steht das alte Bild, dann blendet das neue weich ein. Auf diesem Rechner sind es etwa 0,1 Sekunden.
+- Sucht das Spiel nach dem Start zum ersten Mal einen Weg in ein anderes Gebiet, steht das Bild einmal kurz: hier 59 ms, auf einem sechsfach gebremsten Prozessor 0,4 Sekunden. Dann rechnet `world.route` die Wege zwischen allen Durchgängen auf einmal aus.
+- Vibration und Textgeschwindigkeit aus GDD §15.5 gibt es nicht. Texte erscheinen sofort ganz, und Vibration wäre freiwillig.
+- Nach T03 endet die Geschichte bis K18. Außer der Maus der Lektion lebt bis K13 keine Beute in den Gebieten.
 
 ## Bewusste Abweichungen seit K02
 
@@ -413,6 +466,7 @@ Bekannte Grenzen
 - Das GDD nennt für den Sprung eine Breite von 0,7 Feldern, aber keine Größe für die Beute. Getroffen ist ein Tier, wenn seine Mitte in diesem Streifen liegt.
 - Schwierigkeit, Jagd-Hilfe und der leichtere Faktor der Lektion werden miteinander multipliziert. Das GDD lässt den Faktor der Lektion offen.
 - T04 liegt mit allen Verweisen in den Daten, ist aber mit `isAhead` gekennzeichnet und kann erst mit den Regeln aus K14 und K18 beginnen.
+- Klänge entstehen im Programm statt aus Dateien, und das Licht färbt Boden, Dinge und Katzen einzeln statt mit einem Filter über dem Bild. Gründe stehen im [Entscheidungsregister](../DECISIONS.md).
 
 ## Offen aus K03
 
@@ -432,9 +486,9 @@ Bekannte Grenzen
 - Routen liegen im Hash, damit Pages keine Umleitung braucht. Ein Neuladen verwirft Entwurf und laufendes Spiel, die Route fällt dann auf einen gültigen Bildschirm zurück.
 - Zufall in der Oberfläche kommt aus einem eigenen Startwert und berührt die Zufallsströme des Spiels nicht.
 - Der Bildschirm „… ist bereit“ (`Ready.tsx`) ist ein Zwischenstand. K07 ersetzt ihn durch das Spiel.
-- Die Einstellungen enthalten nur Größe, Bewegung, Kontrast und Umriss. Klang und Steuerung folgen mit ihren Systemen.
+- Die Einstellungen enthielten anfangs nur Größe, Bewegung, Kontrast und Umriss. Steuerung kam mit K07, Klang mit K12.
 - `.screen` deckt die Zeichenfläche und blendet sie per CSS aus. Der Spielbildschirm in K07 darf diese Klasse nicht verwenden.
-- Der Waldhintergrund im Hauptmenü erreichte mit Softwaredarstellung nur etwa 18 Bilder pro Sekunde. Seit K05 wird die verdeckte Zeichenfläche ausgeblendet, damit sind es 61. Auf echter Hardware noch nicht gemessen.
+- Der Waldhintergrund im Hauptmenü erreichte mit Softwaredarstellung nur etwa 18 Bilder pro Sekunde. Seit K05 wird die verdeckte Zeichenfläche ausgeblendet, damit sind es 61. Auf echter Hardware noch nicht gemessen. Gezeichnet wurde trotzdem weiter, und die Bilder stauten sich. Seit K12 ruht auch das Zeichnen.
 
 ## Hinweise aus K06
 

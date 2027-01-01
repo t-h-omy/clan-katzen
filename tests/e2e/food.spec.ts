@@ -4,7 +4,16 @@ import type { GameState } from '../../src/game/core/state.ts';
 import { atDen } from '../fixtures/den.ts';
 import { caught, lay, stock } from '../fixtures/game.ts';
 import { beforeDawn, loaded, ofYesterday } from '../fixtures/loaded.ts';
-import { button, dialog, fits, importSave, saveOf, settled, SIZES } from './helpers.ts';
+import {
+  button,
+  dialog,
+  fits,
+  importSave,
+  saveOf,
+  settled,
+  settledAwake,
+  SIZES,
+} from './helpers.ts';
 import { cover, hudOf, spotOf, start, uncover } from './steering.ts';
 import { test } from './test.ts';
 
@@ -199,10 +208,10 @@ test('a click takes what is near, and says so if something is too far away', asy
   const far = lay(state, 'frog', { x: 3, y: -1 }).pos;
   await start(page, state);
   await expect(page.getByRole('button', { name: 'Maus aufnehmen' })).toBeVisible();
-  const away = spotOf(page, state, far);
+  const away = await spotOf(page, state, far);
   await page.mouse.click(away.x, away.y);
   await expect(page.getByText('Zu weit entfernt.')).toBeVisible();
-  const here = spotOf(page, state, near);
+  const here = await spotOf(page, state, near);
   await page.mouse.click(here.x, here.y);
   await expect(page.getByText('Maus aufgenommen: 1 Portion.')).toBeVisible();
   await expect(hudOf(page)).toContainText('Beute 1/4');
@@ -245,7 +254,7 @@ test.describe('with touch', () => {
     state.world.zones[spot.zone].visited = true;
     state.world.outsideSinceStep = state.world.activeStep;
     await start(page, state);
-    const herb = spotOf(page, state, spot, 0.3);
+    const herb = await spotOf(page, state, spot, 0.3);
     await page.touchscreen.tap(herb.x, herb.y);
     await expect(page.getByText('Ringelblume gesammelt.')).toBeVisible();
     await button(page, 'Beutel').tap();
@@ -342,6 +351,7 @@ for (const [width, height] of SIZES) {
       for (const line of ['Von dir gebracht', 'Aus der Notjagd', 'Verdorben', 'Dein Ruf'])
         await expect(morning).toContainText(line);
       await fits(page, 'morning');
+      await settledAwake(page);
       await page.keyboard.press('Enter');
       await page.keyboard.press('Escape');
       await expect(button(page, 'Tagesbericht')).toBeVisible();

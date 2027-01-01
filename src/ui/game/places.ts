@@ -26,20 +26,25 @@ export function leadName(atlas: Atlas, { npc, prey, ...goal }: Lead): string {
   if (npc !== undefined) return catOf(atlas, npc).name;
   return prey === undefined ? goalName(atlas, goal) : thingName(prey);
 }
-/** With the distance, or with its zone, or with the first zone on the way there. */
-export function leadText(
+/**
+ * Where the arrow leads and how far that is. Elsewhere its zone or the first one on the way
+ * there stands instead of the distance, as a part of the place.
+ */
+export function leadOf(
   atlas: Atlas,
   { lead, via, distance }: Pick<PlayView, 'lead' | 'via' | 'distance'>,
-): string {
-  if (!lead) return '';
+): { place: string; far: string } {
+  if (!lead) return { place: '', far: '' };
   const place = leadName(atlas, lead);
   const isZone = (lead.place ?? lead.npc ?? lead.prey) === undefined;
   if (via && !(isZone && via === lead.zone)) {
-    return text(via === lead.zone ? 'hud.goalIn' : 'hud.goalVia', { place, zone: zoneName(via) });
+    const key = via === lead.zone ? 'hud.goalIn' : 'hud.goalVia';
+    return { place: text(key, { place, zone: zoneName(via) }), far: '' };
   }
-  return distance > 1
-    ? text('hud.goal', { place, tiles: distance })
-    : text('hud.goalNear', { place });
+  return {
+    place,
+    far: distance > 1 ? text('hud.goalFar', { tiles: distance }) : text('hud.goalNear'),
+  };
 }
 
 export { knownZones } from '../../game/core/tracking.ts';

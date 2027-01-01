@@ -1,11 +1,10 @@
 import { expect } from '@playwright/test';
-import { tickAt } from '../../src/game/core/clock.ts';
 import type { GameState } from '../../src/game/core/state.ts';
+import { LASTING } from '../../src/ui/game/covers.ts';
 import { caught, sliceGame } from '../fixtures/game.ts';
 import { hunting } from '../fixtures/hunt.ts';
-import { lessonAt } from '../fixtures/lesson.ts';
+import { homeAt, lessonAt } from '../fixtures/lesson.ts';
 import { beforeDawn } from '../fixtures/loaded.ts';
-import { walkingGame } from '../fixtures/walk.ts';
 import {
   button,
   createCat,
@@ -24,9 +23,11 @@ import {
 } from './helpers.ts';
 import {
   atOnce,
+  bothSeen,
   followArrow,
   hudOf,
   middle,
+  onOwnCat,
   reach,
   spotOf,
   start,
@@ -373,7 +374,7 @@ test.describe('with touch', () => {
     await start(page, state);
     const pos = state.npcs['leader']?.pos;
     if (!pos) throw new Error('no leader');
-    const spot = spotOf(page, state, pos, 0.4);
+    const spot = await spotOf(page, state, pos, 0.4);
     await page.touchscreen.tap(spot.x, spot.y);
     const leader = dialog(page, 'Eschenstern');
     await expect(leader).toContainText('1/3');
@@ -423,12 +424,6 @@ test.describe('with touch', () => {
   });
 });
 
-/** The first lesson while its places are open, at this minute of the first day. */
-function homeAt(minute: number): GameState {
-  const game = walkingGame(lessonAt('home'));
-  game.wait(tickAt(1, minute) - game.now().tick);
-  return game.now();
-}
 const withMark = (): GameState => {
   const state = lessonAt('home');
   state.world.target = { zone: 'camp', place: 'pile' };
@@ -520,6 +515,7 @@ test.describe('on every screen', () => {
         for (const fold of ['einklappen', 'ausklappen']) {
           await check(`HUD ${at}`);
           expect(await overlaps(page), at).toEqual([]);
+          expect(await onOwnCat(page, state), at).toEqual([]);
           await task.getByRole('button', { name: `Aufgabe ${fold}` }).tap();
         }
 
@@ -527,6 +523,7 @@ test.describe('on every screen', () => {
         const leader = dialog(page, 'Eschenstern');
         await expect(leader).toContainText('1/3');
         await check(`page ${at}`);
+        expect(await bothSeen(page, state, 'leader', leader), `page ${at}`).toBe(true);
         // The room above belongs to the two cats.
         await expect(task).toBeHidden();
         await expect(page.locator('.vitals')).toBeVisible({
@@ -543,6 +540,7 @@ test.describe('on every screen', () => {
         await leader.getByRole('button', { name: 'Ich bin bereit.' }).tap();
         await expect(leader).toContainText('Schülerkatze');
         await check(`name ${at}`);
+        expect(await bothSeen(page, state, 'leader', leader), `name ${at}`).toBe(true);
         await page.keyboard.press('Escape');
 
         await task.getByRole('button', { name: /^Aufgaben öffnen/ }).tap();
@@ -583,18 +581,12 @@ test.describe('on every screen', () => {
         if (key) await page.keyboard.down(key);
         // A locked button says why it does not work.
         if (tap) await button(page, tap).tap({ force: true });
-        await expect(page.locator('.hud-messages').getByText(says)).toBeVisible();
+        const words = page.locator('.hud-messages').getByText(says);
+        await expect(words.and(page.locator(':not(.spoken)'))).toBeVisible();
         if (key) await page.keyboard.up(key);
         expect(await overlaps(page), says).toEqual([]);
         expect(await misfits(page), says).toEqual([]);
-        // In portrait there is not enough room for the own cat too, unless the task is folded.
-        if (height > width) return;
-        const own = spotOf(page, state, state.player.pos, 0.4);
-        const hidden = await page.evaluate(
-          ({ x, y }) => document.elementFromPoint(x, y)?.closest('.task, .goal')?.className,
-          own,
-        );
-        expect(hidden, says).toBeUndefined();
+        expect(await onOwnCat(page, state, LASTING), says).toEqual([]);
       });
     }
   }

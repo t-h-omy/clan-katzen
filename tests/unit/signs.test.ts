@@ -5,6 +5,8 @@ import type { Outlook, Pen } from '../../src/game/presentation/world/signs.ts';
 import {
   drawAim,
   drawBadge,
+  drawBond,
+  drawCall,
   drawEffect,
   drawNotice,
   drawScent,
@@ -13,27 +15,7 @@ import {
   EFFECT_MS,
 } from '../../src/game/presentation/world/signs.ts';
 import { TILE } from '../../src/game/presentation/world/ground.ts';
-
-interface Stroke {
-  name: keyof Pen;
-  args: unknown[];
-}
-/** Everything that is drawn, in order. */
-function drawn(draw: (pen: Pen) => void): Stroke[] {
-  const strokes: Stroke[] = [];
-  const pen = new Proxy({} as Pen, {
-    get:
-      (_, name: keyof Pen) =>
-      (...args: unknown[]) =>
-        strokes.push({ name, args: structuredClone(args) }),
-  });
-  draw(pen);
-  return strokes;
-}
-const only = (strokes: readonly Stroke[], ...names: (keyof Pen)[]) =>
-  strokes.filter(({ name }) => names.includes(name));
-const STYLES: (keyof Pen)[] = ['fillStyle', 'lineStyle'];
-const marks = (strokes: readonly Stroke[]) => strokes.filter(({ name }) => !STYLES.includes(name));
+import { drawn, marks, only } from '../fixtures/pen.ts';
 
 const player = { x: 20, y: 20 };
 const calm = { nowMs: 0, motion: false };
@@ -66,6 +48,12 @@ describe('signs in the world', () => {
       },
       (pen, { nowMs, motion }) => {
         drawNotice(pen, player, 1, { sinceMs: nowMs, motion });
+      },
+      (pen, { nowMs, motion }) => {
+        drawBond(pen, player, 40, { sinceMs: nowMs, motion });
+      },
+      (pen, clock) => {
+        drawCall(pen, player, 40, { ...clock, lateMs: 0 });
       },
     ];
     signs.forEach((sign, index) => {
@@ -253,5 +241,85 @@ describe('the hunt', () => {
     expect(effect('missed', 60)[0]?.name).toBe('fillCircle');
     // What is delivered glides as the piece itself.
     expect(effect('delivered', 60)).toEqual([]);
+  });
+});
+
+describe('the clan', () => {
+  const callAt = (nowMs: number, lateMs = 0) =>
+    marks(
+      drawn((pen) => {
+        drawCall(pen, player, 40, { nowMs, motion: true, lateMs });
+      }),
+    );
+
+  it('calls, takes a breath and calls again, each cat in its own time', () => {
+    const times = Array.from({ length: 36 }, (_, at) => at * 50);
+    const isCalling = times.map((nowMs) => callAt(nowMs).length > 0);
+    expect(isCalling.filter((is, at) => is && !isCalling[at - 1])).toHaveLength(2);
+    expect(isCalling).toContain(false);
+    expect(callAt(0)).not.toEqual(callAt(0, 200));
+  });
+
+  it('calls above its head, with strokes that point away from it', () => {
+    const head = { x: player.x * TILE, y: player.y * TILE - 40 };
+    const strokes = callAt(100);
+    // Three of them, each with a rim.
+    expect(strokes).toHaveLength(6);
+    for (const { args } of strokes) {
+      const [x = 0, y = 0, toX = 0, toY = 0] = args as number[];
+      const [near, far] = [
+        Math.hypot(x - head.x, y - head.y),
+        Math.hypot(toX - head.x, toY - head.y),
+      ];
+      expect(far - near).toBeGreaterThan(4);
+      expect(toY).toBeLessThan(head.y);
+    }
+  });
+
+  it('shows a new friendship with a heart that ends by itself', () => {
+    const heart = (sinceMs: number, motion = true) =>
+      marks(
+        drawn((pen) => {
+          drawBond(pen, player, 40, { sinceMs, motion });
+        }),
+      );
+    // With a rim, so that it stands out on every ground.
+    expect(heart(300)).toHaveLength(2);
+    expect(heart(EFFECT_MS.bond - 1)).toHaveLength(2);
+    expect([heart(-1), heart(EFFECT_MS.bond)]).toEqual([[], []]);
+    expect(heart(0, false)).toEqual(heart(900, false));
+    expect(EFFECT_MS.bond).toBeGreaterThan(1000);
+  });
+
+  it('the heart stands upright above the head, warm and with a dark rim, and fades', () => {
+    const head = player.y * TILE - 40;
+    const at = (sinceMs: number) =>
+      drawn((pen) => {
+        drawBond(pen, player, 40, { sinceMs, motion: true });
+      });
+    const strokes = at(400);
+    for (const { args } of only(strokes, 'fillPoints')) {
+      const points = args[0] as Vec2[];
+      const [low, high] = [
+        Math.max(...points.map(({ y }) => y)),
+        Math.min(...points.map(({ y }) => y)),
+      ];
+      // It rises from there.
+      expect((low + high) / 2).toBeLessThan(head);
+      // Two round halves above, one tip below.
+      const wideAt = (y: number) => points.filter((point) => Math.abs(point.y - y) < 1.5).length;
+      expect(wideAt(low)).toBe(1);
+      expect(wideAt(high)).toBeGreaterThan(1);
+    }
+    const tones = only(strokes, 'fillStyle').map(({ args }) => Number(args[0]));
+    const [rim = 0, heart = 0] = tones.map((tone) => tone >> 16);
+    expect(rim).toBeLessThan(60);
+    expect(heart).toBeGreaterThan(200);
+    const alphas = [400, EFFECT_MS.bond * 0.85, EFFECT_MS.bond * 0.97].map((sinceMs) =>
+      Number(only(at(sinceMs), 'fillStyle')[0]?.args[1]),
+    );
+    expect(alphas[0]).toBe(1);
+    expect(alphas[1]).toBeLessThan(0.7);
+    expect(alphas[2]).toBeLessThan(0.2);
   });
 });

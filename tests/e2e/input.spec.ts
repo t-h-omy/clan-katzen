@@ -52,6 +52,20 @@ for (const { key, title } of PANELS.slice(0, 2)) {
   });
 }
 
+test('even the shortest press of a key moves the cat', async ({ page }) => {
+  await startWalk(page);
+  // Down and up again before the game has taken its next step.
+  const tap = () => atOnce(page, () => page.keyboard.press('KeyW'));
+  await walks(page, 'north', async () => {
+    for (let count = 0; count < 12; count += 1) {
+      await tap();
+      await page.waitForTimeout(60);
+    }
+  });
+  // And nothing of it is left over.
+  await stands(page);
+});
+
 for (const { opener, key, title, exit } of PANELS) {
   test(`no held or quick second key opens this again: ${title}`, async ({ page }) => {
     await startWalk(page);
@@ -581,7 +595,7 @@ test.describe('with touch', () => {
       await tap({ x: rim - 8, y: stick.y }, { x: rim + 12, y: stick.y });
       await expect(page).not.toHaveTitle('world');
       // Nor is a swipe over the world.
-      const den = spotOf(page, state, 'apprenticeDen');
+      const den = await spotOf(page, state, 'apprenticeDen');
       await tap({ x: den.x, y: den.y - 80 }, den);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await tap(den);

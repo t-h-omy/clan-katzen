@@ -22,6 +22,9 @@ export function calendarAt(tick: number): Calendar {
   return { day, minuteOfDay, season };
 }
 
+/** GDD §3.3: dark from eight in the evening until the sun rises at five. */
+export const isNight = (minuteOfDay: number): boolean => minuteOfDay >= 1200 || minuteOfDay < 300;
+
 /** First tick that shows the given minute on the given day. */
 export function tickAt(day: number, minuteOfDay: number): number {
   const sinceDawn = (minuteOfDay - 360 + 1440) % 1440;

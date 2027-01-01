@@ -88,6 +88,18 @@ h4 {
   visibility: hidden;
 }
 
+/* Late enough not to flash up where the picture is there at once. */
+.stage-note {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 16px;
+  text-align: center;
+  pointer-events: none;
+  animation: appear 1ms linear 400ms backwards;
+}
+
 /* Controls */
 
 button,
@@ -107,9 +119,12 @@ button {
   touch-action: manipulation;
 }
 
-button:hover:enabled,
-.option:hover {
-  border-color: var(--parchment);
+/* After a tap a phone would leave the light on the last button, as if it were still on. */
+@media (hover: hover) {
+  button:hover:enabled,
+  .option:hover {
+    border-color: var(--parchment);
+  }
 }
 
 button.primary {
@@ -207,7 +222,7 @@ h1:focus-visible {
   gap: 16px;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  scroll-padding-block: 16px;
+  scroll-padding-block: 16px 2.5rem;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 24px
     max(16px, env(safe-area-inset-left));
 }
@@ -349,6 +364,27 @@ h1:focus-visible {
   color: var(--amber);
 }
 
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 8px;
+  padding: 8px 16px 4px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: var(--bark-raised);
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: var(--target);
+  margin: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+  /* A finger on the bar means the bar, unless it moves up or down. */
+  touch-action: pan-y;
+}
+
 .swatch-color {
   flex: none;
   width: 28px;
@@ -453,8 +489,12 @@ canvas:is(.cat, .portrait) {
   box-shadow: 0 -16px 0 var(--bark);
 }
 
+/*
+ * More than the picture needs. A choice is higher than the box in it that has the focus, and
+ * Firefox leaves a control where it is as long as at most 16 px are missing.
+ */
 .creator .content {
-  scroll-padding-top: 160px;
+  scroll-padding-top: 192px;
 }
 
 .creator-main {
@@ -636,6 +676,11 @@ dialog[open] {
     scroll-padding-top: 16px;
   }
 
+  /* Only what lies below the picture of the cat scrolls behind it. */
+  .preview-controls :is(input, button) {
+    scroll-margin-top: 176px;
+  }
+
   .review {
     grid-template-columns: 1fr 1fr;
   }
@@ -653,9 +698,15 @@ dialog[open] {
   .content:has(.slots) > :not(dialog) {
     width: min(100%, 75rem);
   }
+}
 
+@media (min-width: 1000px) and (min-height: 481px) {
   .creator .stage-floor {
     min-height: 224px;
+  }
+
+  .preview-controls :is(input, button) {
+    scroll-margin-top: 252px;
   }
 
   .stage-floor .cat:not(.actual) {
@@ -744,6 +795,7 @@ dialog[open] {
   position: fixed;
   z-index: 1;
   inset: 0;
+  container: hud / size;
   display: grid;
   /* Messages take the free room and never push the controls away, however long they are. */
   grid-template: auto minmax(0, 1fr) auto auto / auto minmax(0, 1fr) auto;
@@ -810,6 +862,17 @@ dialog[open] {
 .hud-name h1 {
   min-width: 0;
   font-size: 1.125rem;
+}
+
+/* With large words on a low screen the values would reach down to the thumbs. */
+@container hud (height < 26rem) {
+  .hud-name .portrait {
+    display: none;
+  }
+
+  .supply {
+    line-height: 1.25;
+  }
 }
 
 .vitals {
@@ -889,10 +952,16 @@ dialog[open] {
 }
 
 .weather,
-.wind {
+.wind,
+.clock-held {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Belongs to the time before it. */
+.clock-held {
+  margin-inline-start: -4px;
 }
 
 .hud-buttons {
@@ -1051,11 +1120,13 @@ dialog[open] {
 /*
  * Little room for the size of the text. What to do and where matters most, and neither may
  * the task hide the own cat nor may other messages end up behind the buttons. The questbook,
- * one tap away, holds the rest.
+ * one tap away, holds the rest. This looks at the whole screen, not at the room that is left.
+ * Otherwise a button that comes up would change the task, and with it where the world lies.
  */
-@container messages (height < 18rem) or ((height < 24rem) and (width < 16rem)) {
+@container hud (height < 26rem) or ((height < 31rem) and (width < 42rem)) or ((height < 40rem) and (width < 20rem)) {
   .task:not(.short) .task-title,
-  .task-hint:has(~ .task-held) {
+  .task-held:not(.first),
+  .task-hint:has(~ .task-held.first) {
     display: none;
   }
 
@@ -1074,24 +1145,23 @@ dialog[open] {
   }
 }
 
-/* On narrow screens the own cat is closer to the task. */
-@media (max-width: 599px) {
-  @container messages (height < 24rem) and (width < 18rem) {
-    .task:not(.short) .task-title {
-      display: none;
-    }
-  }
-}
-
 @container messages (height < 14rem) and (width < 36rem) {
   .award span {
     display: none;
   }
 }
 
-/* No five lines. */
+/* No five lines. The distance stays, whatever the name of the place. */
 @container messages (height < 6rem) {
-  .task-lead,
+  .task-lead {
+    display: flex;
+  }
+
+  .task-lead > span:last-child {
+    flex: none;
+  }
+
+  .task-lead > span,
   .short .task-title {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1110,10 +1180,13 @@ dialog[open] {
   }
 }
 
-/* Not even one line, as long as the hint about the screen waits for an answer. */
+/*
+ * As long as the hint about the screen waits for an answer, the own cat needs the little room
+ * that is left. What to do and where comes back with the answer.
+ */
 @media (orientation: portrait) {
-  @container messages (height < 2.5rem) {
-    .hud-messages:has(~ .turn-hint) > .task {
+  @container messages (height < 9.5rem) {
+    .hud-messages:has(~ .turn-hint) > :is(.task, .goal) {
       display: none;
     }
   }
@@ -1625,6 +1698,10 @@ kbd {
   color: var(--amber);
 }
 
+.panel:has(> .name-card) {
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+
 .name-card {
   display: flex;
   align-items: center;
@@ -1691,10 +1768,29 @@ kbd {
     padding-block: 8px;
   }
 
-  /* The new name stands beside the words if both fit. */
-  .panel.talk .panel-content:has(.name-card) {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-    align-items: center;
+  /* The new name stands beside the one who gives it, so that both cats stay in sight. */
+  .panel:has(> .name-card) {
+    grid-template: auto minmax(0, 1fr) auto / minmax(min-content, 1fr) fit-content(60%);
+    column-gap: 12px;
+  }
+
+  .panel:has(> .name-card) > :not(.panel-title, .name-card) {
+    grid-column: 1 / -1;
+  }
+
+  /* Otherwise Firefox breaks this name instead of the longer one beside it. */
+  .panel:has(> .name-card) > .panel-title {
+    hyphens: manual;
+  }
+
+  .panel > .name-card {
+    grid-area: 1 / 2;
+    padding-block: 4px;
+  }
+
+  /* A little smaller, so that the longest names need two lines and not three. */
+  .name-card strong {
+    font-size: 1.125rem;
   }
 }
 
@@ -1765,8 +1861,10 @@ summary::before {
   rotate: 90deg;
 }
 
-summary:hover {
-  border-color: var(--parchment);
+@media (hover: hover) {
+  summary:hover {
+    border-color: var(--parchment);
+  }
 }
 
 details p {
@@ -1783,13 +1881,18 @@ details p + p {
   gap: 20px;
 }
 
-/* Night falls over the world, slowly unless motion is reduced. */
+/* The cat sleeps, and the hours pass over the world. Only then comes the report. */
 .panel.night::backdrop {
-  background: rgb(6 10 24 / 88%);
+  background: rgb(6 10 24 / 50%);
 }
 
 :root[data-motion='full'] .panel.night::backdrop {
-  animation: nightfall 900ms ease-out;
+  animation: sleep 1900ms ease-in-out;
+}
+
+:root[data-motion='full'] .panel.night {
+  --settle-ms: 1600;
+  animation: appear 500ms ease-out 1300ms backwards;
 }
 
 /* After death the world fades out first, then the words appear. */
@@ -1805,6 +1908,17 @@ details p + p {
 :root[data-motion='full'] .panel.death {
   --settle-ms: 1300;
   animation: appear 800ms ease-out 1000ms backwards;
+}
+
+@keyframes sleep {
+  from {
+    background: rgb(6 10 24 / 0%);
+  }
+
+  40%,
+  55% {
+    background: rgb(6 10 24 / 62%);
+  }
 }
 
 @keyframes nightfall {
@@ -1965,9 +2079,18 @@ details p + p {
   gap: 8px;
   overflow: hidden auto;
   overscroll-behavior: contain;
+  scroll-padding-block: 6px 2.5rem;
   /* Room for the focus ring. */
   margin: -6px;
   padding: 6px;
+}
+
+/*
+ * It goes on below. Whatever gets the focus comes to rest above the shade. With the focus on the
+ * whole box its ring says the same, and the shade would take that away.
+ */
+:is(.content, .panel-content)[data-more]:not(:focus-visible) {
+  mask-image: linear-gradient(to top, transparent, #000 2rem);
 }
 
 .stack {

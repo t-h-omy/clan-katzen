@@ -8,7 +8,7 @@ import type { QuestInstance } from '../../src/game/core/state.ts';
 import type { Bindings } from '../../src/ui/bindings.ts';
 import { DEFAULT_BINDINGS } from '../../src/ui/bindings.ts';
 import { HelpPanel } from '../../src/ui/game/Help.tsx';
-import { leadText } from '../../src/ui/game/places.ts';
+import { leadOf } from '../../src/ui/game/places.ts';
 import type { Lead, Play, PlayView } from '../../src/ui/game/port.ts';
 import type { Task } from '../../src/ui/game/tasks.ts';
 import { hintOf, metText, objectivesSoFar, progressOf, taskOf } from '../../src/ui/game/tasks.ts';
@@ -30,11 +30,17 @@ function lesson(stepIndex: number, met: Record<Id, number> = {}, status = 'activ
 }
 
 describe('where the arrow leads', () => {
-  const words = (lead: Lead | undefined, via?: ZoneId, distance = 12) =>
-    leadText({ ...content }, { lead, via, distance });
+  const parts = (lead: Lead | undefined, via?: ZoneId, distance = 12) =>
+    leadOf({ ...content }, { lead, via, distance });
+  const words = (...of: Parameters<typeof parts>) => {
+    const { place, far } = parts(...of);
+    return (place + far).replace('\u00ad', '');
+  };
 
-  it('tells how far it is within the zone', () => {
+  it('tells how far it is within the zone, apart from the name that may be cut', () => {
     expect(words({ zone: 'camp', place: 'pile' })).toBe('Frischbeutehaufen, 12\u00a0Felder');
+    expect(parts({ zone: 'camp', place: 'pile' }).far).toBe(', 12\u00a0Felder');
+    expect(words({ zone: 'camp', npc: 'birch' }, undefined, 2)).toBe('Birkenfeder, 2\u00a0Felder');
     expect(words({ zone: 'camp', npc: 'birch' }, undefined, 1)).toBe('Birkenfeder, ganz nah');
     expect(words(undefined)).toBe('');
   });
@@ -44,6 +50,7 @@ describe('where the arrow leads', () => {
     expect(words({ zone: 'camp', npc: 'birch' }, 'sand')).toBe('Birkenfeder über Sandkuhle');
     expect(words({ zone: 'oak' }, 'oak')).toBe('Eichenwald, 12\u00a0Felder');
     expect(words({ zone: 'river' }, 'creek')).toBe('FlussClan-Grenze über Farnbach');
+    expect(parts({ zone: 'river' }, 'creek').far).toBe('');
   });
 });
 
@@ -103,7 +110,9 @@ describe('how far a task has come', () => {
   it('is told in the moment something is done', () => {
     expect(metText(lesson(1), 'walk')).toBe('✓ Laufen');
     expect(metText(lesson(2), 'name')).toBe('✓ Mit Eschenstern sprechen');
-    expect(metText(lesson(2, { healerDen: 1, pile: 1 }), 'pile')).toBe('✓ Frischbeutehaufen · 2/3');
+    expect(metText(lesson(2, { healerDen: 1, pile: 1 }), 'pile').replace('\u00ad', '')).toBe(
+      '✓ Frischbeutehaufen · 2/3',
+    );
     expect(metText(lesson(2), 'nothing')).toBe('');
   });
 

@@ -5,7 +5,7 @@ import type { Direction, Pose, PoseShape } from './pose.ts';
 import { poseShape } from './pose.ts';
 
 /** Raise with every visible change. Part of all texture keys. */
-export const RIG_REVISION = 2;
+export const RIG_REVISION = 3;
 export const CELL = 64;
 /** Ground point below the body, for depth sorting and collision. */
 export const ANCHOR = { x: 32, y: 43 } as const;
@@ -71,7 +71,7 @@ function headPoint(shape: PoseShape): Point {
   return [chest + 4.6 + forward, side, 14.4 + shape.chest + up + shape.airborne];
 }
 
-function headParts(head: Point, look: Appearance): Part[] {
+function headParts(head: Point, look: Appearance, ears: PoseShape['ears'] = [0, 0]): Part[] {
   const fluff = look.furLength === 'long' ? 0.5 : 0;
   const parts: Part[] = [
     {
@@ -89,14 +89,16 @@ function headParts(head: Point, look: Appearance): Part[] {
     },
   ];
   const pointed = look.ears === 'pointed';
-  for (const [name, side] of [
-    ['earRight', 1],
-    ['earLeft', -1],
+  for (const [name, side, turn] of [
+    ['earRight', 1, ears[0]],
+    ['earLeft', -1, ears[1]],
   ] as const) {
+    // An ear that turns away leans out and comes down a little.
+    const [out, up] = pointed ? [4.8 + 1.7 * turn, 7.4 - 1.7 * turn] : [4.5 + turn, 5.3 - turn];
     parts.push({
       name,
       from: add(head, [-0.4, side * 3.4, 2.7]),
-      to: add(head, [-0.7, side * (pointed ? 4.8 : 4.5), pointed ? 7.4 : 5.3]),
+      to: add(head, [-0.7 - 0.8 * turn, side * out, up]),
       radii: pointed ? [2.1, 0.5] : [2.2, 1.7],
     });
   }
@@ -119,7 +121,7 @@ function buildCat(shape: PoseShape, look: Appearance): Part[] {
       to: add(head, [-1.4, 0, -1.4]),
       radii: [3.8 * bulk + fluff, 3.4],
     },
-    ...headParts(head, look),
+    ...headParts(head, look, shape.ears),
   ];
   shape.paws.forEach(([forward, lift], index) => {
     const isFront = index < 2;

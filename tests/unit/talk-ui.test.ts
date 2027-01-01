@@ -23,8 +23,12 @@ vi.mock('../../src/ui/game/use-play.ts', () => ({
 }));
 
 const art = { portrait: () => {}, preview: () => {}, thing: () => {} };
+/** Without the places where a long word may break. */
 const render = (element: ReturnType<typeof createElement>) =>
-  renderToStaticMarkup(createElement(CatArtContext, { value: art as never }, element));
+  renderToStaticMarkup(createElement(CatArtContext, { value: art as never }, element)).replaceAll(
+    '\u00ad',
+    '',
+  );
 const plain = (html: string) =>
   html
     .replace(/<[^>]+>/g, ' ')
@@ -338,6 +342,24 @@ describe('the banner', () => {
     expect(banner(over)).toBe('');
     expect(plain(banner({ isHeld: true }))).toContain('Deine Ausbildung wartet auf dich.');
     expect(plain(banner({ ...over, isHeld: true }))).toContain('Deine Ausbildung wartet auf dich.');
+  });
+
+  it('lets that note go first for a moment, where only one of both has room', () => {
+    const [note, hint] = ['Deine Ausbildung wartet auf dich.', 'Sieh dir drei Orte im Lager an.'];
+    const spoken = (html: string) => plain(/role="status"[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '');
+    isNewsOn = true;
+    const first = banner({ isHeld: true });
+    expect(first).toContain(`class="task-held first">${note}`);
+    expect(spoken(first)).toBe(note);
+    expect(plain(first)).toContain(hint);
+    isNewsOn = false;
+    const later = banner({ isHeld: true });
+    expect(later).toContain(`class="task-held">${note}`);
+    expect(spoken(later)).toBe(hint);
+    // Without a task nothing else would stand there.
+    const over = { quests: lesson(2, {}, 'completed'), followed: undefined, lead: undefined };
+    expect(banner({ ...over, isHeld: true })).toContain(`class="task-held first">${note}`);
+    expect(banner()).not.toContain('task-held');
   });
 });
 

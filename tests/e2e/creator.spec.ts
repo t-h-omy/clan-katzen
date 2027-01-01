@@ -15,7 +15,7 @@ import {
   stored,
   toReview,
 } from './helpers.ts';
-import { atOnce, middle } from './steering.ts';
+import { atOnce, boxOf, middle, pictured } from './steering.ts';
 import { test } from './test.ts';
 
 async function leaveWithoutSaving(page: Page) {
@@ -73,6 +73,34 @@ test('rolling keeps look and name apart, reset restores the look', async ({ page
   await page.getByRole('tab', { name: 'Name' }).click();
   await expect(page.getByLabel('Vorsilbe')).toHaveValue(name);
 });
+
+for (const [motion, moves] of [
+  ['no-preference', true],
+  ['reduce', false],
+] as const) {
+  test.describe(`with this wish for motion: ${motion}`, () => {
+    test.use({ contextOptions: { reducedMotion: motion } });
+
+    test(`the cat in the editor ${moves ? 'moves' : 'holds still'}`, async ({ page }) => {
+      await openCreator(page);
+      // Before that nothing could move.
+      await pictured(page);
+      const pictures = await page
+        .locator('.stage-floor canvas.cat')
+        .evaluate(async (canvas: HTMLCanvasElement) => {
+          const seen = new Set<string>();
+          const end = performance.now() + 1500;
+          for (let count = 0; count < 30 || performance.now() < end; count += 1) {
+            seen.add(canvas.toDataURL());
+            await new Promise(requestAnimationFrame);
+          }
+          return seen.size;
+        });
+      if (moves) expect(pictures).toBeGreaterThan(1);
+      else expect(pictures).toBe(1);
+    });
+  });
+}
 
 test('a double click leads on or back by one step only', async ({ page }) => {
   await openCreator(page);
@@ -181,8 +209,90 @@ test('the whole way works with the keyboard alone', async ({ page, browserName }
   await expectGame(page, 'Mondpfote');
 });
 
+test('what has the focus never hides behind the picture of the cat', async ({
+  page,
+  browserName,
+}) => {
+  // Safari skips buttons with Tab unless the system setting is on.
+  test.skip(browserName === 'webkit');
+  await openCreator(page);
+  await settled(page);
+  const hidden: string[] = [];
+  const reached = new Set<string>();
+  const press = async (key: string, where: string) => {
+    await page.keyboard.press(key);
+    const { name, share } = await page.evaluate(() => {
+      const focused = document.activeElement;
+      const cat = document.querySelector('.creator .stage-floor');
+      // In Firefox the box that scrolls has the focus now and then, with the cat inside it.
+      if (!focused || !cat || focused.contains(cat)) return { name: '', share: 0 };
+      const part = focused.closest('.option') ?? focused;
+      const [box, above] = [part.getBoundingClientRect(), cat.getBoundingClientRect()];
+      const across = Math.min(box.right, above.right) - Math.max(box.left, above.left);
+      const down = Math.min(box.bottom, above.bottom) - Math.max(box.top, above.top);
+      return {
+        // A chosen one has a mark.
+        name: part.textContent.replace('✓', ''),
+        share: across > 0 && down > 0 ? down / box.height : 0,
+      };
+    });
+    reached.add(name);
+    if (share > 0) hidden.push(`${name} by ${share.toFixed(2)}, ${where}, ${key}`);
+  };
+  for (const [width, height] of [
+    [360, 640],
+    [640, 360],
+    [800, 600],
+    [915, 412],
+    [1000, 360],
+    [1366, 600],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const scale of [100, 150]) {
+      await page.evaluate((share) => {
+        document.documentElement.style.setProperty('--scale', String(share));
+      }, scale / 100);
+      const where = `${String(width)}×${String(height)} at ${String(scale)} %`;
+      for (const key of ['Tab', 'Shift+Tab']) {
+        for (let presses = 0; presses < 14; presses += 1) await press(key, where);
+      }
+      // Wherever somebody has scrolled to before the first press.
+      for (let top = 40; top <= 130; top += 10) {
+        await page.evaluate((y) => {
+          const box = document.querySelector<HTMLElement>('.creator .content');
+          box?.focus({ preventScroll: true });
+          box?.scrollTo(0, y);
+        }, top);
+        await press('Tab', `${where} from ${String(top)}`);
+      }
+    }
+  }
+  expect(hidden).toEqual([]);
+  expect([...reached]).toEqual(expect.arrayContaining(['Rechts', 'Stehen', 'Spielgröße', 'Fell']));
+});
+
 test.describe('touch', () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 640 } });
+  test('the reason why a name is refused comes into sight', async ({ page }) => {
+    await openCreator(page);
+    await page.getByRole('tab', { name: 'Name' }).tap();
+    const name = page.getByLabel('Vorsilbe');
+    for (const [taken, reason] of [
+      ['Regen', 'So heißt schon eine Katze im Wald.'],
+      ['', 'Die Vorsilbe braucht 2 bis 16 Buchstaben.'],
+    ] as const) {
+      await name.fill(taken);
+      await settled(page);
+      await button(page, 'Weiter').tap();
+      await expect(page.getByText(reason)).toBeInViewport({ ratio: 1 });
+      await expect(name).toBeInViewport({ ratio: 1 });
+      await expect(name).toBeFocused();
+      // Right below the field, before the help that is always there.
+      const help = page.getByText('Die Endung „pfote“ kommt von selbst dazu.');
+      const [why, more] = [await boxOf(page.getByText(reason)), await boxOf(help)];
+      expect(why.y).toBeLessThan(more.y);
+    }
+  });
   test('the whole way works with taps alone', async ({ page }) => {
     await page.goto('./');
     await button(page, 'Neues Spiel').tap();
@@ -246,8 +356,8 @@ for (const [width, height] of SIZES) {
   test(`nothing is clipped or too small at ${String(width)}×${String(height)}`, async ({
     page,
   }) => {
-    // Four scales with software rendering.
-    test.setTimeout(180_000);
+    // Four scales with software rendering, and a machine of the CI may be half as fast.
+    test.setTimeout(300_000);
     await page.setViewportSize({ width, height });
     const check = async () => {
       expect(await misfits(page), page.url()).toEqual([]);

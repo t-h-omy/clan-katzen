@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { TextKey } from '../../game/content/de.ts';
 import { text } from '../../game/content/de.ts';
+import { isNight } from '../../game/core/clock.ts';
 import { HEALER_DEN, PILE } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
 import { aimOf } from '../aim.ts';
@@ -9,9 +10,10 @@ import type { Bindings } from '../bindings.ts';
 import { Portrait } from '../cat.tsx';
 import { clockText } from '../time.ts';
 import { catOf, isCat } from './cats.ts';
+import { coversOf, LASTING } from './covers.ts';
 import { Icon } from './icons.tsx';
 import { Minimap } from './Minimap.tsx';
-import { leadName, leadText, placeOf, zoneName } from './places.ts';
+import { leadName, leadOf, placeOf, zoneName } from './places.ts';
 import type { News, Note, Play, PlayView } from './port.ts';
 import { TaskBanner } from './TaskBanner.tsx';
 import { titleOf } from './tasks.ts';
@@ -124,6 +126,7 @@ function PouncePrompt({ play, view, label }: { play: Play; view: PlayView; label
  */
 function Award({ play, id, children }: { play: Play; id: Id; children: ReactNode }) {
   useEffect(() => {
+    play.showAward(id);
     const timer = setTimeout(() => {
       play.dismissAward(id);
     }, AWARD_MS);
@@ -168,14 +171,31 @@ export function Hud({
   const arrived = useBrief(view.zone, BRIEF_MS, { showFirst: true });
   const found = useBrief(view.found, BRIEF_MS);
   const note = useBrief(view.note, NOTE_MS);
+  const isCovered = view.panel !== undefined || view.away;
   // Nobody asked for it, so nobody would miss what a panel has covered.
-  const news = useBriefs(view.news, NEWS_MS, { hold: view.panel !== undefined || view.away });
+  const news = useBriefs(view.news, NEWS_MS, { hold: isCovered });
   const saved = useBrief(view.save === 'saved' ? view.save : undefined, 1000);
   const { warning } = view;
   // In the same order as below.
   const turn = useTurn(warning ?? view.blocked ?? found ?? note ?? news ?? arrived);
   const { atlas } = play;
   const { goal, target, award } = view;
+  const measure = useCallback(() => {
+    if (root.current) play.keepClear(coversOf(root.current, LASTING), !isCovered);
+  }, [play, isCovered]);
+  // Before the first picture of the world, then whenever a part comes, goes or grows. Under a
+  // panel the buttons for the thumbs are gone, but the world behind it stays where it is, also
+  // on the way back from the settings.
+  useLayoutEffect(measure, [measure]);
+  useLayoutEffect(() => {
+    if (isCovered) return;
+    const observer = new ResizeObserver(measure);
+    for (const part of root.current?.querySelectorAll(LASTING) ?? []) observer.observe(part);
+    if (root.current) observer.observe(root.current);
+    return () => {
+      observer.disconnect();
+    };
+  });
   // Some buttons go away with what they did and take the focus along. Before a panel opens,
   // so that the panel gives the focus back to the game.
   useLayoutEffect(() => {
@@ -196,7 +216,8 @@ export function Hud({
   else if (news) banner = newsText(news);
   else if (arrived) banner = zoneName(arrived);
 
-  const goalText = leadText(atlas, view);
+  const { place, far } = leadOf(atlas, view);
+  const goalText = place + far;
   const windText = text('hud.windTo', { direction: text(`direction.${view.wind as 0}`) });
   const { save } = view;
   const saveText =
@@ -266,8 +287,18 @@ export function Hud({
           <span>{text('hud.day', { day: vitals.day })}</span>
           <span className="season">{text(`season.${vitals.season}`)}</span>
           <span>{clockText(vitals.minuteOfDay)}</span>
+          {view.isHeld && (
+            <span className="clock-held">
+              <Icon name="pause" />
+              <span className="spoken">{text('hud.clockHeld')}</span>
+            </span>
+          )}
           <span className="weather">
-            <Icon name={vitals.weather} />
+            <Icon
+              name={
+                vitals.weather === 'clear' && isNight(vitals.minuteOfDay) ? 'moon' : vitals.weather
+              }
+            />
             <span className="weather-word">{text(`weather.${vitals.weather}`)}</span>
           </span>
           <span className="wind">

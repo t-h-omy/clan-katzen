@@ -1,3 +1,4 @@
+import { tickAt } from '../../src/game/core/clock.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { spotAt } from './den.ts';
 import { sliceGame } from './game.ts';
@@ -52,5 +53,11 @@ export function lessonAt(stage: (typeof STAGES)[number]): GameState {
     game.wait(20);
   }
   if (goesOn('over')) game.send({ type: 'Report', instance: 'T01' });
+  return game.now();
+}
+/** The first lesson while its places are open, at this minute of the first day. */
+export function homeAt(minute: number): GameState {
+  const game = walkingGame(lessonAt('home'));
+  game.wait(tickAt(1, minute) - game.now().tick);
   return game.now();
 }

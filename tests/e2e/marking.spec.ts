@@ -5,7 +5,7 @@ import type { ZoneId } from '../../src/game/core/state.ts';
 import { atDen } from '../fixtures/den.ts';
 import { finishTraining } from '../fixtures/game.ts';
 import { button, importSave, saveOf, setScale, settled } from './helpers.ts';
-import { atOnce, boxOf, hudOf, middle, spotOf, stands, startWalk } from './steering.ts';
+import { atOnce, boxOf, hudOf, middle, pictured, spotOf, stands, startWalk } from './steering.ts';
 import { test } from './test.ts';
 
 /** Seven tiles from the den where the cat stands, and still on the screen. */
@@ -22,7 +22,7 @@ async function startMarked(page: Page, by: 'click' | 'tap', ...known: string[]) 
   }
   await startWalk(page, by, state);
   await expect(goalOf(page)).toContainText('Kriegerbau');
-  return { far: spotOf(page, state, FAR), state };
+  return { far: await spotOf(page, state, FAR), state };
 }
 /** Whether the browser would open its own menu. */
 const watchMenu = (page: Page) =>
@@ -72,8 +72,8 @@ test('a double click keeps the mark although its button comes up right there', a
   await importSave(page, await saveOf(state));
   await button(page, 'Laden, Platz 1').click();
   await expect(hudOf(page)).toBeFocused();
-  await settled(page);
-  const { x, y } = spotOf(page, state, den.id);
+  await pictured(page);
+  const { x, y } = await spotOf(page, state, den.id);
   const goal = goalOf(page);
   await atOnce(page, async () => {
     await page.mouse.click(x, y);
@@ -109,7 +109,7 @@ test('a click on an unknown place says so each time and keeps the mark', async (
   // The answer to the next click takes its place at once.
   await page.mouse.click(far.x, far.y);
   await expect(answer).toBeVisible();
-  const pile = spotOf(page, state, 'pile');
+  const pile = await spotOf(page, state, 'pile');
   await page.mouse.click(pile.x, pile.y);
   await expect(goalOf(page)).toContainText('Frischbeutehaufen');
   expect(await answer.isVisible()).toBe(false);
@@ -131,7 +131,7 @@ test('the answer to a click waits until a discovery has been told', async ({ pag
   await button(page, 'Laden, Platz 1').click();
   const found = page.getByText('Entdeckt: Schülerbau');
   await expect(found).toBeVisible();
-  const far = spotOf(page, state, FAR);
+  const far = await spotOf(page, state, FAR);
   await page.mouse.click(far.x, far.y);
   await page.waitForTimeout(100);
   expect(await found.isVisible()).toBe(true);

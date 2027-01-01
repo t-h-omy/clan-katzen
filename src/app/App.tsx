@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { text } from '../game/content/de.ts';
 import type { CreatorDraft } from '../game/core/creator.ts';
 import { emptyDraft, isDraftChanged } from '../game/core/creator.ts';
 import type { SlotId } from '../game/core/save.ts';
+import type { SoundPlayer } from '../game/core/sound.ts';
 import type { GameState } from '../game/core/state.ts';
 import { aimOf } from '../ui/aim.ts';
 import type { Step, Tab } from '../ui/creator/Creator.tsx';
@@ -10,7 +11,7 @@ import { brokenStep, Creator, STEPS } from '../ui/creator/Creator.tsx';
 import { GameScreen } from '../ui/game/GameScreen.tsx';
 import { Confirm } from '../ui/parts.tsx';
 import type { Problem, SlotCard } from '../ui/ports.ts';
-import { CatArtContext } from '../ui/ports.ts';
+import { CatArtContext, SoundContext } from '../ui/ports.ts';
 import { Credits } from '../ui/start/Credits.tsx';
 import { Settings } from '../ui/start/Settings.tsx';
 import { SlotChoice, Slots } from '../ui/start/Slots.tsx';
@@ -20,6 +21,7 @@ import type { CanvasHost, Mount } from './canvas-host.ts';
 import { createCatArt, createFrames } from './cat-art.ts';
 import { firstState, startPlay } from './game.ts';
 import { listen } from './input/listen.ts';
+import { connectSound } from './input/page-sound.ts';
 import { guardPresses } from './input/presses.ts';
 import type { PlayOptions, RunningPlay } from './play.ts';
 import { usePreferences } from './preferences.ts';
@@ -27,8 +29,12 @@ import { createRoll, randomSeed } from './random.ts';
 import type { Route } from './routes.ts';
 import { go, swap, useRoute } from './routes.ts';
 import { download, useSlots } from './slots/use-slots.ts';
+import { MENU_SOUND } from './sound-view.ts';
 
 const stepOf = (route: Route): Step | undefined => STEPS.find((step) => route === `new/${step}`);
+
+/** A slider that has not moved for so long, and that nobody holds, has found its place. */
+const HEARD_MS = 150;
 
 /**
  * Where a route leads right now. A reload keeps neither draft nor running game. Only its
@@ -50,9 +56,9 @@ function resolveRoute(
   return broken ? `new/${broken}` : route;
 }
 
-export function App({ host }: { host: CanvasHost }) {
+export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const [stageFailed, setStageFailed] = useState(false);
+  const [picture, setPicture] = useState<'loading' | 'shown' | 'failed'>('loading');
   const [frames] = useState(createFrames);
   const [roll] = useState(() => createRoll(randomSeed()));
   const { preferences, reduced, change } = usePreferences();
@@ -74,13 +80,22 @@ export function App({ host }: { host: CanvasHost }) {
   const mountRef = useRef<Mount>(undefined);
   /** The first press happens before the game exists. */
   const lastPointer = useRef('');
+  const isPressed = useRef(false);
   useEffect(() => {
-    const note = ({ pointerType }: PointerEvent) => {
+    const controller = new AbortController();
+    const options = { capture: true, passive: true, signal: controller.signal };
+    const press = ({ pointerType }: PointerEvent) => {
       lastPointer.current = pointerType;
+      isPressed.current = true;
     };
-    window.addEventListener('pointerdown', note, { capture: true, passive: true });
+    const release = () => {
+      isPressed.current = false;
+    };
+    window.addEventListener('pointerdown', press, options);
+    window.addEventListener('pointerup', release, options);
+    window.addEventListener('pointercancel', release, options);
     return () => {
-      window.removeEventListener('pointerdown', note, { capture: true });
+      controller.abort();
     };
   }, []);
 
@@ -94,23 +109,66 @@ export function App({ host }: { host: CanvasHost }) {
     [],
   );
 
+  useEffect(() => connectSound(sound), [sound]);
+  const { volumes } = preferences;
+  useEffect(() => {
+    sound.setVolumes(volumes);
+  }, [sound, volumes]);
+  const heard = useRef(volumes);
+  // Lets the player hear the new loudness as soon as the slider rests. A finger that only
+  // wanted to scroll has put it back by then. Music and wind are heard anyway.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (isPressed.current) return;
+      clearInterval(timer);
+      const { master, effects } = heard.current;
+      heard.current = volumes;
+      if (volumes.master !== master || volumes.effects !== effects) sound.play('press');
+    }, HEARD_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [sound, volumes]);
+  const isSilent = useSyncExternalStore(sound.subscribe, () => sound.state() === 'failed');
+  const soundAccess = useMemo(
+    () => ({
+      isFailed: isSilent,
+      retry: () => {
+        sound.retry();
+      },
+    }),
+    [sound, isSilent],
+  );
+
   useEffect(() => {
     const parent = stageRef.current;
     if (!parent) return;
     let active = true;
-    const mount = host.mount(parent, (now) => {
-      mount.stage?.draw(live.current.game?.frame(now));
-      frames.emit(now);
+    const mount = host.mount(parent, {
+      onFrame: (now) => {
+        const { game: running } = live.current;
+        mount.stage?.draw(running?.frame(now));
+        sound.show(running?.heard() ?? MENU_SOUND);
+        frames.emit(now);
+      },
+      onStep: (step) => {
+        sound.step(step);
+      },
     });
     mountRef.current = mount;
-    mount.opened.catch(() => {
-      if (active) setStageFailed(true);
-    });
+    mount.opened.then(
+      () => {
+        if (active) setPicture('shown');
+      },
+      () => {
+        if (active) setPicture('failed');
+      },
+    );
     return () => {
       active = false;
       void mount.release();
     };
-  }, [host, frames]);
+  }, [host, sound, frames]);
 
   const { outline, sprint, sneak, zoom, awards, trail } = preferences;
   const options = useMemo(
@@ -304,7 +362,7 @@ export function App({ host }: { host: CanvasHost }) {
       <TitleMenu
         slots={slots}
         storage={mode}
-        stageFailed={stageFailed}
+        stageFailed={picture === 'failed'}
         introSeen={preferences.introSeen}
         cameFrom={cameFrom}
         onSelect={select}
@@ -319,28 +377,36 @@ export function App({ host }: { host: CanvasHost }) {
 
   return (
     <CatArtContext value={art}>
-      <div
-        ref={stageRef}
-        className="stage"
-        onClick={(event) => {
-          const aim = aimOf(event);
-          if (aim !== undefined) game?.pointAt(aim);
-        }}
-      />
-      {screen}
-      {cancelling && (
-        <Confirm
-          title={text('creator.cancelTitle')}
-          confirm={text('creator.discard')}
-          cancel={text('creator.keep')}
-          onConfirm={leaveCreator}
-          onCancel={() => {
-            setCancelling(false);
+      <SoundContext value={soundAccess}>
+        <div
+          ref={stageRef}
+          className="stage"
+          onClick={(event) => {
+            const aim = aimOf(event);
+            if (aim !== undefined) game?.pointAt(aim);
           }}
-        >
-          <p>{text('creator.cancelText')}</p>
-        </Confirm>
-      )}
+        />
+        {/* The game waits for the picture, which takes seconds on a slow line. */}
+        {game && picture !== 'shown' && (
+          <p className="stage-note" role={picture === 'failed' ? 'alert' : 'status'}>
+            {text(picture === 'failed' ? 'app.stageFailed' : 'app.stageLoading')}
+          </p>
+        )}
+        {screen}
+        {cancelling && (
+          <Confirm
+            title={text('creator.cancelTitle')}
+            confirm={text('creator.discard')}
+            cancel={text('creator.keep')}
+            onConfirm={leaveCreator}
+            onCancel={() => {
+              setCancelling(false);
+            }}
+          >
+            <p>{text('creator.cancelText')}</p>
+          </Confirm>
+        )}
+      </SoundContext>
     </CatArtContext>
   );
 }

@@ -21,8 +21,8 @@ import type { Moment } from './cast.ts';
 type State = Readonly<GameState>;
 type Seen = Pick<SceneFrame, 'prey' | 'aim' | 'smells' | 'wind' | 'effects'>;
 
-/** Nothing short lasts longer than this. */
-const KEEP_MS = 600;
+/** So long something short can be seen at most. */
+const KEEP_MS = { caught: 600, missed: 600, delivered: 600, bond: 1600 };
 /** Several pieces glide to the pile one after another. */
 const NEXT_MS = 90;
 /** This close to an animal in sight a point of its trail would only cover it, in tiles. */
@@ -58,14 +58,18 @@ export function createHuntView({
   hunting,
   scent,
   content,
-  balance: { hunt, weather },
+  balance: {
+    hunt,
+    weather,
+    progress: { bondTiers },
+  },
   held,
   points,
 }: {
   hunting: Pick<Hunting, 'aim' | 'refusal'>;
   scent: Pick<Scent, 'smells'>;
   content: Pick<ContentPack, 'herbSpots' | 'pois'>;
-  balance: Pick<Balance, 'hunt' | 'weather'>;
+  balance: Pick<Balance, 'hunt' | 'weather' | 'progress'>;
   /** The direction that the player holds. */
   held: () => Vec2;
   /** How many points of a trail the player wants to see. */
@@ -73,6 +77,7 @@ export function createHuntView({
 }): HuntView {
   const { windupMs, leapMs, recoveryMs } = hunt.pounce;
   const pile = content.pois.find(({ id }) => id === PILE);
+  const tierOf = (bond: number) => bondTiers.filter((from) => bond >= from).length;
   let last = 0;
   let effects: (Omit<SceneEffect, 'startMs'> & { startMs: number | undefined })[] = [];
 
@@ -164,16 +169,25 @@ export function createHuntView({
     },
     hear(facts, state, was) {
       const { x, y } = state.player.pos;
-      const add = (effect: Pick<SceneEffect, 'kind' | 'pos' | 'glide'>) => {
+      const add = (effect: Omit<SceneEffect, 'id' | 'startMs'>) => {
         last += 1;
         effects.push({ id: last, startMs: undefined, ...effect });
       };
       for (const { type, payload } of facts) {
         if (type === 'preyCaught') {
           const animal = animals(was).find(({ id }) => id === payload.preyId);
-          add({ kind: 'caught', pos: animal?.pos ?? { x, y } });
+          const isTaken = state.player.prey.some(({ id }) => id === payload.itemId);
+          // With a full bag it stays where it is, as a thing of its own.
+          const glide = { kind: payload.kind, to: { x, y } };
+          add({ kind: 'caught', pos: animal?.pos ?? { x, y }, ...(isTaken && { glide }) });
         }
         if (type === 'missed') add({ kind: 'missed', pos: { x, y } });
+        if (type === 'bondChanged' && tierOf(payload.after) > tierOf(payload.before)) {
+          const friend = state.npcs[payload.npc];
+          if (friend?.pos.zone === state.player.pos.zone) {
+            add({ kind: 'bond', pos: friend.pos, cat: friend.id });
+          }
+        }
         if (type === 'preyDeposited' && payload.source === 'player' && pile) {
           const kind = was.player.prey.find(({ id }) => id === payload.itemId)?.kind;
           if (kind) add({ kind: 'delivered', pos: { x, y }, glide: { kind, to: pile } });
@@ -193,7 +207,7 @@ export function createHuntView({
           return next;
         });
       }
-      effects = effects.filter(({ startMs = nowMs }) => nowMs - startMs < KEEP_MS);
+      effects = effects.filter(({ kind, startMs = nowMs }) => nowMs - startMs < KEEP_MS[kind]);
       const prey = preyAt(moment);
       const isAble = !isStill && hunting.refusal(state) === undefined;
       const aimAt = isAble ? aimOf(state) : undefined;

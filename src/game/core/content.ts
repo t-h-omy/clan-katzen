@@ -64,6 +64,8 @@ export interface Place extends Vec2 {
 export const PILE = 'pile';
 export const WATER = 'water';
 export const HEALER_DEN = 'healerDen';
+/** Here the clan comes together. */
+export const HIGH_ROCK = 'highRock';
 export const POI_ICONS = [
   'rock',
   'den',

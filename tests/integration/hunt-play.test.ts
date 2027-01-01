@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { world } from '../../src/app/rules.ts';
+import { content } from '../../src/game/content/index.ts';
 import type { SceneCat, SceneFrame } from '../../src/game/core/stage.ts';
 import type { GameState, Vec2 } from '../../src/game/core/state.ts';
 import { spotAt } from '../fixtures/den.ts';
@@ -491,6 +492,142 @@ describe('drinking', () => {
     play.drink();
     run(3);
     expect(own(game)?.rest).toBeUndefined();
+    play.dispose();
+  });
+});
+
+describe('what the task is about', () => {
+  const pile = (): Vec2 => {
+    const place = content.pois.find(({ id }) => id === 'pile');
+    if (!place) throw new Error('no pile');
+    return place;
+  };
+  /** At the pile, with these cats so far beside the own one. */
+  function amid(step: string, beside: Record<string, number>): GameState {
+    const state = lessonStep('T03', step, 'pile');
+    const { pos } = state.player;
+    for (const [id, far] of Object.entries(beside)) {
+      const cat = state.npcs[id];
+      if (!cat) throw new Error(id);
+      cat.pos = { ...pos, x: pos.x + far };
+    }
+    return state;
+  }
+
+  it('is offered before a cat that stands closer, as long as the task leads there', async () => {
+    const state = amid('give', { birch: 0.5 });
+    state.player.prey = [caught(state, 'mouse')];
+    const { play, press, run } = await begin(state);
+    expect(play.view()).toMatchObject({ target: 'pile', targets: 2 });
+    press('cycle');
+    expect(play.view().target).toBe('birch');
+    press('cycle');
+    press('interact');
+    expect(play.view()).toMatchObject({ panel: 'place', place: 'pile' });
+    const items = state.player.prey.map(({ id }) => id);
+    expect(play.handle({ type: 'DepositPrey', items })).toBe(true);
+    play.close('place');
+    // The first picture after a panel only starts the clock.
+    run(2);
+    // The task goes on elsewhere, but what was just used stays the one while it is in reach.
+    expect(play.view()).toMatchObject({ target: 'pile', targets: 2 });
+    play.dispose();
+  });
+
+  it('gives way to the cats again once the task goes on elsewhere', async () => {
+    const { play } = await begin(amid('sleep', { birch: 0.5 }));
+    expect(play.view()).toMatchObject({ target: 'birch', targets: 2 });
+    play.dispose();
+  });
+
+  it.each([
+    ['one to feed', 'feed', 'kit1', 'kit1'],
+    ['one to talk to', 'talk', 'birch', 'birch'],
+    ['but not one that only shows the way', 'back', 'birch', 'reed'],
+  ])('can be a cat as well, %s', async (_, step, cat, first) => {
+    const { play } = await begin(amid(step, { reed: 0.5, [cat]: -1 }));
+    expect(play.view()).toMatchObject({ target: first, targets: 3 });
+    play.dispose();
+  });
+
+  it('leaves the next place to those who wait with a question as well', async () => {
+    const { play, press } = await begin(amid('feed', { reed: 0.5, kit1: -0.9, elder1: -1.1 }));
+    const order: unknown[] = [];
+    for (let left = 4; left > 0; left -= 1) {
+      order.push(play.view().target);
+      press('cycle');
+    }
+    expect(order).toEqual(['kit1', 'elder1', 'reed', 'pile']);
+    play.dispose();
+  });
+
+  it('can be a piece that lies beside the pile, until it is picked up', async () => {
+    const state = amid('give', { birch: 0.5 });
+    const mouse = caught(state, 'mouse');
+    state.player.prey = [mouse];
+    const { play, press, run } = await begin(state);
+    play.open('bag');
+    expect(play.handle({ type: 'Drop', item: mouse.id })).toBe(true);
+    play.close('bag');
+    expect(play.view()).toMatchObject({ target: mouse.id, thing: 'mouse', targets: 3 });
+    press('interact');
+    run(2);
+    expect(play.view()).toMatchObject({ target: 'pile', prey: [{ id: mouse.id }] });
+    play.dispose();
+  });
+
+  it('comes before a cat that was picked on the way there', async () => {
+    const state = amid('give', {});
+    state.player.prey = [caught(state, 'mouse')];
+    const { birch } = state.npcs;
+    const { x, y } = pile();
+    // One step too far away from it, beside the mentor.
+    state.player.pos = { zone: 'camp', x, y: y + 1.35 };
+    if (birch) birch.pos = { ...state.player.pos, x: x + 0.4 };
+    const { play, press, hold, run } = await begin(state);
+    expect(play.view()).toMatchObject({ target: 'birch', targets: 1 });
+    press('interact');
+    press('interact');
+    expect(play.view()).toMatchObject({ panel: undefined, target: 'birch' });
+    hold(['up']);
+    while (play.view().place !== 'pile') run();
+    expect(play.view()).toMatchObject({ target: 'pile', targets: 2 });
+    // A choice beside it counts.
+    hold([]);
+    press('cycle');
+    run();
+    expect(play.view()).toMatchObject({ target: 'birch', targets: 2 });
+    play.dispose();
+  });
+
+  it('ends a choice that is out of reach', async () => {
+    const state = amid('sleep', {});
+    const { x, y } = pile();
+    state.player.pos = { zone: 'camp', x, y: y + 1.1 };
+    const mouse = caught(state, 'mouse');
+    const pos = { zone: 'camp', x: x + 0.5, y: y + 1.1 } as const;
+    state.world.zones.camp.ground.push({ item: mouse, pos });
+    const { play, press, hold, run } = await begin(state);
+    expect(play.view()).toMatchObject({ target: 'pile', targets: 2 });
+    press('cycle');
+    hold(['down']);
+    run(2);
+    // The pile is too far away now, the mouse is not.
+    expect(play.view()).toMatchObject({ target: mouse.id, place: undefined });
+    while (play.view().target !== undefined) run();
+    hold(['up']);
+    while (play.view().place !== 'pile') run();
+    expect(play.view()).toMatchObject({ target: 'pile', targets: 2 });
+    play.dispose();
+  });
+
+  it('stays in front while the arrow leads to the own mark', async () => {
+    const state = amid('give', { birch: 0.5 });
+    state.player.prey = [caught(state, 'mouse')];
+    state.world.discoveries = [...state.world.discoveries, 'leaderDen'];
+    state.world.target = { zone: 'camp', place: 'leaderDen' };
+    const { play } = await begin(state);
+    expect(play.view()).toMatchObject({ target: 'pile', lead: { place: 'leaderDen' } });
     play.dispose();
   });
 });

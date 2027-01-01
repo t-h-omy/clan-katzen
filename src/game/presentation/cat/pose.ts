@@ -12,6 +12,8 @@ export const POSE_FRAMES = {
   sleep: 2,
   groom: 4,
   sit: 2,
+  listen: 2,
+  greet: 2,
 } as const;
 export type Pose = keyof typeof POSE_FRAMES;
 
@@ -26,6 +28,8 @@ export interface PoseShape {
   /** Distance between hip and chest relative to standing. */
   stretch: number;
   head: readonly [forward: number, side: number, up: number];
+  /** How far each ear turns to its side, from 0 to 1. */
+  ears: readonly [right: number, left: number];
   /** Order: front right, front left, hind right, hind left. */
   paws: readonly [Paw, Paw, Paw, Paw];
   /** Tail rise in radians from straight back, and sideways bend per segment. */
@@ -41,6 +45,7 @@ const standing: PoseShape = {
   chest: 0,
   stretch: 1,
   head: [0, 0, 0],
+  ears: [0, 0],
   paws: [still, still, still, still],
   tail: [0.5, 0.12],
   eyesClosed: false,
@@ -200,8 +205,15 @@ export function poseShape(pose: Pose, frame: number): PoseShape {
         tail: [-0.12, 0.62],
         eyesClosed: true,
       };
+    case 'greet':
+      // Tail up, as cats say that they like somebody.
+      return { ...standing, head: [0.6, 0, 1 + phase * 0.8], tail: [1.3, 0.1 + phase * 0.16] };
     case 'sit':
       return { ...sitting, head: [-2.4, 0, 2.4 + phase * 0.8] };
+    case 'listen':
+      return frame % 2 === 0
+        ? { ...sitting, head: [-2.4, 0.5, 2.8], ears: [1, 0] }
+        : { ...sitting, head: [-2.4, -0.5, 2.8], ears: [0, 1] };
     case 'groom':
       // Licks the raised right front paw.
       return {

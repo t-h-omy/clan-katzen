@@ -20,15 +20,17 @@ export interface Outlook extends Vec2 {
 }
 type Clock = Pick<SceneFrame, 'nowMs' | 'motion'>;
 
-const [AMBER, INK, ALARM] = [0xffd56b, 0x17241e, 0xff8c52];
+const [AMBER, INK, ALARM, WARMTH] = [0xffd56b, 0x17241e, 0xff8c52, 0xffa79a];
 const AIR = 0xfaf6e4;
 /** The rim keeps the cloud apart from the sand. */
 const DUST = { rim: 0x6f5836, cloud: 0xf3e7c6 } as const;
 /** Each kind of smell has its own shape as well. */
 const SCENT = { prey: 0xffc766, herb: 0xbcea78 } as const;
-const LEAVES = [0x8fbf5a, 0xd9a441, 0xb5703a] as const;
-/** GDD §14: how long a catch, a miss and a delivery can be seen. */
-export const EFFECT_MS = { caught: 500, missed: 300, delivered: 350 } as const;
+export const LEAVES = [0x8fbf5a, 0xd9a441, 0xb5703a] as const;
+/** Time between two calls of a cat. */
+const CALL_MS = 900;
+/** GDD §16.3: how long a catch, a miss, a delivery and a closer friendship can be seen. */
+export const EFFECT_MS = { caught: 500, missed: 300, delivered: 350, bond: 1200 } as const;
 
 /** Twice: a dark rim first, then the color. */
 function rimmed(color: number, grow: number, draw: (tone: number, more: number) => void): void {
@@ -55,6 +57,18 @@ const LEAF: readonly Vec2[] = [
   { x: -5, y: 1.4 },
   { x: -1, y: 3.4 },
   { x: 3, y: 3 },
+];
+const HEART: readonly Vec2[] = [
+  { x: 0, y: 7 },
+  { x: -7, y: 0 },
+  { x: -7.4, y: -3.6 },
+  { x: -5, y: -6.2 },
+  { x: -2.2, y: -6 },
+  { x: 0, y: -3.4 },
+  { x: 2.2, y: -6 },
+  { x: 5, y: -6.2 },
+  { x: 7.4, y: -3.6 },
+  { x: 7, y: 0 },
 ];
 const CHEVRON: readonly Vec2[] = [
   { x: 6, y: 0 },
@@ -165,7 +179,49 @@ export function drawNotice(
   }
 }
 
-function drawLeaf(
+/** Rises from a cat whose friendship has become closer. */
+export function drawBond(
+  pen: Pen,
+  pos: Vec2,
+  height: number,
+  { sinceMs, motion }: { sinceMs: number; motion: boolean },
+): void {
+  const share = sinceMs / EFFECT_MS.bond;
+  if (share < 0 || share >= 1) return;
+  const size = motion ? Math.min(1, share * 6) : 1;
+  const at = { x: pos.x * TILE, y: pos.y * TILE - height - (motion ? share * 12 : 6) };
+  const alpha = Math.min(1, (1 - share) * 4);
+  for (const [tone, grow] of [
+    [INK, 1.4],
+    [WARMTH, 1],
+  ] as const) {
+    pen.fillStyle(tone, alpha);
+    pen.fillPoints(turned(HEART, 0, size * grow, at), true);
+  }
+}
+
+/** Short strokes above the head of a cat that calls out. */
+export function drawCall(
+  pen: Pen,
+  pos: Vec2,
+  height: number,
+  { nowMs, motion, lateMs }: Clock & { lateMs: number },
+): void {
+  const share = motion ? ((nowMs + lateMs) / CALL_MS) % 1 : 0.3;
+  // Each call is followed by a breath.
+  if (share > 0.6) return;
+  const [x, y] = [pos.x * TILE, pos.y * TILE - height];
+  const near = 5 + share * 7;
+  rimmed(AMBER, 2, (tone, more) => {
+    pen.lineStyle(2 + more, tone, Math.min(1, (0.6 - share) * 5));
+    for (const turn of [-0.9, 0, 0.9]) {
+      const [dx, dy] = [Math.sin(turn), -Math.cos(turn)];
+      pen.lineBetween(x + dx * near, y + dy * near, x + dx * (near + 6), y + dy * (near + 6));
+    }
+  });
+}
+
+export function drawLeaf(
   pen: Pen,
   at: Vec2,
   { angle, size, color, alpha }: { angle: number; size: number; color: number; alpha: number },
@@ -286,7 +342,7 @@ export function drawEffect(
   { sinceMs, motion }: { sinceMs: number; motion: boolean },
 ): void {
   const share = sinceMs / EFFECT_MS[kind];
-  if (kind === 'delivered' || share < 0 || share >= 1) return;
+  if (kind === 'delivered' || kind === 'bond' || share < 0 || share >= 1) return;
   const { x, y } = px(pos);
   if (kind === 'missed') {
     const spread = motion ? share : 0.5;

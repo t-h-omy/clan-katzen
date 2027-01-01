@@ -95,8 +95,12 @@ function playOf({ view = {}, supply = {} }: Scene) {
   return { play, view: shown };
 }
 const art = { portrait: () => {}, preview: () => {}, thing: () => {} };
+/** Without the places where a long word may break. */
 const render = (element: ReturnType<typeof createElement>) =>
-  renderToStaticMarkup(createElement(CatArtContext, { value: art as never }, element));
+  renderToStaticMarkup(createElement(CatArtContext, { value: art as never }, element)).replaceAll(
+    '\u00ad',
+    '',
+  );
 const bag = (scene: Scene) => render(createElement(BagPanel, { ...playOf(scene), day: TODAY }));
 const place = (id: string, scene: Scene = {}) =>
   render(createElement(PlacePanel, { ...playOf(scene), id, day: TODAY }));
@@ -316,6 +320,17 @@ describe('the prompt in the world', () => {
     const buttons = buttonsOf(hud(view)).map(([name]) => name);
     expect(buttons.at(-1)).toBe(`E ${label}`);
     expect(buttons.slice(0, 3)).toEqual(['Karte', 'Beutel', 'Pause']);
+  });
+});
+
+describe('the clock', () => {
+  it('shows by itself that it stands', () => {
+    const clock = (isHeld: boolean) =>
+      /class="hud-time">(.*?)<\/p>/.exec(hud({ isHeld }))?.[1] ?? '';
+    expect(plain(clock(true))).toMatch(/^Tag 6 \S+ 13:00 Die Uhr steht still\./);
+    expect(clock(true)).toContain('class="clock-held"');
+    expect(clock(false)).toContain('13:00');
+    expect(clock(false)).not.toContain('clock-held');
   });
 });
 

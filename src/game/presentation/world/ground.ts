@@ -2,13 +2,26 @@ import type { ZoneDef } from '../../core/content.ts';
 import type { Ground } from '../../core/terrain.ts';
 import { DETAIL_RULES, DETAILS, GROUNDS } from '../../core/terrain.ts';
 import type { Raster } from '../cat/render.ts';
-import { hills, scatter } from './noise.ts';
+import { hillRows, scatter } from './noise.ts';
 
 /** Native pixels per tile. */
 export const TILE = 32;
 /** Ground is painted in dots of this size, so it stays calmer than the cats. */
 export const DOT = 2;
-const DOTS = TILE / DOT;
+/** Along one tile. The picture of the ground has one pixel for each dot. */
+export const DOTS = TILE / DOT;
+/** Tiles that go on beside a map. */
+export interface Around {
+  left: number;
+  right: number;
+  above: number;
+  below: number;
+}
+export const ALONE: Around = { left: 0, right: 0, above: 0, below: 0 };
+/** To keep the cat in sight, the camera may leave the map so far and never farther. */
+export const AROUND: Around = { left: 15, right: 14, above: 18, below: 11 };
+/** So many tiles at the edge of a map show there again and again, each time turned over. */
+const EDGE = 2;
 
 interface Look {
   /** Dark to light. */
@@ -30,68 +43,129 @@ export const GROUND_LOOK: Record<Ground, Look> = {
   deep: { shades: [0x2a5a75, 0x2f6480, 0x356e8a, 0x427d97], level: -1 },
 };
 const LOOKS = GROUNDS.map((ground) => GROUND_LOOK[ground]);
-const WATERS = [GROUNDS.indexOf('shallow'), GROUNDS.indexOf('deep')];
+const isWater = GROUNDS.map((ground) => ground === 'shallow' || ground === 'deep');
 const isCanopy = DETAILS.map((detail) => DETAIL_RULES[detail].canopy === true);
 
-const shade = (color: number, light: number) =>
-  [(color >> 16) & 255, (color >> 8) & 255, color & 255].map((part) => part * light) as [
-    number,
-    number,
-    number,
-  ];
+/** As the four bytes of a pixel. */
+function packed(color: number, light: number): number {
+  const red = Math.min(255, ((color >> 16) & 255) * light);
+  const green = Math.min(255, ((color >> 8) & 255) * light);
+  const blue = Math.min(255, (color & 255) * light);
+  return (0xff000000 | (blue << 16) | (green << 8) | red) >>> 0;
+}
 
-/** The whole floor of a zone with uneven borders between its grounds. */
-export function paintGround({ width, height, map }: Pick<ZoneDef, 'width' | 'height' | 'map'>) {
-  const [columns, rows] = [width * DOTS, height * DOTS];
-  const kinds = new Uint8Array(columns * rows);
-  const shadows = new Uint8Array(columns * rows);
-  for (let y = 0; y < rows; y += 1) {
-    for (let x = 0; x < columns; x += 1) {
-      const dx = (hills(x, y, 7, 1) - 0.5) * 0.9 + (scatter(x, y, 2) - 0.5) * 0.12;
-      const dy = (hills(x, y, 7, 3) - 0.5) * 0.9 + (scatter(x, y, 4) - 0.5) * 0.12;
-      const column = Math.min(width - 1, Math.max(0, Math.floor(x / DOTS + dx)));
-      const row = Math.min(height - 1, Math.max(0, Math.floor(y / DOTS + dy)));
-      const tile = row * width + column;
-      kinds[y * columns + x] = map.ground[tile] ?? 0;
-      shadows[y * columns + x] = isCanopy[map.detail[tile] ?? 0] ? 1 : 0;
+type Floor = Pick<ZoneDef, 'width' | 'height' | 'map'>;
+/** Some tiles of the floor. Beside the map the tiles at its edge go on. */
+interface Part {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Paints a part with uneven borders between its grounds into the picture of the whole floor. */
+function paintPart(raster: Raster, { width, height, map }: Floor, around: Around, part: Part) {
+  const [left, top] = [part.x * DOTS, part.y * DOTS];
+  const [columns, rows] = [part.width * DOTS, part.height * DOTS];
+  // Ground within the map knows what lies just north of it.
+  const before = part.y > 0 ? 2 : 0;
+  const kinds = new Uint8Array(columns * (before + rows));
+  const shadows = new Uint8Array(kinds.length);
+  const [aside, along] = [hillRows(left, columns, 7, 1), hillRows(left, columns, 7, 3)];
+  for (let line = 0; line < before + rows; line += 1) {
+    const y = top - before + line;
+    const [asides, alongs] = [aside(y), along(y)];
+    for (let column = 0; column < columns; column += 1) {
+      const x = left + column;
+      const dx = ((asides[column] as number) - 0.5) * 0.9 + (scatter(x, y, 2) - 0.5) * 0.12;
+      const dy = ((alongs[column] as number) - 0.5) * 0.9 + (scatter(x, y, 4) - 0.5) * 0.12;
+      const tileX = Math.min(width - 1, Math.max(0, Math.floor(x / DOTS + dx)));
+      const tileY = Math.min(height - 1, Math.max(0, Math.floor(y / DOTS + dy)));
+      const tile = tileY * width + tileX;
+      kinds[line * columns + column] = map.ground[tile] ?? 0;
+      shadows[line * columns + column] = isCanopy[map.detail[tile] ?? 0] ? 1 : 0;
     }
   }
 
-  const raster: Raster = {
-    width: width * TILE,
-    height: height * TILE,
-    data: new Uint8ClampedArray(width * TILE * height * TILE * 4),
-  };
   const pixels = new Uint32Array(raster.data.buffer);
-  for (let y = 0; y < rows; y += 1) {
-    for (let x = 0; x < columns; x += 1) {
-      const at = y * columns + x;
+  const [streak, soft] = [hillRows(left, columns, 14, 5), hillRows(left, columns, 9, 5)];
+  for (let line = before; line < before + rows; line += 1) {
+    const y = top - before + line;
+    const [streaks, patches] = [streak(y * 4), soft(y)];
+    const start = (around.above * DOTS + y) * raster.width + around.left * DOTS + left;
+    for (let column = 0; column < columns; column += 1) {
+      const x = left + column;
+      const at = line * columns + column;
       const kind = kinds[at] ?? 0;
       const look = LOOKS[kind] as Look;
-      const isWater = WATERS.includes(kind);
+      const isWet = isWater[kind] === true;
       // Water runs in flat streaks, everything else lies in soft patches.
-      const patch = isWater
-        ? hills(x, y * 4, 14, 5) * 0.8 + scatter(x >> 2, y, 6) * 0.2
-        : hills(x, y, 9, 5) * 0.65 + scatter(x, y, 6) * 0.35;
+      const patch = isWet
+        ? (streaks[column] as number) * 0.8 + scatter(x >> 2, y, 6) * 0.2
+        : (patches[column] as number) * 0.65 + scatter(x, y, 6) * 0.35;
       const color = look.shades[Math.min(3, Math.max(0, Math.floor(patch * 5 - 0.5)))] ?? 0;
       let light = shadows[at] ? 0.78 : 1;
-      const above = LOOKS[kinds[Math.max(0, y - 2) * columns + x] ?? kind] as Look;
-      if (above.level > look.level) light *= isWater ? 0.68 : 0.84;
-      else if (isWater && above.level === look.level && scatter(x >> 3, y, 7) > 0.985) light = 1.25;
+      const north = LOOKS[kinds[Math.max(0, line - 2) * columns + column] ?? kind] as Look;
+      if (north.level > look.level) light *= isWet ? 0.68 : 0.84;
+      else if (isWet && north.level === look.level && scatter(x >> 3, y, 7) > 0.985) light = 1.25;
       // Single blades, crumbs and pebbles.
-      else if (!isWater && scatter(x, y, 8) > 0.975) light *= scatter(x, y, 9) > 0.5 ? 1.12 : 0.86;
-      const [red, green, blue] = shade(color, light);
-      const packed =
-        (0xff000000 |
-          (Math.min(255, blue) << 16) |
-          (Math.min(255, green) << 8) |
-          Math.min(255, red)) >>>
-        0;
-      for (let line = 0; line < DOT; line += 1) {
-        const start = (y * DOT + line) * raster.width + x * DOT;
-        pixels.fill(packed, start, start + DOT);
-      }
+      else if (!isWet && scatter(x, y, 8) > 0.975) light *= scatter(x, y, 9) > 0.5 ? 1.12 : 0.86;
+      pixels[start + column] = packed(color, light);
     }
   }
+}
+
+/** Dot at the edge that stands for the one so far beyond it. At the edge itself both meet. */
+function mirrored(far: number): number {
+  const edge = EDGE * DOTS;
+  const at = far % (2 * edge);
+  return at < edge ? at : 2 * edge - 1 - at;
+}
+/** Fills everything beside the map with copies of its edge, which takes almost no time. */
+function repeatEdges({ width, data }: Raster, { left, right, above, below }: Around) {
+  const pixels = new Uint32Array(data.buffer);
+  const [first, end] = [above * DOTS, data.length / 4 / width - below * DOTS];
+  for (let row = first; row < end; row += 1) {
+    const [west, east] = [row * width + left * DOTS, (row + 1) * width - right * DOTS];
+    for (let far = 0; far < left * DOTS; far += 1) {
+      pixels[west - 1 - far] = pixels[west + mirrored(far)] as number;
+    }
+    for (let far = 0; far < right * DOTS; far += 1) {
+      pixels[east + far] = pixels[east - 1 - mirrored(far)] as number;
+    }
+  }
+  const copy = (row: number, from: number) =>
+    pixels.copyWithin(row * width, from * width, (from + 1) * width);
+  for (let far = 0; far < above * DOTS; far += 1) copy(first - 1 - far, first + mirrored(far));
+  for (let far = 0; far < below * DOTS; far += 1) copy(end + far, end - 1 - mirrored(far));
+}
+
+/** Where a way leads out of the map, with the first trees at its sides. */
+function waysOut({ width, height, map }: Floor, { left, right, above, below }: Around): Part[] {
+  const isOpen = (x: number, y: number) =>
+    DETAILS[map.detail[y * width + Math.min(Math.max(x, 0), width - 1)] ?? 0] === 'none';
+  const parts: Part[] = [];
+  for (let x = 0; x < width; x += 1) {
+    const leads = (y: number) => isOpen(x - 1, y) || isOpen(x, y) || isOpen(x + 1, y);
+    if (leads(0)) parts.push({ x, y: -above, width: 1, height: above });
+    if (leads(height - 1)) parts.push({ x, y: height, width: 1, height: below });
+  }
+  for (let y = 1; y < height - 1; y += 1) {
+    const leads = (x: number) => isOpen(x, y - 1) || isOpen(x, y) || isOpen(x, y + 1);
+    if (leads(0)) parts.push({ x: -left, y, width: left, height: 1 });
+    if (leads(width - 1)) parts.push({ x: width, y, width: right, height: 1 });
+  }
+  return parts;
+}
+
+/** The whole floor of a zone and what goes on beside it, a pixel for each dot. */
+export function paintGround(floor: Floor, around: Around = ALONE): Raster {
+  const width = (around.left + floor.width + around.right) * DOTS;
+  const height = (around.above + floor.height + around.below) * DOTS;
+  const raster = { width, height, data: new Uint8ClampedArray(width * height * 4) };
+  paintPart(raster, floor, around, { x: 0, y: 0, width: floor.width, height: floor.height });
+  repeatEdges(raster, around);
+  // Nothing grows over a way, so its ground is painted on. Everywhere else trees hide the copies.
+  for (const part of waysOut(floor, around)) paintPart(raster, floor, around, part);
   return raster;
 }

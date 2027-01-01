@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import type { TextKey } from '../../src/game/content/de.ts';
 import { text } from '../../src/game/content/de.ts';
@@ -14,6 +14,7 @@ import {
   fits,
   pressEarly,
   settled,
+  settledAwake,
   settledUnasked,
   SIZES,
   stored,
@@ -74,7 +75,7 @@ test('the second lesson leads to a real catch, after three misses with a word of
   await start(page, before('way').now());
   const task = taskOf(page);
   await expect(task).toContainText('Folge Birkenfeder in die Sandkuhle.');
-  await followArrow(page, hintOf(page, 'Finde die Maus: Wittere mit Q.'));
+  await followArrow(page, hintOf(page, 'Wittere mit Q und folge dem Pfeil zur Maus.'));
   // There is nothing to smell here yet, but the nose goes on while the cat walks.
   await page.keyboard.press('KeyQ');
   await expect(page.getByText('Hier riechst du nichts.')).toBeVisible();
@@ -128,7 +129,8 @@ test('the second lesson leads to a real catch, after three misses with a word of
   }).toPass({ timeout: 120_000, intervals: [40] });
   await stop();
   await expect(hudOf(page)).toContainText('Beute 1/4');
-  await expect(page.getByText('Gespeichert')).toBeVisible();
+  // The word for it stays for only a second. The slot itself says so for good.
+  await expect.poll(async () => (await savedGame(page)).player.prey.length).toBe(1);
 
   // The first catch is safe. Loaded again it counts only once.
   await page.reload();
@@ -215,7 +217,7 @@ test('the third lesson feeds the clan and ends the day, and the next morning is 
   await den.getByRole('button', { name: 'Bis zum Abend warten' }).click();
   const evening = dialog(page, 'Es ist Abend');
   await expect(evening).toBeVisible();
-  await settled(page);
+  await settledAwake(page);
   await page.keyboard.press('Enter');
   // The cat still stands at its den and can lie down right away.
   await expect(evening).toBeHidden();
@@ -261,7 +263,7 @@ test('the prompt names the price, and a click on it jumps', async ({ page }) => 
 test('a click on the mouse itself jumps at it, if it is near enough', async ({ page }) => {
   const far = hunting(5);
   await start(page, far);
-  const there = mouseOn(page, far);
+  const there = await mouseOn(page, far);
   await page.mouse.click(there.x, there.y);
   await expect(page.getByText('Zu weit entfernt.')).toBeVisible();
   await page.waitForTimeout(700);
@@ -271,7 +273,7 @@ test('a click on the mouse itself jumps at it, if it is near enough', async ({ p
     state.player.facing = { x: 0, y: 1 };
   });
   await start(page, near, 2);
-  const here = mouseOn(page, near);
+  const here = await mouseOn(page, near);
   await page.mouse.click(here.x, here.y);
   await expect(catchOf(page)).toBeVisible();
 });
@@ -385,9 +387,11 @@ test('the nose shows prey in the air for a while and then rests', async ({ page 
   await expect(smells).toBeEmpty();
   await page.keyboard.press('KeyQ');
   await expect(page.getByText('Deine Nase braucht einen Moment Ruhe.')).toBeVisible();
-  await page.waitForTimeout(1700);
-  await page.keyboard.press('KeyQ');
-  await expect(smells).toHaveText(PREY_AHEAD);
+  // With few pictures in a second the game needs longer for the rest than the clock.
+  await expect(async () => {
+    await page.keyboard.press('KeyQ');
+    await expect(smells).toHaveText(PREY_AHEAD, { timeout: 2000 });
+  }).toPass();
   await expect(smells).toBeEmpty({ timeout: 20_000 });
 });
 
@@ -425,8 +429,8 @@ test('the aids are chosen in the pause and belong to the save', async ({ page })
 test('water gives stamina to a cat that stays, and not to one that leaves', async ({ page }) => {
   const state = lessonStep('T03', 'eat');
   state.player.pos = { ...spotAt('water') };
-  // Too tired to recover by itself.
-  Object.assign(state.player, { stamina: 30, energy: 0 });
+  // Nothing else gives stamina for a long while, or a slow machine would drink with all of it.
+  Object.assign(state.player, { stamina: 30, regenAtStep: state.world.activeStep + 20_000 });
   await start(page, state);
   const drink = async () => {
     await page.keyboard.press('KeyE');
@@ -436,10 +440,16 @@ test('water gives stamina to a cat that stays, and not to one that leaves', asyn
   };
   await drink();
   // At once, or a slow machine would press only after the two seconds. Into the water, which
-  // holds the cat back, so it stays within reach.
+  // holds the cat back.
   await page.keyboard.down('KeyS');
   await expect(page.getByText('Du bist zu früh weitergegangen.')).toBeVisible();
   await page.keyboard.up('KeyS');
+  // On a slow machine it has gone too far all the same.
+  const offer = button(page, /Wasserstelle ansehen/);
+  await expect(async () => {
+    if (!(await offer.isVisible())) await page.keyboard.press('KeyW');
+    await expect(offer).toBeVisible({ timeout: 300 });
+  }).toPass();
   await settled(page);
   await drink();
   await expect(page.getByText('Du trinkst. Bleib kurz stehen.')).toBeVisible();
@@ -500,7 +510,7 @@ test.describe('with touch', () => {
       state.player.facing = { x: 0, y: 1 };
     });
     await start(page, near);
-    const { x, y } = mouseOn(page, near);
+    const { x, y } = await mouseOn(page, near);
     await page.touchscreen.tap(x, y);
     await expect(catchOf(page)).toBeVisible();
 
@@ -537,6 +547,36 @@ test.describe('with touch', () => {
   });
 });
 
+test.describe('on a phone', () => {
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'Only Chromium can do without a mouse.',
+  );
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 640, height: 360 } });
+
+  test('what was tapped off looks like the other buttons again', async ({ page }) => {
+    await start(page, hunting(2));
+    expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false);
+    await page.touchscreen.tap(320, 12);
+    const [sneak, sprint] = [button(page, 'Schleichen'), button(page, 'Sprinten')];
+    const looks = (part: Locator) =>
+      part.evaluate((element) => {
+        const { borderColor, color } = getComputedStyle(element);
+        return { borderColor, color };
+      });
+    const off = await looks(sprint);
+    await sneak.tap();
+    await expect(sneak).toHaveAttribute('aria-pressed', 'true');
+    const on = await looks(sneak);
+    expect(on.borderColor).toBe(on.color);
+    expect(on).not.toEqual(off);
+    await settled(page);
+    await sneak.tap();
+    await expect(sneak).toHaveAttribute('aria-pressed', 'false');
+    expect(await looks(sneak)).toEqual(off);
+  });
+});
+
 for (const [width, height] of SIZES) {
   test.describe(`at ${String(width)}×${String(height)}`, () => {
     test.use({ hasTouch: true, viewport: { width, height } });
@@ -545,9 +585,10 @@ for (const [width, height] of SIZES) {
       test.setTimeout(240_000);
       const state = hunting(2, (now) => {
         const { x, y } = now.player.pos;
-        now.world.zones.sand.ground = [
-          { item: caught(now, 'mouse'), pos: { zone: 'sand', x: x + 0.4, y } },
-        ];
+        const { sand } = now.world.zones;
+        sand.ground = [{ item: caught(now, 'mouse'), pos: { zone: 'sand', x: x + 0.4, y } }];
+        // It stays as long as the looks at all sizes take on a slow machine.
+        sand.prey = sand.prey.map((mouse) => ({ ...mouse, untilStep: mouse.untilStep + 1000 }));
       });
       await start(page, state);
       await page.keyboard.press('KeyQ');
@@ -560,9 +601,7 @@ for (const [width, height] of SIZES) {
       if (height > width) await button(page, 'Trotzdem spielen').tap();
       await expect(pawOf(page)).toHaveClass(/lit/);
       await fits(page, 'thumbs');
-      // Upright there is not enough room for the cats too, unless the task is folded.
-      if (height > width) return;
-      const spots = [spotOf(page, state, state.player.pos, 0.4), mouseOn(page, state)];
+      const spots = [await spotOf(page, state, state.player.pos, 0.4), await mouseOn(page, state)];
       for (const { x, y } of spots) {
         const cover = await page.evaluate(
           (at) => document.elementFromPoint(at.x, at.y)?.closest('.hud > *')?.className,
@@ -578,6 +617,7 @@ for (const [width, height] of SIZES) {
       await page.keyboard.press('Space');
       await expect(mentorOf(page)).toContainText('Dreimal daneben');
       await fits(page, 'help of the mentor');
+      await settledUnasked(page);
       await page.keyboard.press('Escape');
       await settled(page);
       await page.keyboard.press('Escape');

@@ -3,6 +3,7 @@ import type { ModalCommand, RestMode } from '../../game/core/commands.ts';
 import type { ContentPack } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
 import type { HudView } from '../../game/core/session.ts';
+import type { Cover } from '../../game/core/stage.ts';
 import type {
   Appearance,
   DailyReport,
@@ -376,6 +377,11 @@ export interface Play {
   handle(command: HandCommand): boolean;
   /** The share of the screen above the words of a talk. The world shows the cats there. */
   leaveRoom: (share: number) => void;
+  /**
+   * What of the display lies over the world. The world keeps the own cat in sight. Behind a
+   * panel some of it is missing. That counts only while nothing else is known.
+   */
+  keepClear: (covers: readonly Cover[], isWhole: boolean) => void;
   /** Goes on to the next page, or back to the game after the last one. A question stays. */
   turnPage: () => void;
   /** Goes straight to the question or to the last page. */
@@ -387,6 +393,8 @@ export interface Play {
   aims(quest: Id): readonly Id[];
   /** From the open questbook. Lets the arrow lead to this quest, or to one of its objectives. */
   follow(quest: Id, objective?: Id): boolean;
+  /** The player sees it now. It may come back after a panel, but it is heard only once. */
+  showAward(id: Id): void;
   dismissAward(id: Id): void;
   /** By hand, or once more after a save that had to succeed. */
   save(): Promise<void>;

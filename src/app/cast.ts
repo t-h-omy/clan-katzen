@@ -13,6 +13,16 @@ const seconds = (count: number) => (count * 1000) / STEP_MS;
 const MEAL = seconds(4);
 /** A round of washing. Those who like it wash for half of the time, the others now and then. */
 const WASH = { every: seconds(26), much: seconds(13), little: seconds(5) };
+/** GDD §16.3: after so long without anything to do the own cat washes itself or turns its ears. */
+const BORED_MS = 8000;
+const PASTIME: readonly (readonly [rest: Rest, ms: number])[] = [
+  ['sit', 1200],
+  ['groom', 4200],
+  ['sit', 2400],
+  ['listen', 2000],
+  ['sit', 3200],
+];
+const PASTIME_MS = PASTIME.reduce((sum, [, ms]) => sum + ms, 0);
 /** Longer ways between two steps are no walk. */
 const JUMP = 1;
 
@@ -22,6 +32,13 @@ export const facingTo = (from: Vec2, to: Vec2): Vec2 => {
   const distance = between(from, to) || 1;
   return { x: (to.x - from.x) / distance, y: (to.y - from.y) / distance };
 };
+
+/** What the own cat does by itself. It stops as soon as the player does anything. */
+export function pastimeAfter(idleMs: number): Rest | undefined {
+  if (idleMs < BORED_MS) return undefined;
+  let leftMs = (idleMs - BORED_MS) % PASTIME_MS;
+  return PASTIME.find(([, ms]) => (leftMs -= ms) < 0)?.[0];
+}
 
 export interface Moment {
   state: State;

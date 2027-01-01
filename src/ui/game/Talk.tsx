@@ -100,6 +100,20 @@ export function TalkPanel({
       onClose={() => {
         play.close('talk');
       }}
+      extra={
+        talk.card === 'name' && (
+          <div className="name-card">
+            <Portrait look={play.look} />
+            <p>
+              <strong>{name}</strong>
+              <span>
+                <Icon name={view.rank} />
+                {text(`rank.${view.rank}`)}
+              </span>
+            </p>
+          </div>
+        )
+      }
       footer={
         options.length > 0 ? (
           [...options].reverse().map((option) => (
@@ -148,18 +162,6 @@ export function TalkPanel({
           {text(talk.text as TextKey, { currentName: name, apprenticeName: play.apprenticeName })}
         </p>
       </div>
-      {talk.card === 'name' && (
-        <div className="name-card">
-          <Portrait look={play.look} />
-          <p>
-            <strong>{name}</strong>
-            <span>
-              <Icon name={view.rank} />
-              {text(`rank.${view.rank}`)}
-            </span>
-          </p>
-        </div>
-      )}
       {options.map(
         ({ id, label, lock }) =>
           lock && (

@@ -1,4 +1,4 @@
-import type { OpenStage, Stage } from '../game/core/stage.ts';
+import type { OpenStage, Stage, StageEvents } from '../game/core/stage.ts';
 
 export interface Mount {
   /** Resolves with false when the mount was released before the stage opened. */
@@ -9,7 +9,7 @@ export interface Mount {
 }
 
 export interface CanvasHost {
-  mount(parent: HTMLElement, onFrame: (nowMs: number) => void): Mount;
+  mount(parent: HTMLElement, events: StageEvents): Mount;
 }
 
 /**
@@ -20,7 +20,7 @@ export function createCanvasHost(load: () => Promise<OpenStage>): CanvasHost {
   let tail: Promise<unknown> = Promise.resolve();
 
   return {
-    mount(parent, onFrame) {
+    mount(parent, { onFrame, onStep }) {
       let released = false;
       let stage: Stage | undefined;
       let closing: Promise<void> | undefined;
@@ -30,8 +30,11 @@ export function createCanvasHost(load: () => Promise<OpenStage>): CanvasHost {
         const open = await load();
         // Released is set by the cleanup while the module loads.
         if (isReleased()) return false;
-        stage = await open(parent, (now) => {
-          if (!released) onFrame(now);
+        stage = await open(parent, {
+          onFrame: (now) => {
+            if (!released) onFrame(now);
+          },
+          onStep,
         });
         return !isReleased();
       });

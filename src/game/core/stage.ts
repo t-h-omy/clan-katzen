@@ -1,4 +1,6 @@
+import type { Season } from './clock.ts';
 import type { ZoneDef } from './content.ts';
+import type { Footfall } from './sound.ts';
 import type { Appearance, Gait, Herb, PreyKind, Vec2 } from './state.ts';
 
 /** Port between the app host and a canvas renderer. */
@@ -11,8 +13,8 @@ export interface Stage {
   toWorld(clientX: number, clientY: number): Vec2 | undefined;
 }
 
-/** What a cat does while it holds still. */
-export type Rest = 'sit' | 'groom' | 'sleep' | 'eat';
+/** What a cat does while it holds still. Friends greet each other with their tails up. */
+export type Rest = 'sit' | 'listen' | 'groom' | 'sleep' | 'eat' | 'greet';
 /** A jump in progress: the crouch before it, the way through the air and the landing. */
 export interface SceneLeap {
   phase: 'coil' | 'air' | 'land';
@@ -34,6 +36,8 @@ export interface SceneCat {
   young?: boolean;
   /** The quest goes on with this cat. */
   isSought?: boolean;
+  /** It calls a new name. */
+  isCalling?: boolean;
 }
 /** Prey that lies on the ground or a herb to gather. */
 export interface SceneThing {
@@ -76,14 +80,23 @@ export interface SceneEffect {
   id: number;
   startMs: number;
   pos: Vec2;
-  /** A piece that glides to the pile. */
+  /** A piece that glides to the pile, or from the ground to the cat that has caught it. */
   glide?: { kind: PreyKind; to: Vec2 };
-  kind: 'caught' | 'missed' | 'delivered';
+  /** The friend, where a friendship has become closer. */
+  cat?: string;
+  kind: 'caught' | 'missed' | 'delivered' | 'bond';
 }
 /** Everything visible at one moment. Positions are already interpolated. */
 export interface SceneFrame {
   nowMs: number;
   zone: ZoneDef;
+  /** They decide what the light is like. */
+  minuteOfDay: number;
+  season: Season;
+  /** Hours pass at once, because the player sleeps or waits. The light runs through them. */
+  isResting: boolean;
+  /** Where the clan celebrates. Sun falls through the leaves there. */
+  feast: Vec2 | undefined;
   /** The camera follows the first one. */
   cats: readonly SceneCat[];
   things: readonly SceneThing[];
@@ -108,13 +121,29 @@ export interface SceneFrame {
    * There the camera shows them, although the player may stand elsewhere.
    */
   focus: { cats: readonly Vec2[]; room: number } | undefined;
+  /** The camera keeps the first cat out of these. */
+  covers: readonly Cover[] | undefined;
 }
 
-/** `onFrame` receives a monotonic timestamp in ms. The stage owns the only frame loop. */
-export type OpenStage = (
-  parent: HTMLElementLike,
-  onFrame: (nowMs: number) => void,
-) => Promise<Stage>;
+/** A part of the display that lies over the picture for longer, in CSS pixels. */
+export interface Cover {
+  /** The edge of the screen it belongs to. The cat gives way to the other side. */
+  from: 'top' | 'left' | 'right' | 'bottom';
+  /** How far it comes into the picture from there, and how much more should stay free. */
+  reach: number;
+  spare: number;
+  /** Its place along that edge. */
+  start: number;
+  end: number;
+}
+
+export interface StageEvents {
+  /** Receives a monotonic timestamp in ms. The stage owns the only frame loop. */
+  onFrame: (nowMs: number) => void;
+  /** A paw of the first cat touches the ground in the picture. */
+  onStep: (step: Footfall) => void;
+}
+export type OpenStage = (parent: HTMLElementLike, events: StageEvents) => Promise<Stage>;
 
 /** Structural stand-in, because core compiles without DOM types. */
 export interface HTMLElementLike {

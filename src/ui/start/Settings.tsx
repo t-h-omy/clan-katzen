@@ -1,5 +1,6 @@
 import { text } from '../../game/content/de.ts';
-import { Choices, Screen, Toggle } from '../parts.tsx';
+import { BUSES } from '../../game/core/sound.ts';
+import { Choices, Screen, SilentNote, Slider, Toggle } from '../parts.tsx';
 import type { Preferences } from '../ports.ts';
 import { HOLDS, MOTIONS, SCALES, TRAILS, ZOOMS } from '../ports.ts';
 import { KeyBindings } from './KeyBindings.tsx';
@@ -13,6 +14,7 @@ export function Settings({
   onChange: (change: Partial<Preferences>) => void;
   onBack: () => void;
 }) {
+  const { volumes } = preferences;
   return (
     <Screen
       title={text('settings.title')}
@@ -92,6 +94,28 @@ export function Settings({
             onChange({ awards });
           }}
         />
+      </div>
+      <h2>{text('settings.sound')}</h2>
+      <SilentNote />
+      <div className="options card">
+        <Toggle
+          label={text('settings.muted')}
+          hint={text('settings.muted.text')}
+          checked={volumes.isMuted}
+          onChange={(isMuted) => {
+            onChange({ volumes: { ...volumes, isMuted } });
+          }}
+        />
+        {(['master', ...BUSES] as const).map((bus) => (
+          <Slider
+            key={bus}
+            label={text(`settings.volume.${bus}`)}
+            value={volumes[bus]}
+            onChange={(percent) => {
+              onChange({ volumes: { ...volumes, [bus]: percent } });
+            }}
+          />
+        ))}
       </div>
       <h2>{text('settings.controls')}</h2>
       {(['sprint', 'sneak'] as const).map((action) => (

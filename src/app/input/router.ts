@@ -23,6 +23,8 @@ const FINGER = 'pointer-';
  */
 export class InputRouter {
   readonly #held = new Map<string, Action>();
+  /** Directions pressed since the last step. They count, even if they are already up again. */
+  #tapped: Action[] = [];
   readonly #latched = new Set<Holdable>();
   readonly #modes: () => HoldModes;
   #lastMode: Holdable | undefined;
@@ -41,7 +43,10 @@ export class InputRouter {
     if (this.#held.has(source)) return false;
     const alreadyRequested = isHoldable(action) && this.#requested(action);
     this.#held.set(source, action);
-    if (AXES[action]) this.#steering = 'keys';
+    if (AXES[action]) {
+      this.#steering = 'keys';
+      this.#tapped.push(action);
+    }
     if (isHoldable(action) && this.#modes()[action] === 'toggle') {
       if (!this.#latched.delete(action)) this.#latched.add(action);
     }
@@ -70,6 +75,7 @@ export class InputRouter {
 
   clear(): void {
     this.#held.clear();
+    this.#tapped = [];
     this.#latched.clear();
     this.#lastMode = undefined;
     this.#stick = undefined;
@@ -84,6 +90,7 @@ export class InputRouter {
     for (const [source, action] of this.#held) {
       if (!isHoldable(action) || source.startsWith(FINGER)) this.#held.delete(source);
     }
+    this.#tapped = [];
     this.#stick = undefined;
     this.#sent = undefined;
   }
@@ -111,9 +118,22 @@ export class InputRouter {
     return first.x === 0 && first.y === 0 ? second : first;
   }
 
+  /** Where to go with the next step: what is held, or else the last short press on each axis. */
+  #taken(): Vec2 {
+    const move = { ...this.move };
+    const held = new Set(this.#held.values());
+    for (const action of this.#tapped.splice(0).reverse()) {
+      const axis = AXES[action];
+      if (this.#steering === 'stick' || held.has(action) || !axis) continue;
+      if (move.x === 0) move.x = axis.x;
+      if (move.y === 0) move.y = axis.y;
+    }
+    return move;
+  }
+
   /** What changed since the last call. */
   commands(): Command[] {
-    const now = { move: this.move, sprint: this.isOn('sprint'), sneak: this.isOn('sneak') };
+    const now = { move: this.#taken(), sprint: this.isOn('sprint'), sneak: this.isOn('sneak') };
     const before = this.#sent;
     this.#sent = now;
     const changed: Command[] = [];

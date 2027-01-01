@@ -128,6 +128,39 @@ describe('cat renderer (CC-01)', () => {
     }
   });
 
+  it('moves in every pose, whatever side it is seen from', () => {
+    for (const pose of POSES) {
+      for (const direction of DIRECTIONS) {
+        const frames = Array.from({ length: POSE_FRAMES[pose] }, (_, frame) =>
+          renderCat(look({}), { pose, frame, direction }).data.join(),
+        );
+        expect(new Set(frames).size, `${pose} ${direction}`).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('turns one ear at a time to its side while it listens', () => {
+    const EAR_ROWS = 27;
+    // From where to where the ears reach in the picture from the front.
+    const reach = (pose: 'sit' | 'listen', frame: number) => {
+      const { width, data } = renderCat(look({ ears: 'pointed' }), {
+        pose,
+        frame,
+        direction: 'south',
+      });
+      const columns: number[] = [];
+      for (let pixel = 0; pixel < EAR_ROWS * width; pixel += 1) {
+        if ((data[pixel * 4 + 3] ?? 0) > 0) columns.push(pixel % width);
+      }
+      return { from: Math.min(...columns), to: Math.max(...columns) };
+    };
+    const [calm, right, left] = [reach('sit', 0), reach('listen', 0), reach('listen', 1)];
+    expect(right.from).toBeLessThan(calm.from);
+    expect(left.to).toBeGreaterThan(calm.to);
+    expect(right.to).toBeLessThan(left.to);
+    expect(right.from).toBeLessThan(left.from);
+  });
+
   it('draws both eyes for every pair of options', () => {
     const looks = pairwiseLooks();
     for (const appearance of looks) {

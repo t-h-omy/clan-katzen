@@ -92,7 +92,7 @@ function CatStep({
 }: CreatorProps & { step: Tab }) {
   const id = useId();
   const [view, setView] = usePreviewView();
-  const [attempted, setAttempted] = useState(false);
+  const [attempts, setAttempts] = useState(0);
   const nameInput = useRef<HTMLInputElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const name = parseName(draft.name, CAST_NAMES);
@@ -102,7 +102,7 @@ function CatStep({
     if (broken === 'fur') onTab('fur');
     else if (step !== 'name') onStep('name');
     else if (broken) {
-      setAttempted(true);
+      setAttempts((count) => count + 1);
       nameInput.current?.focus();
     } else onStep('difficulty');
   };
@@ -166,7 +166,7 @@ function CatStep({
               <NamePanel
                 draft={draft}
                 result={name}
-                attempted={attempted}
+                attempts={attempts}
                 input={nameInput}
                 onChange={onChange}
                 onRoll={() => {

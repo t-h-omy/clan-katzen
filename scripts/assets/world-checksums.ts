@@ -1,4 +1,7 @@
-/** Checksums for the world and icon rows in LICENSES.md: node scripts/assets/world-checksums.ts */
+/**
+ * Checksums for the rows of world, icons and screens in LICENSES.md:
+ * node scripts/assets/world-checksums.ts
+ */
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DETAILS, GROUNDS } from '../../src/game/core/terrain.ts';
@@ -14,11 +17,15 @@ import { paintThing, THING_KINDS } from '../../src/game/presentation/world/thing
 import { sourceChecksum } from './cat-checksums.ts';
 
 const SIZE = 12;
+const SOURCES = [
+  ...['noise', 'ground', 'sketch', 'props', 'things', 'critters', 'signs'],
+  // Light, leaves, prints and the giving body are drawn anew for every frame as well.
+  ...['light', 'moon', 'glow', 'footfall', 'body', 'brush'],
+];
 
 export function worldChecksums(): { source: string; output: string } {
   const folder = 'game/presentation/world';
-  const parts = ['noise', 'ground', 'sketch', 'props', 'things', 'critters', 'signs'];
-  const source = sourceChecksum(...parts.map((name) => `${folder}/${name}.ts`));
+  const source = sourceChecksum(...SOURCES.map((name) => `${folder}/${name}.ts`));
   const output = createHash('sha256');
   // Every ground borders on several others, some of it below trees.
   const tiles = new Uint8Array(SIZE * SIZE);
@@ -53,7 +60,13 @@ export function worldChecksums(): { source: string; output: string } {
   return { source, output: output.digest('hex') };
 }
 export const iconChecksum = (): string => sourceChecksum('ui/game/icons.tsx');
+/** The title picture and both maps. */
+export const screenChecksum = (): string =>
+  sourceChecksum(
+    'game/presentation/title-scene.ts',
+    ...['Minimap', 'WorldMap'].map((name) => `ui/game/${name}.tsx`),
+  );
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  console.log({ world: worldChecksums(), icons: iconChecksum() });
+  console.log({ world: worldChecksums(), icons: iconChecksum(), screens: screenChecksum() });
 }

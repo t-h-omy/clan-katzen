@@ -125,3 +125,50 @@ For a new choice record the affected requirement, old and new behavior, alternat
 | What the display learns about the world | Only which zones have been visited, not their animals | The map must not show prey, and the display must not be drawn again with every step of a mouse. |
 | Prey without room after a change of a map | It is removed when loading | A mouse is no reason to refuse a save. |
 | Errors in the browser tests | Any error that the page throws fails the test | A crash of the drawing went unnoticed in K10: a cat that had never been near stopped the picture at the next change of zone. |
+
+## K12 · Sound is built from code in the browser
+
+| Field | Content |
+|---|---|
+| Requirement | GDD §16.4 and the [asset manifest](art/ASSET_MANIFEST.md): original music and sounds, seamless loops, crossfades of 1.5 s, at most 16 sounds at once, at most 13 MB of audio, no external requests, provenance for every family. |
+| Before | Nothing, the game was silent. |
+| Now | Music is written as notes and sounds as small instruments in `src/game/presentation/sound`. A worker of the page renders what the game needs next, in mono or stereo at 24 kHz. The code for all of it has 19 kB, no sound file is downloaded. |
+| Alternatives | Files rendered beforehand and checked in, about 5 MB even when compressed. Recordings or libraries of others, which need rights that nobody has cleared. |
+| Rationale | The pictures of the game come from code for the same reasons: provenance is beyond doubt, every change can be read in a diff, and a test compares the result with the ledger. The price is one to two and a half seconds of work on another core after the first press. Until a sound is ready the game is silent there and never waits for it. |
+| Consequences | A device that cannot run the worker plays without sound and says so in the pause menu. Files can replace single sounds later without any change outside that folder. |
+| Evidence | `tests/unit/{sounds,mixer,sound-player,sound-view,paws,sound-license}.test.ts` for notes, loop seams, loudness, limits, crossfades and order, `tests/e2e/sound.spec.ts` in real browsers. Nobody has listened yet. |
+| Reviewer and status | Technical choice by the creating agent. Implemented 2027-01-01, the sound itself waits for the owner. |
+
+## K12 · Smaller technical choices
+
+| Gap | Choice | Reason |
+|---|---|---|
+| Loudness at first | Everything at 80 %, short sounds at 90 %, kept on the device | No document names a number. Steps and hints must be heard above the music. |
+| Who decides what sounds | The app turns facts and the picture into sounds (`src/app/sound-view.ts`), the mixer only plays them | Rules know nothing of sound, and a loaded game repeats nothing because it repeats no fact. |
+| When a friend is heard and seen | Once the talk is closed, together with the sign above the friend | Behind the panel nobody would see it. |
+| How night is drawn | Ground, things and cats get their own tint, cats the faintest one, and no filter lies over the picture. Only a browser without WebGL cannot tint and gets a thin blue veil. | GDD §16.1 wants readable contrast at night. Cats stay easy to find at midnight, and slow devices keep their speed. |
+| Colors of dawn and dusk | Within the hours of GDD §3.3, in the evening gold, red, blue, in the morning blue, rose, gold, and no minute changes more than a little | The GDD names the hours, not the colors. |
+| The night before the report | Passes for 1.3 s before the report can be read, with the cat asleep, and no key closes the report before that. With reduced motion it is over at once. | The sleep is part of the day, and a report that is there at once hides it. |
+| Waiting for the evening | The cat sits awake at the den while the hours pass. Only a nap and the night show it asleep. | Whoever waits does not sleep, and the report says so as well. |
+| What is heard of a rest | The evening, then the morning, a finished lesson or a warning about hunger. Everything else from these hours stays silent, and nothing comes twice. | Many hours pass in one moment. All their sounds together would be noise. |
+| When an achievement is heard | When its message appears, and only then | It waits behind panels and other news. A melody without words would explain nothing. |
+| Light of the ceremony | Beams over the high rock from the start of the game until the cat has its name, the rest of the picture darker only while somebody speaks | It shows where to go, and the first view of the camp shall not be dull. |
+| What the cat does when nothing happens | After the eight seconds of GDD §16.3 it sits down, washes, sits, turns its ears and sits again, always in this order. Every movement ends it at once. | The GDD says “at random”. An order needs no chance, and nobody notices the difference. |
+| A dead cat | Lies down | It would otherwise stand beside the words about its death. |
+| A key that is up again before the next step | Still moves the cat by one step | Before, the shortest presses did nothing on some devices. |
+| Where the display lies over the cat | The camera gives way, to the side, down or up, until nothing that stays covers the own cat. Upright, task and own mark wait on low screens until the hint about the screen is answered. Exceptions are a talk, and the largest words on screens on their side with less than 640 px of width | With large words on a small screen the task and the values covered it, on phones the stick and the hint about the screen as well. Each part counts by its own place, so a corner far from the cat moves nothing, and a corner that leaves no room below or above it counts as a side. The second exception lies below the smallest screens of GDD §15.5. |
+| What lies beside a map | At all four sides its two outermost tiles go on, each time turned over, and every way that leads out is painted on | The camera now looks beyond the edges. Copies take almost no time, and only on an open way would anybody see them repeat. |
+| A black cat at night | A line of moonlight above its fur, only on the own cat, as strong as the night is dark | GDD §16.1 wants readable contrast. Brighter fur would have changed the color somebody has chosen. |
+| Pictures behind a page of the menu | While the styles hide the canvas, Phaser takes its steps without drawing (`src/game/presentation/stage.ts`). | The frame loop also drives the cats in the editor and the sound, so it cannot simply stop. A hidden canvas gives no back pressure: without a graphics card Chrome queued every picture, and ten seconds on the settings held up all that followed for 45 seconds. Now it is 0.2. |
+| What the button offers first | Whatever the arrow of the task leads to: a place, a cat or prey on the ground. What the player has picked with Tab or used last comes before it, until it is out of reach or the quest brings something else into reach. | GDD §5.3 puts what a quest is about before every cat. On the way home the mentor walks beside the player, and at the pile the button offered a talk with her instead of handing the prey in. |
+| How much the task says | Follows the size of the screen, not the room that is left beside the buttons | Each button that came up changed the task, and with it where the world lay. |
+| “Deine Ausbildung wartet auf dich” on small screens | Takes the place of the hint for five seconds, then a pause sign beside the clock stands for it, with words for screen readers | The GDD asks for the note. For the whole evening it hid what to do next, which is the only way to let the clock go on. |
+| A window that goes on below | Fades out at its lower edge until its end is reached, unless the whole box has the focus | On low screens a row of buttons ended exactly at the edge, and phones show no scroll bar before somebody scrolls. The fade would also take away the ring that shows the focus. |
+| A finger that scrolls across a slider | The slider goes back to its value as soon as the browser takes the finger to scroll | Whoever scrolled through the settings changed the volume. |
+| The name of the new apprentice on low screens | Stands beside the title instead of below it | Both cats stay in sight above the words. |
+| Own portrait beside the values | Left out where large words leave less than 26 lines of height | The values matter more than a picture of the cat that is in sight anyway. |
+| A refused name | Its reason stands right below the field and moves into sight, each time it is refused | On phones it stood below the edge, and the button seemed dead. |
+| Tab at the end of a window | Goes round inside it, with Shift the other way, and text that scrolls is a stop in every browser | GDD §15.5 asks for it. Browsers go on to their own buttons. Firefox without a visible window came back from there to the button it had left, so nobody could eat with the keyboard alone. |
+| A picture that still loads | The game stands still, as before, and now says “Der Wald wird geladen …”. If it never comes, the game says that as well, not only the menu. | On a slow line whoever continues at once saw the values over an empty screen. |
+| Which trees are drawn | Only those near the picture are in Phaser's list, and round marks are drawn with at most 16 corners | Phaser sorts the whole list again whenever a cat moves and gives each circle a hundred corners. The new light would have made slow devices slower than before. |
+| How the floor of a map is painted | Row by row, with every pixel as before | The change of zone froze the picture for a third of a second here and for seconds on slow devices, longer than its fade. Now it is a tenth. |

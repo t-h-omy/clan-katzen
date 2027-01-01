@@ -4,9 +4,9 @@ import { TitleScene } from './title-scene.ts';
 import { WorldScene } from './world/world-scene.ts';
 
 /** Phaser's loop is the single frame driver. Its physics and audio stay off. */
-export const openStage: OpenStage = (parent, onFrame) =>
+export const openStage: OpenStage = (parent, { onFrame, onStep }) =>
   new Promise((resolve) => {
-    const world = new WorldScene();
+    const world = new WorldScene(onStep);
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: parent as HTMLElement,
@@ -23,6 +23,13 @@ export const openStage: OpenStage = (parent, onFrame) =>
     });
     game.events.once(Phaser.Core.Events.READY, () => {
       game.canvas.setAttribute('aria-hidden', 'true');
+      // Pages of the menu hide the picture. What nobody sees is not drawn either: without a
+      // graphics card the browser falls behind with it and then stands still for minutes.
+      const draw = game.step.bind(game);
+      game.step = (time, delta) => {
+        if (getComputedStyle(game.canvas).visibility === 'hidden') game.headlessStep(time, delta);
+        else draw(time, delta);
+      };
       game.scene.start('world');
       resolve({
         draw: (frame) => {

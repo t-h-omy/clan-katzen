@@ -9,6 +9,8 @@ export const heading = (page: Page, name: string) => page.getByRole('heading', {
 export const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 /** Panels and questions ignore presses for 400 ms, so that a double click cannot hit them. */
 export const settled = (page: Page) => page.waitForTimeout(500);
+/** After a rest the hours pass first, and only then the report can be read and closed. */
+export const settledAwake = (page: Page) => page.waitForTimeout(1900);
 /** The mentor comes unasked, perhaps in the middle of a press, and waits longer. */
 export const settledUnasked = (page: Page) => page.waitForTimeout(1300);
 /**

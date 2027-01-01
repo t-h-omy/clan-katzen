@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HoldModes } from '../../src/app/input/router.ts';
 import { InputRouter } from '../../src/app/input/router.ts';
+import type { Action } from '../../src/ui/bindings.ts';
 import {
   actionOf,
   bind,
@@ -38,6 +39,66 @@ describe('InputRouter', () => {
     expect(input.move).toEqual({ x: 0, y: -1 });
     input.press('KeyS', 'down');
     expect(input.move).toEqual({ x: 0, y: 0 });
+  });
+
+  describe('counts a short press', () => {
+    const moved = (input: InputRouter) =>
+      input.commands().flatMap((command) => (command.type === 'MoveInput' ? [command.vector] : []));
+    const tap = (input: InputRouter, ...actions: Action[]) => {
+      for (const action of actions) {
+        input.press(action, action);
+        input.release(action);
+      }
+    };
+
+    it('with one step, even if the key is already up again', () => {
+      const input = router();
+      input.commands();
+      tap(input, 'up');
+      expect(moved(input)).toEqual([{ x: 0, y: -1 }]);
+      expect(moved(input)).toEqual([{ x: 0, y: 0 }]);
+      expect(moved(input)).toEqual([]);
+    });
+
+    it('together with others, and the last one wins on its axis', () => {
+      const input = router();
+      input.commands();
+      tap(input, 'up', 'right', 'down');
+      expect(moved(input)).toEqual([{ x: 1, y: 1 }]);
+      input.press('KeyA', 'left');
+      tap(input, 'right', 'up');
+      // What is held counts more.
+      expect(moved(input)).toEqual([{ x: -1, y: -1 }]);
+      expect(moved(input)).toEqual([{ x: -1, y: 0 }]);
+    });
+
+    it('not once more while the key stays down, and not against the stick', () => {
+      const input = router();
+      input.commands();
+      input.press('KeyA', 'left');
+      input.press('KeyD', 'right');
+      expect(moved(input)).toEqual([]);
+      input.clear();
+      tap(input, 'up');
+      input.grip('finger1', { x: 0, y: 1 });
+      input.commands();
+      input.release('finger1');
+      expect(input.move).toEqual({ x: 0, y: 0 });
+      expect(moved(input)).toEqual([{ x: 0, y: 0 }]);
+      // Nor does a key from before bend the way of the stick.
+      tap(input, 'right');
+      input.grip('finger2', { x: 0, y: 1 });
+      expect(moved(input)).toEqual([{ x: 0, y: 1 }]);
+    });
+
+    it('but not after a pause or a panel', () => {
+      for (const stop of ['clear', 'halt'] as const) {
+        const input = router();
+        tap(input, 'up');
+        input[stop]();
+        expect(moved(input), stop).toEqual([{ x: 0, y: 0 }]);
+      }
+    });
   });
 
   it('lets the last moved device steer and falls back to the other', () => {

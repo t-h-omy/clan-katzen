@@ -32,17 +32,17 @@ jobs:
       - run: npm run typecheck
       - run: npm run validate
       - run: npm test
+  # Each browser on its own and in two halves. Without a graphics card even one of them would
+  # need about as long for all tests as a job may take.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: root
-            base: /
-          - name: pages
-            base: /clan-katzen/
+        browser: [chromium, firefox, webkit]
+        base: [/, /clan-katzen/]
+        half: [1, 2]
     env:
       BASE_PATH: ${{ matrix.base }}
     steps:
@@ -53,7 +53,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run test:e2e
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run test:e2e -- --project=${{ matrix.browser }} --shard=${{ matrix.half }}/2
+      # What needs the development server runs in Chromium only, even if something failed before.
+      - if: ${{ !cancelled() && matrix.browser == 'chromium' && matrix.half == 1 }}
+        run: npm run test:e2e -- --project=dev
       # No build, trace or screenshot upload. The repository is public and
       # docs/planning/DEPLOYMENT.md requires rights clearance for artifacts.

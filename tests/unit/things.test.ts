@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { iconChecksum, worldChecksums } from '../../scripts/assets/world-checksums.ts';
+import {
+  iconChecksum,
+  screenChecksum,
+  worldChecksums,
+} from '../../scripts/assets/world-checksums.ts';
 import { PREY_KINDS } from '../../src/game/core/state.ts';
 import type { Raster } from '../../src/game/presentation/cat/render.ts';
 import { paintThing, THING_KINDS } from '../../src/game/presentation/world/things.ts';
@@ -69,5 +73,7 @@ describe('pictures of prey and herbs', () => {
 it('LICENSES.md names the current world pictures and icons', () => {
   const ledger = readFileSync(new URL('../../LICENSES.md', import.meta.url), 'utf8');
   const { source, output } = worldChecksums();
-  for (const checksum of [source, output, iconChecksum()]) expect(ledger).toContain(checksum);
+  for (const checksum of [source, output, iconChecksum(), screenChecksum()]) {
+    expect(ledger).toContain(checksum);
+  }
 });

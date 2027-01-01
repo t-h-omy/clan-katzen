@@ -7,6 +7,7 @@ import { content } from '../../src/game/content/index.ts';
 import { STEP_MS } from '../../src/game/core/clock.ts';
 import { COMPASS } from '../../src/game/core/compass.ts';
 import type { GameState, PreyMode, Vec2 } from '../../src/game/core/state.ts';
+import { EFFECT_MS } from '../../src/game/presentation/world/signs.ts';
 import { factOf } from '../fixtures/facts.ts';
 import { caught } from '../fixtures/game.ts';
 import { lessonStep, mouseAt, pointOf, pounce } from '../fixtures/hunt.ts';
@@ -213,8 +214,16 @@ describe('what has just happened', () => {
     });
     view.hear(game.facts, game.now(), was);
     const at = (nowMs: number) => view.show(moment(game.now(), { nowMs })).effects;
+    const { x, y } = game.now().player.pos;
     expect(at(1000)).toEqual([
-      { id: 1, kind: 'caught', startMs: 1000 + STEP_MS, pos: was.world.zones.sand.prey[0]?.pos },
+      {
+        id: 1,
+        kind: 'caught',
+        startMs: 1000 + STEP_MS,
+        pos: was.world.zones.sand.prey[0]?.pos,
+        // It comes to the cat that has it now.
+        glide: { kind: 'mouse', to: { x, y } },
+      },
     ]);
     expect(at(1500)).toHaveLength(1);
     expect(at(1700)).toEqual([]);
@@ -224,6 +233,46 @@ describe('what has just happened', () => {
     view.hear(far.facts, far.now(), far.now());
     const [missed] = view.show(moment(far.now(), { nowMs: 2000 })).effects;
     expect(missed).toMatchObject({ kind: 'missed', pos: { x: far.now().player.pos.x } });
+  });
+
+  it('leaves the catch where it lies while the bag is full', () => {
+    const before = hunt(2);
+    const { id } = before.world.zones.sand.prey[0] ?? { id: '' };
+    const taken = { preyId: id, kind: 'mouse', itemId: 'prey9', portions: 1 } as const;
+    const facts = [factOf(before, 'preyCaught', taken)];
+    const view = viewOf();
+    view.hear(facts, before, before);
+    const [effect] = view.show(moment(before)).effects;
+    expect(effect).toMatchObject({ kind: 'caught' });
+    expect(effect).not.toHaveProperty('glide');
+  });
+
+  it('shows a friendship only when it has reached its next stage, and only close by', () => {
+    const state = lessonStep('T03', 'give', 'pile');
+    const [near, far] = Object.values(state.npcs);
+    if (!near || !far) throw new Error('no cats');
+    near.pos = { ...state.player.pos, x: state.player.pos.x + 1 };
+    far.pos = { ...state.player.pos, zone: 'oak' };
+    const shownAfter = (npc: string, from: number, to: number, isStill = false) => {
+      const view = viewOf();
+      view.hear([factOf(state, 'bondChanged', { npc, before: from, after: to })], state, state);
+      return view.show(moment(state, { isStill })).effects.map(({ kind, cat }) => [kind, cat]);
+    };
+    const friend = [['bond', near.id]];
+    expect([shownAfter(near.id, 10, 15), shownAfter(near.id, 15, 20)]).toEqual([[], friend]);
+    expect([shownAfter(near.id, 40, 39), shownAfter(near.id, 39, 40)]).toEqual([[], friend]);
+    expect(shownAfter(far.id, 15, 20)).toEqual([]);
+    // They still talk with each other.
+    expect(shownAfter(near.id, 15, 20, true)).toEqual([]);
+
+    // The heart rises for as long as it is drawn, and then it is gone.
+    const view = viewOf();
+    const closer = { npc: near.id, before: 15, after: 20 };
+    view.hear([factOf(state, 'bondChanged', closer)], state, state);
+    const isShown = [0, STEP_MS + EFFECT_MS.bond, 3000].map(
+      (nowMs) => view.show(moment(state, { nowMs })).effects.length > 0,
+    );
+    expect(isShown).toEqual([true, true, false]);
   });
 
   it('lets pieces glide to the pile one after another once the panel is closed', () => {
