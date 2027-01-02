@@ -28,6 +28,9 @@ const DETAIL_COLORS: Partial<Record<Detail, string>> = {
   fence: '#6b4f33',
 };
 
+/** Red, green and blue. */
+const bytesOf = (color: string) => [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
+
 const pictures = new Map<string, HTMLCanvasElement>();
 
 /** One pixel per tile. Painted once per zone. */
@@ -38,12 +41,15 @@ export function zonePicture({ id, width, height, map }: ZoneDef): HTMLCanvasElem
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
-  map.ground.forEach((ground, tile) => {
-    const detail = DETAILS[map.detail[tile] ?? 0] ?? 'none';
-    if (!context) return;
-    context.fillStyle = DETAIL_COLORS[detail] ?? GROUND_COLORS[GROUNDS[ground] ?? 'grass'];
-    context.fillRect(tile % width, Math.floor(tile / width), 1, 1);
-  });
+  const image = context?.createImageData(width, height);
+  if (image) {
+    map.ground.forEach((ground, tile) => {
+      const detail = DETAILS[map.detail[tile] ?? 0] ?? 'none';
+      const color = DETAIL_COLORS[detail] ?? GROUND_COLORS[GROUNDS[ground] ?? 'grass'];
+      image.data.set([...bytesOf(color), 255], tile * 4);
+    });
+    context?.putImageData(image, 0, 0);
+  }
   pictures.set(id, canvas);
   return canvas;
 }

@@ -9,7 +9,7 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 | Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
 | Abgeschlossen | Planungsimport, Freigaben, K01–K06. K07–K12 sind umgesetzt, geprüft und warten auf ihre Abnahme. |
 | Offen | Eine Person, die die Bedienung nicht kennt, spielt den ersten Tag. Jemand hört sich Musik und Geräusche an. WebKit mit dem Spiel selbst, die festgelegten Browser der CI, echte Geräte und ein Screenreader fehlen. Worauf zu achten ist, steht im [Prüfbericht](TEST_REPORT_02.md). |
-| Unfertige Arbeit | Keine angefangene. Aus K08 fehlen noch die Speicheranlässe, die an späteren Paketen hängen. Nach T03 geht das Spiel bis K18 frei weiter, höchstens bis 20:00 Uhr des zweiten Tages. Außer der Maus der Lektion lebt bis K13 keine Beute in den Gebieten. |
+| Unfertige Arbeit | Seit dem 2027-01-02 läuft die Durchsicht von K01–K12 auf drei Vorgaben des Auftraggebers: in der ersten Minute erlernbar, keine Abstürze, stabile 60 Bilder auf einem Mittelklasse-Android. Stand und nächste Schritte stehen im letzten Abschnitt. Aus K08 fehlen noch die Speicheranlässe, die an späteren Paketen hängen. Nach T03 geht das Spiel bis K18 frei weiter, höchstens bis 20:00 Uhr des zweiten Tages. Außer der Maus der Lektion lebt bis K13 keine Beute in den Gebieten. |
 | Prüfungen | Überblick mit Messwerten und Reviews im [Prüfbericht](TEST_REPORT_02.md). Einzelheiten zu jedem Paket stehen unten, zuletzt im Abschnitt „K12 Klang, Licht und Bewegung des ersten Tages“. |
 | Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 bis K12 liefen deshalb nur das installierte Chrome und seit dem 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft. Die Abnahme hält nur die Spielprobe durch eine Person auf, ein Fehler, der sie verhindert, ist nicht bekannt. Lokal läuft Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb am 2026-12-30 mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
 | Nächster Schritt | **Der Auftrag endet hier, an der Abnahmegrenze von K12.** Als Nächstes: Spielprobe und Hörprobe durch Personen, ein Lauf der CI mit allen drei Browsern (er beginnt mit einem Pull Request), dann die Entscheidungen zu Schleichen und Vorrat. K13 „Freie Beute“ beginnt erst mit einem neuen Auftrag und braucht die Entscheidungen O1 und O3 bis O5 ([Planungsstand](STATUS.md)). Werkzeug dafür: `tests/fixtures/{day,den,hunt,lesson,loaded,play,walk}.ts` liefern laufende Spiele mit versorgtem Clan und an jedem Punkt der drei Lektionen, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf, `tests/e2e/ear.ts` erkennt jeden Klang, der die Seite verlässt. |
@@ -497,3 +497,28 @@ Bekannte Grenzen
 - Lokale Speicherstände mit einer Katze in einer Wand werden auf den nächsten freien Punkt korrigiert. Importierte Dateien mit derselben Lage werden abgelehnt.
 - `SlotRead.corrections` nennt die Korrekturen. Bisher zeigt oder protokolliert sie nichts, obwohl der Datenvertrag ein Protokoll verlangt.
 - Nicht automatisch geprüft: Lesbarkeit der Wegweiser, wenn mehrere Ausgänge an derselben Seite liegen.
+
+## Durchsicht von K01–K12 auf Kinder, Abstürze und 60 Bilder (ab 2027-01-02)
+
+Auftrag vom 2027-01-02: Während der Auftraggeber O1 und O3 bis O5 entscheidet, wird das Bestehende geprüft. Drei Vorgaben gelten ab jetzt dauerhaft: Kinder lernen das Spiel in der ersten Minute, es stürzt nicht ab, und ein Mittelklasse-Android hält stabil 60 Bilder je Sekunde. K13 beginnt damit nicht.
+
+Sicherheitsnetz (fertig)
+
+- Ein Fehler in Regeln, Bild oder Ton lässt keine eingefrorene oder leere Seite mehr zurück. `App.tsx` fängt jeden Bildaufruf ab: Scheitern die Regeln, endet das Spiel mit der Seite „Hoppla, gestolpert!“, die den letzten Speicherpunkt lädt oder ins Menü führt. Scheitert das Bild 90-mal hintereinander, bietet die Seite das Neuladen an. Scheitert der Ton, läuft das Spiel stumm weiter. `Boundary` in `src/ui/start/Stumble.tsx` fängt Fehler der Oberfläche.
+- `src/game/presentation/stage.ts` hält die Bildschleife auch nach einem Fehler am Leben. Vorher blieb sie beim ersten stehen.
+- Speichern geht auch ohne `crypto.subtle` und `crypto.randomUUID`, also über eine unverschlüsselte Adresse im Heimnetz (`sha256.ts`, `randomId`). Ein unerwarteter Fehler beim Schreiben blockiert spätere Speicherpunkte nicht mehr (`saver.ts`).
+- `tests/e2e/stumble.spec.ts` macht Regeln, Bild, Ton und Anzeige mitten im Spiel absichtlich kaputt und prüft jedes Mal den Weg zurück.
+
+Tempo (fertig, Schlussmessung folgt)
+
+- Der Boden eines Gebiets entsteht in einem Worker (`ground.worker.ts`, `painter.ts`, `land.ts`), ohne Worker wie bisher auf der Seite. Seine Stücke gehen ohne Umweg über eine Zeichenfläche zur Grafikkarte (`upload.ts`).
+- Pflanzen, Felsen und Zäune stehen in Reihen aus Blittern statt als einzelne Bilder (`scenery.ts`), alle kleinen Bilder in einem Atlas (`atlas.ts`).
+- Katzen, Dinge und Karten werden schneller gemalt. Die Prüfsummen der Bilder sind gleich geblieben, es ist also kein Punkt anders.
+- `ways-out.ts` nennt das Gebiet hinter dem nächsten Ausgang, und das Bild bereitet es vor. Nach einem Wechsel kommen Katzen und Pflanzen mit den ersten drei, noch dunklen Bildern.
+- Die Anzeige folgt ein Bild nach dem Schritt, und jeder Teil zeichnet sich nur neu, wenn sich etwas für ihn ändert (`same.ts`).
+- Die Wegsuche braucht einen Bruchteil der Zeit und findet in 1.440 Vergleichen dieselben Wege.
+- Gemessen wird die reine Rechenzeit je Bild und daraus, wie viele Bilder auf einem zwei-, drei-, vier- und sechsmal langsameren Prozessor zu lange brauchten. Bei der Jagd waren das 2, 21, 50 und 163 von 1.616 Bildern, jetzt 0, 0, 5 und 56 von 1.565.
+
+Prüfungen dieses Abschnitts: Lint mit Abhängigkeitsregeln, Format, Typen und Inhalte bestanden. Vitest bestand mit 87 Dateien und 1.727 Tests, Playwright mit installiertem Chrome in 246 von 246 Fällen gegen `/clan-katzen/` und den Entwicklungsserver, darunter die drei ganzen ersten Tage. Firefox, Softwaregrafik und die andere Basis folgen mit dem Schlusslauf.
+
+Als Nächstes: kurzer Start ohne Umwege, eine spielerische erste Minute mit einem Moosball in T01, die Befunde der drei getrennten Prüfer, dann alle Tests, Messungen und eine neue Gegenlese.

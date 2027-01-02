@@ -90,6 +90,8 @@ export interface SceneEffect {
 export interface SceneFrame {
   nowMs: number;
   zone: ZoneDef;
+  /** Where the nearest way out leads. The picture gets ready for it. */
+  next: ZoneDef | undefined;
   /** They decide what the light is like. */
   minuteOfDay: number;
   season: Season;
@@ -142,6 +144,8 @@ export interface StageEvents {
   onFrame: (nowMs: number) => void;
   /** A paw of the first cat touches the ground in the picture. */
   onStep: (step: Footfall) => void;
+  /** A picture has failed, `inARow` of them so far. The loop goes on with the next one. */
+  onError: (error: unknown, inARow: number) => void;
 }
 export type OpenStage = (parent: HTMLElementLike, events: StageEvents) => Promise<Stage>;
 

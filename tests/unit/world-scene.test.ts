@@ -7,11 +7,13 @@ import { APPEARANCE_OPTIONS } from '../../src/game/core/state.ts';
 import { Camera } from '../../src/game/presentation/world/camera.ts';
 import { AROUND, DOT, DOTS, TILE } from '../../src/game/presentation/world/ground.ts';
 import { lightAt } from '../../src/game/presentation/world/light.ts';
+import type { HirePainter } from '../../src/game/presentation/world/painter.ts';
+import type { PropKind } from '../../src/game/presentation/world/props.ts';
+import { paintProp, propsOf } from '../../src/game/presentation/world/props.ts';
 import { EFFECT_MS } from '../../src/game/presentation/world/signs.ts';
 import { CAT_FRAMES, WorldScene } from '../../src/game/presentation/world/world-scene.ts';
 import { sliceGame } from '../fixtures/game.ts';
-import { only } from '../fixtures/pen.ts';
-import type { FakeObject, FakeScene } from '../fixtures/phaser.ts';
+import type { FakeBlitter, FakeBob, FakeObject, FakeScene } from '../fixtures/phaser.ts';
 import { phaser } from '../fixtures/phaser.ts';
 
 vi.mock('phaser', async () => ({ default: (await import('../fixtures/phaser.ts')).phaser }));
@@ -34,7 +36,8 @@ const cat = (changes: Partial<SceneCat> = {}): SceneCat => ({
   ...changes,
 });
 const calm: SceneFrame = {
-  ...{ nowMs: 0, zone: camp, minuteOfDay: 720, season: 'newleaf', isResting: false },
+  ...{ nowMs: 0, zone: camp, next: undefined },
+  ...{ minuteOfDay: 720, season: 'newleaf', isResting: false },
   ...{ feast: undefined, cats: [cat()], things: [], prey: [], aim: undefined },
   ...{ smells: undefined, wind: undefined, effects: [], zoom: 1, motion: true, outline: false },
   ...{ target: undefined, waypoint: undefined, focus: undefined, covers: undefined },
@@ -44,14 +47,22 @@ const effect = (kind: SceneEffect['kind'], changes: Partial<SceneEffect> = {}): 
   ...changes,
 });
 
+const painted = new Map<string, ReturnType<typeof paintProp>>();
+const pictureOf = (kind: PropKind, variant: number) => {
+  const name = `${kind}/${variant}`;
+  const picture = painted.get(name) ?? paintProp(kind, variant);
+  painted.set(name, picture);
+  return picture;
+};
+
 let steps: Footfall[];
 let scene: WorldScene;
 let made: FakeObject[];
 /** A new scene, as Phaser would start it. */
-function open(renderer = phaser.WEBGL) {
+function open(renderer = phaser.WEBGL, hire?: HirePainter) {
   phaser.Scene.renderer = renderer;
   steps = [];
-  scene = new WorldScene((step) => steps.push(step));
+  scene = new WorldScene((step) => steps.push(step), hire);
   made = (scene as unknown as FakeScene).all;
   scene.create();
 }
@@ -60,12 +71,22 @@ const show = (changes: Partial<SceneFrame> = {}) => {
   scene.show({ ...calm, ...changes });
   scene.update();
 };
+/** The first pictures of a zone, until all of it can be seen. */
+const arrive = (changes: Partial<SceneFrame> = {}) => {
+  for (let count = 0; count < 4; count += 1) show(changes);
+};
 const there = () => made.filter(({ isGone }) => !isGone);
-const images = (texture: string) => there().filter((one) => one.texture === texture);
+const images = (texture: string) =>
+  there().filter((one) => one.kind === 'image' && one.texture === texture);
+const isLand = ({ texture }: FakeObject) => texture.startsWith('ground/');
+/** The pieces of the floor that have been shown so far. */
+const land = () => there().filter(isLand);
+/** What stands near enough to be seen. */
+const scenery = () => there().filter((one): one is FakeBob => one.kind === 'bob' && one.isVisible);
 /** The cats wear pictures of their own, each with a name made from its look. */
 const dressed = () =>
   there().filter(
-    ({ kind, texture }) => kind === 'image' && !['ground', 'props', ''].includes(texture),
+    (one) => one.kind === 'image' && !isLand(one) && !['props', ''].includes(one.texture),
   );
 const isMoon = ({ texture }: FakeObject) => texture.endsWith('/moon');
 const cats = () => dressed().filter((one) => !isMoon(one));
@@ -84,40 +105,242 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const corners = (zone: typeof camp) => {
+  const [right, bottom] = [zone.width - 1, zone.height - 1];
+  const [middle, half] = [zone.width / 2, zone.height / 2];
+  return [0, half, bottom].flatMap((y) => [0, middle, right].map((x) => ({ x, y })));
+};
+
 it('ground and wood go on beside the map, each in its place', () => {
-  show();
-  const [ground] = images('ground');
-  const place = { x: -AROUND.left * TILE, y: -AROUND.above * TILE };
-  expect(ground).toMatchObject({ ...place, scale: { x: DOT, y: DOT } });
+  const seen: FakeObject[] = [];
+  const wood: { x: number; y: number }[] = [];
   const { pictures } = scene as unknown as FakeScene;
-  expect(pictures.get('ground')).toEqual({
-    width: (AROUND.left + camp.width + AROUND.right) * DOTS,
-    height: (AROUND.above + camp.height + AROUND.below) * DOTS,
+  corners(camp).forEach((pos, at) => {
+    show({ cats: [cat({ pos })], nowMs: at * 1000, motion: false });
+    wood.push(...scenery().map(({ x, y }) => ({ x, y })));
   });
-  const scenery = images('props');
-  expect(scenery.some(({ x }) => x < -TILE)).toBe(true);
-  expect(scenery.some(({ x }) => x > camp.width * TILE)).toBe(true);
-  expect(scenery.some(({ y }) => y < -3 * TILE)).toBe(true);
-  expect(scenery.some(({ y }) => y > camp.height * TILE)).toBe(true);
+  seen.push(...land());
+  // The pieces lie side by side and together have the size of the whole.
+  const parts = seen.map(({ texture, x, y, scale }) => {
+    const { width = 0, height = 0 } = pictures.get(texture) ?? {};
+    expect(scale).toEqual({ x: DOT, y: DOT });
+    return { left: x, top: y, right: x + width * DOT, bottom: y + height * DOT };
+  });
+  const whole = {
+    left: -AROUND.left * TILE,
+    top: -AROUND.above * TILE,
+    right: (camp.width + AROUND.right) * TILE,
+    bottom: (camp.height + AROUND.below) * TILE,
+  };
+  expect(Math.min(...parts.map(({ left }) => left))).toBe(whole.left);
+  expect(Math.min(...parts.map(({ top }) => top))).toBe(whole.top);
+  expect(Math.max(...parts.map(({ right }) => right))).toBe(whole.right);
+  expect(Math.max(...parts.map(({ bottom }) => bottom))).toBe(whole.bottom);
+  const area = parts.reduce(
+    (sum, { left, right, top, bottom }) => sum + (right - left) * (bottom - top),
+    0,
+  );
+  expect(area).toBe((whole.right - whole.left) * (whole.bottom - whole.top));
+  expect(wood.some(({ x }) => x < -TILE)).toBe(true);
+  expect(wood.some(({ x }) => x > camp.width * TILE)).toBe(true);
+  expect(wood.some(({ y }) => y < -3 * TILE)).toBe(true);
+  expect(wood.some(({ y }) => y > camp.height * TILE)).toBe(true);
+});
+
+it('everything that reaches into the picture is there, and only what is near it', () => {
+  const { main } = (scene as unknown as FakeScene).cameras;
+  const { width, height } = (scene as unknown as FakeScene).scale;
+  for (const zone of content.zones) {
+    open();
+    const { cameras } = scene as unknown as FakeScene;
+    const all = propsOf(zone, AROUND).map(({ kind, variant, x, y }) => {
+      const { anchor, raster } = pictureOf(kind, variant);
+      const [left, top] = [x - anchor.x, y - anchor.y];
+      return { left, top, right: left + raster.width, bottom: top + raster.height };
+    });
+    corners(zone).forEach((pos, at) => {
+      show({ zone, cats: [cat({ pos })], nowMs: at * 1000, motion: false });
+      const view = cameras.main;
+      const [halfWidth, halfHeight] = [width / 2 / view.zoom, height / 2 / view.zoom];
+      const needed = all.filter(
+        ({ left, top, right, bottom }) =>
+          right > view.x - halfWidth &&
+          left < view.x + halfWidth &&
+          bottom > view.y - halfHeight &&
+          top < view.y + halfHeight,
+      );
+      const placed = new Set(scenery().map(({ x, y }) => `${x}/${y}`));
+      const missing = needed.filter(({ left, top }) => !placed.has(`${left}/${top}`));
+      expect(missing, `${zone.id} at ${pos.x}/${pos.y}`).toEqual([]);
+      // A forest of thousands of trees would take most of the time for a picture.
+      expect(scenery().length).toBeLessThan(needed.length * 1.7 + 60);
+    });
+  }
+  expect(main).toBeDefined();
+});
+
+it('what stands farther south lies in front, and each row in front of the last one', () => {
+  arrive({ zone: zoneOf('oak'), cats: [cat({ pos: { x: 48, y: 30 } })] });
+  const rows = there().filter((one): one is FakeBlitter => one.kind === 'blitter' && one.isVisible);
+  expect(rows.length).toBeGreaterThan(10);
+  for (const { depth, children } of rows.filter((row) => row.depth > 0)) {
+    for (const { frame, y, isVisible } of children.list) {
+      const [kind = '', variant] = frame.split('/');
+      const foot = y + pictureOf(kind as PropKind, Number(variant)).anchor.y;
+      if (isVisible) expect(Math.abs(foot - depth), frame).toBeLessThanOrEqual(4);
+    }
+  }
+});
+
+describe('the first pictures of a zone', () => {
+  const colors = APPEARANCE_OPTIONS.baseColor.filter((color) => color !== appearance.baseColor);
+  const friends = colors.map((baseColor, at) =>
+    cat({
+      id: `friend${at}`,
+      look: { ...appearance, baseColor },
+      pos: { x: place.x + 1 + at / 2, y: place.y },
+    }),
+  );
+  const seen = () => [cats().filter(({ isVisible }) => isVisible).length, scenery().length > 0];
+
+  it('come out of the dark, and no single one has to bring everything', () => {
+    const pictures = [0, 16, 32, 48, 64, 80].map((nowMs) => {
+      show({ cats: [cat(), ...friends], nowMs });
+      return seen();
+    });
+    expect(land().length).toBeGreaterThan(0);
+    expect(pictures).toEqual([
+      [1, false],
+      [1, false],
+      [1, true],
+      [4, true],
+      [7, true],
+      [8, true],
+    ]);
+    // Nothing of the wood stays while the next zone is still dark.
+    show({ cats: [cat({ pos: { x: 42.5, y: 28.5 } })], zone: zoneOf('sand'), nowMs: 96 });
+    const rows = there().filter(({ kind }) => kind === 'blitter');
+    expect(rows.filter(({ isVisible }) => isVisible)).toEqual([]);
+  });
+
+  it('show everything at once where nothing moves, only the cats take turns', () => {
+    const still = { cats: [cat(), ...friends], motion: false };
+    show(still);
+    expect(seen()).toEqual([4, true]);
+    show(still);
+    show(still);
+    expect(seen()).toEqual([8, true]);
+  });
 });
 
 it('another zone brings its own ground and wood, and nothing of the last one stays', () => {
   const sand = zoneOf('sand');
-  const { pictures } = scene as unknown as FakeScene;
   const there = { cats: [cat({ pos: { x: 42.5, y: 28.5 } })], zone: sand };
+  const picture = () => {
+    const { pictures } = scene as unknown as FakeScene;
+    return {
+      land: land().map(({ texture, x, y }) => ({ texture, x, y, ...pictures.get(texture) })),
+      wood: scenery()
+        .map(({ x, y, frame, parent }) => `${parent.depth} ${frame} ${x}/${y}`)
+        .sort(),
+      kept: [...pictures.keys()].filter((key) => key.startsWith('ground/')).length,
+    };
+  };
   show(there);
-  const [grounds, wood] = [images('ground'), images('props').length];
-  const size = pictures.get('ground');
-  expect(grounds).toHaveLength(1);
+  const first = picture();
+  expect(first.land.length).toBeGreaterThan(0);
+  expect(first.kept).toBe(first.land.length);
   open();
   show();
-  const before = [...images('ground'), ...images('props')];
+  const before = land();
   show({ ...there, nowMs: 16 });
   expect(before.every(({ isGone }) => isGone)).toBe(true);
-  expect(images('ground')).toHaveLength(1);
-  expect(images('props')).toHaveLength(wood);
-  expect((scene as unknown as FakeScene).pictures.get('ground')).toEqual(size);
-  expect(size?.width).toBe((AROUND.left + sand.width + AROUND.right) * DOTS);
+  expect(picture()).toEqual(first);
+});
+
+describe('the floor of the next zone', () => {
+  const sand = zoneOf('sand');
+  const inSand = { zone: sand, cats: [cat({ pos: { x: 42.5, y: 28.5 } })] };
+  /** Somebody who paints only when told to. */
+  function hired() {
+    const orders: string[] = [];
+    let tell: Parameters<HirePainter>[0] | undefined;
+    let isGone = false;
+    open(phaser.WEBGL, (onPainted) => {
+      tell = onPainted;
+      return { order: ({ id }) => orders.push(id), close: () => (isGone = true) };
+    });
+    /** One single small piece, so that it can be recognized. */
+    const paint = (id: string) => {
+      const raster = { width: 50, height: 10, data: new Uint8ClampedArray(2000) };
+      const middle = { x: (AROUND.left + 42) * DOTS, y: (AROUND.above + 28) * DOTS };
+      tell?.(id, [{ ...middle, raster }]);
+    };
+    return { orders, paint, isClosed: () => isGone };
+  }
+
+  it('is painted ahead by somebody else, once', () => {
+    const { orders, paint } = hired();
+    show();
+    expect(orders).toEqual([]);
+    for (let at = 1; at < 5; at += 1) show({ next: sand, nowMs: at * 16 });
+    expect(orders).toEqual(['sand']);
+    paint('sand');
+    show({ next: sand, nowMs: 100 });
+    expect(orders).toEqual(['sand']);
+    show({ ...inSand, next: camp, nowMs: 116 });
+    const { pictures } = scene as unknown as FakeScene;
+    expect(land().map(({ texture }) => pictures.get(texture))).toEqual([{ width: 50, height: 10 }]);
+    // The way back needs no painter.
+    expect(orders).toEqual(['sand']);
+  });
+
+  it('is painted at once if it is not ready, or if nobody can be hired', () => {
+    const { orders } = hired();
+    show({ next: sand });
+    show({ ...inSand, nowMs: 16 });
+    expect(orders).toEqual(['sand']);
+    expect(land().length).toBeGreaterThan(1);
+    let asked = 0;
+    open(phaser.WEBGL, () => {
+      asked += 1;
+      throw new Error('no workers here');
+    });
+    for (let at = 0; at < 3; at += 1) show({ next: sand, nowMs: at * 16 });
+    show({ ...inSand, nowMs: 100 });
+    expect(asked).toBe(1);
+    expect(land().length).toBeGreaterThan(1);
+  });
+
+  it('is forgotten when enough others have come, and the painter goes with the world', () => {
+    const { orders, paint, isClosed } = hired();
+    const others = content.zones.filter(({ id }) => id !== 'camp');
+    show();
+    others.forEach((next, at) => {
+      show({ next, nowMs: at * 16 + 16 });
+      paint(next.id);
+    });
+    expect(orders).toEqual(others.map(({ id }) => id));
+    show({ next: others.at(-1), nowMs: 500 });
+    expect(orders).toHaveLength(others.length);
+    show({ next: others[0], nowMs: 516 });
+    expect(orders).toHaveLength(others.length + 1);
+    scene.close();
+    expect(isClosed()).toBe(true);
+  });
+
+  it('reaches the graphics card piece by piece', () => {
+    show({ zone: zoneOf('oak'), cats: [cat({ pos: { x: 20.5, y: 30.5 } })], motion: false });
+    const counts = [land().length];
+    for (let at = 1; at < 20; at += 1) {
+      const pos = { x: 20.5 + at, y: 30.5 };
+      show({ zone: zoneOf('oak'), cats: [cat({ pos })], nowMs: at * 100, motion: false });
+      counts.push(land().length);
+    }
+    const steps = counts.slice(1).map((count, at) => count - (counts[at] ?? 0));
+    expect(Math.max(...steps)).toBe(1);
+    expect(counts.at(-1)).toBeGreaterThan(counts[0] ?? 0);
+  });
 });
 
 it('the picture gives way to the display, and a press finds the same place in it', () => {
@@ -163,15 +386,15 @@ describe('the light of the hour', () => {
     const prey = [...[{ id: 'animal1', kind: 'mouse', pos: place, facing: { x: 1, y: 0 } }]].map(
       (one) => ({ ...one, gait: 'still', notice: 0 }) as const,
     );
+    arrive();
     const tintsOf = (minuteOfDay: number, nowMs: number) => {
       show({ things, prey, minuteOfDay, nowMs } as Partial<SceneFrame>);
       return {
-        ground: images('ground').map(({ tint }) => tint),
-        scenery: new Set(
-          images('props')
-            .filter(({ depth }) => depth > 0)
-            .map(({ tint }) => tint),
-        ),
+        ground: new Set(land().map(({ tint }) => tint)),
+        scenery: new Set(scenery().map(({ tint }) => tint)),
+        mouse: images('props')
+          .filter(({ depth }) => depth > 0)
+          .map(({ tint }) => tint),
         things: images('props')
           .filter(({ frame }) => frame.startsWith('thing/'))
           .map(({ tint }) => tint),
@@ -179,13 +402,14 @@ describe('the light of the hour', () => {
       };
     };
     expect(tintsOf(720, 0)).toEqual({
-      ...{ ground: [WHITE], scenery: new Set([WHITE]), things: [WHITE], cat: [WHITE] },
+      ...{ ground: new Set([WHITE]), scenery: new Set([WHITE]) },
+      ...{ mouse: [WHITE], things: [WHITE], cat: [WHITE] },
     });
     // The evening comes while the cat stands in the same place.
     expect(tintsOf(0, 16)).toEqual({
-      ground: [NIGHT.land],
-      // The mouse stands between the trees.
-      scenery: new Set([NIGHT.land, NIGHT.life]),
+      ground: new Set([NIGHT.land]),
+      scenery: new Set([NIGHT.land]),
+      mouse: [NIGHT.life],
       things: [NIGHT.things],
       cat: [NIGHT.life],
     });
@@ -249,7 +473,7 @@ describe('the light of the hour', () => {
 
   it('falls onto the high rock while the clan celebrates, and leaves fall there', () => {
     if (!rock) throw new Error('no high rock');
-    const leaves = () => only(layer('air'), 'fillPoints').length;
+    const leaves = () => layer('air').length;
     show();
     expect([layer('glow').length, leaves()]).toEqual([0, 0]);
     show({ feast: { x: rock.x, y: rock.y }, nowMs: 16 });
@@ -295,15 +519,16 @@ describe('the own cat', () => {
       cat({ id: 'birch', pos: { x: place.x + 3, y: place.y } }),
       cat({ id: 'leader', pos: { x: place.x + 23, y: place.y } }),
     ];
-    show({ cats: [cat(), near, far] });
+    arrive({ cats: [cat(), near, far] });
     const visible = (kind: string) =>
-      there().filter((one) => one.kind === kind && one.isVisible && one.texture !== 'props');
-    // The ground is the third picture.
-    expect([visible('ellipse').length, visible('image').length]).toEqual([2, 3]);
+      there().filter(
+        (one) => one.kind === kind && one.isVisible && one.texture !== 'props' && !isLand(one),
+      );
+    expect([visible('ellipse').length, visible('image').length]).toEqual([2, 2]);
     show({ cats: [cat(), near, { ...far, pos: near.pos }], nowMs: 16 });
-    expect([visible('ellipse').length, visible('image').length]).toEqual([3, 4]);
+    expect([visible('ellipse').length, visible('image').length]).toEqual([3, 3]);
     show({ cats: [cat(), near, far], nowMs: 32 });
-    expect([visible('ellipse').length, visible('image').length]).toEqual([2, 3]);
+    expect([visible('ellipse').length, visible('image').length]).toEqual([2, 2]);
   });
 
   it('gives back the pictures that it no longer wears', () => {
@@ -326,8 +551,8 @@ describe('the own cat', () => {
       }
     }
     expect(names.size).toBeGreaterThan(CAT_FRAMES + 20);
-    // Those and the pictures of the ground and of everything that stands on it.
-    expect(pictures.size).toBe(CAT_FRAMES + 2);
+    const others = [...pictures.keys()].filter((key) => key === 'props' || /^ground/.test(key));
+    expect(pictures.size - others.length).toBe(CAT_FRAMES);
   });
 
   it('is pressed together by a catch, and nobody else is', () => {

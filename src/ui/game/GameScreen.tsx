@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Preferences } from '../ports.ts';
 import { Settings } from '../start/Settings.tsx';
@@ -40,6 +40,12 @@ export function GameScreen({
   const { panel, target, report, talk } = view;
   const { day } = vitals;
   const { bindings } = preferences;
+  const foldTask = useCallback(
+    (taskFolded: boolean) => {
+      onChange({ taskFolded });
+    },
+    [onChange],
+  );
 
   const hud = (
     <Hud
@@ -48,9 +54,7 @@ export function GameScreen({
       bindings={bindings}
       minimap={preferences.minimap}
       isTaskFolded={preferences.taskFolded}
-      onFoldTask={(taskFolded) => {
-        onChange({ taskFolded });
-      }}
+      onFoldTask={foldTask}
     >
       {view.touch && !portraitSeen && (
         <div className="turn-hint notice">

@@ -6,7 +6,7 @@ One row per asset or generated family, required before import by the [asset mani
 
 | Field | Value |
 |---|---|
-| Revision | 3: a greeting and turning ears added, everything else unchanged |
+| Revision | 3: a greeting and turning ears added, everything else unchanged. Since 2027-01-02 the same pictures are painted three times as fast |
 | Creator | Drawn by code written for this project by Claude, commissioned by @t-h-omy |
 | Source | `src/game/presentation/cat/{palette,pose,render}.ts`, no imported pictures or third-party material |
 | Created | 2026-12-29, kits 2026-12-31, greeting and ears 2027-01-01 |
@@ -16,7 +16,7 @@ One row per asset or generated family, required before import by the [asset mani
 | Attribution | None required |
 | Review | Self-review by the creating agent on 2027-01-01. Owner review open |
 | Approval scope | Development only, no publication |
-| Source checksum | `d1825ad8a47f265f4c5fcfe31ab7cb35b694eaa7953f112d95a3b669f3a6d78d` |
+| Source checksum | `02e192b3a67fd9279c2290ea52efc43fd1c40e894b411d3ff7dc13c483c68a75` |
 | Output checksum | `42c131092ac8ae89f4e9f9bf361de65fe6a153b0ae40c03ee1d8673dac751a54` |
 
 `node scripts/assets/cat-checksums.ts` prints both checksums. The output covers the default cat as a grown cat and as a kit in all poses and directions, one portrait per option and one of a kit. The sheets `cast-1` and `cast-2` show all 16 cats of the clan.
@@ -25,7 +25,7 @@ One row per asset or generated family, required before import by the [asset mani
 
 | Field | Value |
 |---|---|
-| Revision | 4: light of the day, moonlight on the own cat, prints, falling leaves, and ground and wood beside each map added |
+| Revision | 4: light of the day, moonlight on the own cat, prints, falling leaves, and ground and wood beside each map added. Since 2027-01-02 the same floor comes in pieces, and signs are drawn from triangles alone |
 | Creator | Drawn by code written for this project by Claude, commissioned by @t-h-omy |
 | Source | `src/game/presentation/world/{noise,ground,sketch,props,things,critters,signs,light,moon,glow,footfall,body,brush}.ts`, no imported pictures or third-party material |
 | Created | Ground and scenery 2026-12-29, prey and herbs 2026-12-31, living mouse, signs and light 2027-01-01 |
@@ -35,7 +35,7 @@ One row per asset or generated family, required before import by the [asset mani
 | Attribution | None required |
 | Review | Self-review by the creating agent on 2027-01-01. Owner review open |
 | Approval scope | Development only, no publication |
-| Source checksum | `bf26beca41a6680e9494de5742ed6453cebc0fa7e74779129facce3f577d601d` |
+| Source checksum | `b8d779295b8dc232aae1084cdc7bb06a1945e361e8f868a8daff3e48e3a52227` |
 | Output checksum | `e03baded8e9895979cbbe30a0368e6eef8b0c083df741f78bc47b0f9fe759be8` |
 
 `node scripts/assets/world-checksums.ts` prints both checksums and those of the icons and the screens. The output covers a floor with all grounds, every piece of scenery in all variants, prey and herbs fresh and old, and every picture of living prey. Signs such as the arc of a jump, scent, wind and marks are drawn anew for every frame, and so are prints, leaves, fireflies and the light of the day. The moonlight is a line that follows from the picture of the cat. Only the source stands for them.
@@ -62,7 +62,7 @@ One row per asset or generated family, required before import by the [asset mani
 | Created | 2026-12-29, maps extended 2026-12-31 |
 | License, rights and scope | As for the world pictures |
 | Review | Self-review by the creating agent on 2027-01-01. Owner review open |
-| Source checksum | `8293e59371eb1f45d0dce731583ddbe17c97c55756ce7f4a86d3ba42f4bbbe19` |
+| Source checksum | `8c7eb94b20444627d694e65d2cf606cffe9f1d4365a1f13ce6a97d3e2e4f6588` |
 
 ## SOUND: music, surroundings and short sounds
 

@@ -9,6 +9,7 @@ import type { SlotStore } from '../../game/persistence/slot-store.ts';
 import { createSlotStore } from '../../game/persistence/slot-store.ts';
 import { recoverPositions } from '../../game/world/recover.ts';
 import { stateRules } from '../../game/systems/new-game.ts';
+import { randomId } from '../random.ts';
 import { world } from '../rules.ts';
 import { GAME_VERSION } from '../version.ts';
 import { creationDefaults } from './creation-defaults.ts';
@@ -32,7 +33,7 @@ function gameCodec(): Codec {
     },
     check: (payload) => checkState(payload, rules),
     settle: (state) => recoverPositions(state, world, content.markers, balance.movement.radius),
-    newId: () => crypto.randomUUID(),
+    newId: randomId,
     now: () => new Date(),
   });
 }

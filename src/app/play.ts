@@ -55,6 +55,7 @@ import { newsFrom } from './news.ts';
 import { createSaver } from './slots/saver.ts';
 import { createSoundView, MENU_SOUND } from './sound-view.ts';
 import { createTalking } from './talking.ts';
+import { createWaysOut } from './ways-out.ts';
 
 /** A press this close to something in reach uses it. */
 const PRESS_REACH = 1.5;
@@ -248,6 +249,7 @@ export function createPlay({
   const cast = createCast(campLife, content.npcs);
   const reach = balance.movement.interactionRange;
   const guide = createGuide(world, content, balance);
+  const wayOut = createWaysOut(content);
   const hunt = createHuntView({
     hunting,
     scent,
@@ -413,10 +415,18 @@ export function createPlay({
       award: isFree ? awards[0] : undefined,
     };
   };
-  const publish = () => {
+  const look = (): PlayView => {
+    isStale = false;
     const next = buildView();
-    if ((Object.keys(next) as (keyof PlayView)[]).every((key) => next[key] === view[key])) return;
-    view = next;
+    if ((Object.keys(next) as (keyof PlayView)[]).some((key) => next[key] !== view[key])) {
+      view = next;
+    }
+    return view;
+  };
+  const publish = () => {
+    if (look() === told && !isLate) return;
+    told = view;
+    isLate = false;
     for (const listener of [...listeners]) listener();
   };
 
@@ -566,6 +576,15 @@ export function createPlay({
     },
   });
   let view = buildView();
+  /** What the display has heard of. */
+  let told = view;
+  /** The game has moved on since the view was made. */
+  let isStale = false;
+  /** So have the values of the cat, and the display does not know. */
+  let isLate = false;
+  session.subscribe(() => {
+    isLate = true;
+  });
 
   const runStep = (): boolean => {
     if (saveQueued) return false;
@@ -792,14 +811,12 @@ export function createPlay({
       jumpCost: balance.needs.pounceCost,
       drink: balance.needs.drinkStamina,
     },
-    view: () => view,
+    view: () => (isStale ? look() : view),
     vitals: () => session.view(),
     subscribe(onChange) {
       listeners.add(onChange);
-      const stop = session.subscribe(onChange);
       return () => {
         listeners.delete(onChange);
-        stop();
       };
     },
 
@@ -1061,6 +1078,7 @@ export function createPlay({
       const elapsed = nowMs - (lastMs ?? nowMs);
       lastMs = nowMs;
       frameWarnings = [];
+      const isDue = isStale || isLate;
       let changed = false;
       if (warning && nowMs >= warningExpires) {
         warning = undefined;
@@ -1077,7 +1095,9 @@ export function createPlay({
         }
         changed = true;
       }
-      if (changed) publish();
+      // The display follows with the next picture. Together both could take longer than one lasts.
+      if (isDue) publish();
+      else isStale = changed;
       const { player } = state;
       const { zone, x, y } = player.pos;
       const zoneDef = content.zones.find(({ id }) => id === zone);
@@ -1111,6 +1131,7 @@ export function createPlay({
       const scene: SceneFrame = {
         nowMs,
         zone: zoneDef,
+        next: wayOut(player.pos),
         minuteOfDay: state.minuteOfDay,
         season: state.season,
         isResting,
@@ -1145,7 +1166,8 @@ export function createPlay({
         covers,
       };
       heard = sounds.show({
-        ...{ state, scene, view, panels, isFestive },
+        ...{ state, scene, panels, isFestive },
+        view: { talk, note, wake },
         award: shownAward,
         isDead: dead,
       });

@@ -396,6 +396,26 @@ describe('saver', () => {
     expect(saver.status.kind).toBe('saved');
   });
 
+  it('can still save after an error before or in the middle of a save', async () => {
+    const { store, session, saver } = await playing();
+    const reported = vi.fn();
+    vi.stubGlobal('reportError', reported);
+    vi.spyOn(session, 'capture').mockImplementationOnce(() => {
+      throw new Error('broken on purpose');
+    });
+    saver.request('manual');
+    expect(await saver.flush()).toBe(false);
+    vi.spyOn(store, 'commit').mockRejectedValueOnce(new Error('broken on purpose'));
+    expect(await saver.flush()).toBe(false);
+    expect(saver.status).toEqual({ kind: 'unsaved', problem: 'unavailable', held: false });
+    expect(reported).toHaveBeenCalledTimes(2);
+    // The game does not wait for the lost answer.
+    expect(session.step().advanced).toBe(true);
+    expect(await saver.flush()).toBe(true);
+    expect(saver.status.kind).toBe('saved');
+    vi.unstubAllGlobals();
+  });
+
   it('lists every reason that still waits, also after optional and mandatory failures', async () => {
     const { store, saver } = await playing();
     vi.spyOn(store, 'commit')

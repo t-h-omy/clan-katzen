@@ -4,7 +4,11 @@ import type { StageEvents } from '../../src/game/core/stage.ts';
 
 const parent = {} as HTMLElement;
 const still = { draw: () => undefined, toWorld: () => undefined };
-const quiet: StageEvents = { onFrame: () => undefined, onStep: () => undefined };
+const quiet: StageEvents = {
+  onFrame: () => undefined,
+  onStep: () => undefined,
+  onError: () => undefined,
+};
 
 function fixture() {
   const log: string[] = [];

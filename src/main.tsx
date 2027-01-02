@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './app/App.tsx';
 import { createCanvasHost } from './app/canvas-host.ts';
 import { WebSound } from './game/presentation/sound/player.ts';
+import { Boundary } from './ui/start/Stumble.tsx';
 import './ui/base.css';
 
 const root = document.getElementById('root');
@@ -14,6 +15,8 @@ const sound = new WebSound();
 
 createRoot(root).render(
   <StrictMode>
-    <App host={host} sound={sound} />
+    <Boundary>
+      <App host={host} sound={sound} />
+    </Boundary>
   </StrictMode>,
 );

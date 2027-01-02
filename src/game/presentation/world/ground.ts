@@ -54,7 +54,7 @@ function packed(color: number, light: number): number {
   return (0xff000000 | (blue << 16) | (green << 8) | red) >>> 0;
 }
 
-type Floor = Pick<ZoneDef, 'width' | 'height' | 'map'>;
+export type Floor = Pick<ZoneDef, 'width' | 'height' | 'map'>;
 /** Some tiles of the floor. Beside the map the tiles at its edge go on. */
 interface Part {
   x: number;
@@ -156,6 +156,32 @@ function waysOut({ width, height, map }: Floor, { left, right, above, below }: A
     if (leads(width - 1)) parts.push({ x: width, y, width: right, height: 1 });
   }
   return parts;
+}
+
+/** Width and height of a piece in tiles. No powers of two, or its edges would wrap around. */
+const PIECE = { width: 32, height: 30 } as const;
+/** A part of the picture, small enough to reach the graphics card within a single picture. */
+export interface Piece {
+  /** Its place in the whole, in dots. */
+  x: number;
+  y: number;
+  raster: Raster;
+}
+export function cutGround({ width, height, data }: Raster): Piece[] {
+  const pieces: Piece[] = [];
+  for (let y = 0; y < height; y += PIECE.height * DOTS) {
+    for (let x = 0; x < width; x += PIECE.width * DOTS) {
+      const columns = Math.min(PIECE.width * DOTS, width - x);
+      const rows = Math.min(PIECE.height * DOTS, height - y);
+      const part = new Uint8ClampedArray(columns * rows * 4);
+      for (let row = 0; row < rows; row += 1) {
+        const from = ((y + row) * width + x) * 4;
+        part.set(data.subarray(from, from + columns * 4), row * columns * 4);
+      }
+      pieces.push({ x, y, raster: { width: columns, height: rows, data: part } });
+    }
+  }
+  return pieces;
 }
 
 /** The whole floor of a zone and what goes on beside it, a pixel for each dot. */

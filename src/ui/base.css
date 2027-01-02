@@ -909,6 +909,7 @@ dialog[open] {
   display: block;
   height: 100%;
   background: var(--vital);
+  transform-origin: left;
 }
 
 .vital .icon {
@@ -1310,6 +1311,8 @@ kbd {
   inset: 30px;
   border-radius: 50%;
   background: var(--parchment);
+  /* It follows the thumb without painting anything again. */
+  will-change: transform;
 }
 
 .cluster {

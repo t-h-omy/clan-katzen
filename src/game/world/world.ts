@@ -3,7 +3,7 @@ import type { Id } from '../core/ids.ts';
 import type { Position, ZoneId } from '../core/state.ts';
 import type { Grid } from './grid.ts';
 import { compileGrid, tileAt } from './grid.ts';
-import { costsFrom, STRAIGHT } from './path.ts';
+import { costsFrom, prepareSearch, STRAIGHT } from './path.ts';
 import { exitOf, seatsOf } from './portals.ts';
 
 export interface World {
@@ -45,7 +45,12 @@ export function createWorld({ zones, portals }: Pick<ContentPack, 'zones' | 'por
     const tile = tileAt(grid, from);
     if (last?.zone !== zone || last.tile !== tile) {
       // Whoever already stands on foreign land has to cross it to get out.
-      const costs = costsFrom(grid, from, { foreign: grid.foreign[tile] === 1 });
+      const foreign = grid.foreign[tile] === 1;
+      // Right after a passage the costs are known, and much else has to be done there.
+      const passage = portals.find(
+        (portal) => portal.zone === zone && tileAt(grid, seatsOf(portal, grid)[0]) === tile,
+      );
+      const costs = passage && !foreign ? arrival(passage) : costsFrom(grid, from, { foreign });
       last = { zone, tile, costs };
     }
     return last.costs;
@@ -71,6 +76,7 @@ export function createWorld({ zones, portals }: Pick<ContentPack, 'zones' | 'por
     },
 
     prepare() {
+      Object.values(grids).forEach(prepareSearch);
       portals.forEach(arrival);
     },
 

@@ -19,6 +19,10 @@ export class FrameCache<T> {
     return this.#entries.size;
   }
 
+  has(key: string): boolean {
+    return this.#entries.has(key);
+  }
+
   /** Every call needs one `release` with the same key. */
   acquire(key: string, create: () => T): T {
     const entry = this.#entries.get(key) ?? { value: create(), users: 0 };

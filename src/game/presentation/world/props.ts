@@ -304,9 +304,9 @@ const PLANS: Record<PropKind, Plan> = {
 };
 
 export const PROP_KINDS = Object.keys(PLANS) as PropKind[];
-const isFlat = (kind: PropKind) => PLANS[kind].flat === true;
+export const isFlat = (kind: PropKind) => PLANS[kind].flat === true;
 /** Below everything that stands. */
-const FLAT_DEPTH = -3;
+export const FLAT_DEPTH = -3;
 
 export function paintProp(kind: PropKind, variant: number): Prop {
   const plan = PLANS[kind];
@@ -320,39 +320,52 @@ export function paintProp(kind: PropKind, variant: number): Prop {
   return { raster: sketch.raster(), anchor: { x: x * DOT, y: (foot + 1) * DOT } };
 }
 
+type Wood = Pick<ZoneDef, 'width' | 'height' | 'map'>;
+export interface PlacedProp {
+  kind: PropKind;
+  variant: number;
+  /** Middle of its foot in pixels. */
+  x: number;
+  y: number;
+  depth: number;
+}
+function detailAt({ width, height, map }: Wood, x: number, y: number): Detail {
+  const [column, row] = [Math.min(Math.max(x, 0), width - 1), Math.min(Math.max(y, 0), height - 1)];
+  return DETAILS[map.detail[row * width + column] ?? 0] ?? 'none';
+}
+
 /**
- * What stands on each tile of a zone. Rocks side by side join to one raised block. Beside it
+ * What stands on a tile of a zone. Rocks side by side join to one raised block. Beside the map
  * the tiles at its edge go on. No two have the same depth, or the way of the cat would decide
  * which of them lies in front.
  */
-export function propsOf(
-  { width, height, map }: Pick<ZoneDef, 'width' | 'height' | 'map'>,
-  { left, right, above, below }: Around = ALONE,
-) {
-  const inside = (at: number, length: number) => Math.min(Math.max(at, 0), length - 1);
-  const detailAt = (x: number, y: number) =>
-    DETAILS[map.detail[inside(y, height) * width + inside(x, width)] ?? 0] ?? 'none';
-  const props = [];
-  for (let y = -above; y < height + below; y += 1) {
-    for (let x = -left; x < width + right; x += 1) {
-      const detail = detailAt(x, y);
-      if (detail === 'none') continue;
-      const [east, south, west, north] = [
-        detailAt(x + 1, y) === detail,
-        detailAt(x, y + 1) === detail,
-        detailAt(x - 1, y) === detail,
-        detailAt(x, y - 1) === detail,
-      ];
-      const isMassif = detail === 'rock' && [east, south, west, north].filter(Boolean).length > 1;
-      const kind: PropKind = isMassif ? 'cliff' : detail;
-      const place = placeProp(kind, x, y);
-      props.push({
-        kind,
-        ...place,
-        variant:
-          kind === 'fence' ? (east ? FENCE.east : 0) | (south ? FENCE.south : 0) : place.variant,
-        depth: (isFlat(kind) ? FLAT_DEPTH : place.y) + (y * 1000 + x) / 1e9,
-      });
+export function propAt(wood: Wood, x: number, y: number): PlacedProp | undefined {
+  const detail = detailAt(wood, x, y);
+  if (detail === 'none') return undefined;
+  const east = detailAt(wood, x + 1, y) === detail;
+  const south = detailAt(wood, x, y + 1) === detail;
+  const around =
+    Number(east) +
+    Number(south) +
+    Number(detailAt(wood, x - 1, y) === detail) +
+    Number(detailAt(wood, x, y - 1) === detail);
+  const kind: PropKind = detail === 'rock' && around > 1 ? 'cliff' : detail;
+  const place = placeProp(kind, x, y);
+  return {
+    kind,
+    ...place,
+    variant: kind === 'fence' ? (east ? FENCE.east : 0) | (south ? FENCE.south : 0) : place.variant,
+    depth: (isFlat(kind) ? FLAT_DEPTH : place.y) + (y * 1000 + x) / 1e9,
+  };
+}
+
+/** All that stands in a zone and on so many tiles around it, row after row. */
+export function propsOf(wood: Wood, { left, right, above, below }: Around = ALONE): PlacedProp[] {
+  const props: PlacedProp[] = [];
+  for (let y = -above; y < wood.height + below; y += 1) {
+    for (let x = -left; x < wood.width + right; x += 1) {
+      const prop = propAt(wood, x, y);
+      if (prop) props.push(prop);
     }
   }
   return props;

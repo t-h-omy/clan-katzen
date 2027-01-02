@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Bus, Volumes } from '../game/core/sound.ts';
 import { DEFAULT_BINDINGS, readBindings } from '../ui/bindings.ts';
 import type { Preferences } from '../ui/ports.ts';
@@ -110,10 +110,12 @@ export function usePreferences() {
     dataset['motion'] = reduced ? 'reduced' : 'full';
   }, [preferences.scale, preferences.contrast, reduced]);
 
-  const change = (part: Partial<Preferences>) => {
-    const next = { ...preferences, ...part };
-    setPreferences(next);
-    store(next);
-  };
+  const latest = useRef(preferences);
+  /** Always the same function. Two changes at once keep both. */
+  const change = useCallback((part: Partial<Preferences>) => {
+    latest.current = { ...latest.current, ...part };
+    setPreferences(latest.current);
+    store(latest.current);
+  }, []);
   return { preferences, reduced, change };
 }

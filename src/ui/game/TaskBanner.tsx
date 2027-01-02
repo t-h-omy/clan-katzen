@@ -1,14 +1,21 @@
+import { memo } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { Bindings } from '../bindings.ts';
+import { Bar } from './Bar.tsx';
 import { Icon } from './icons.tsx';
 import { leadOf } from './places.ts';
 import type { Play, PlayView } from './port.ts';
+import { sameFor } from './same.ts';
 import { hintOf, metText, progressOf, taskOf, titleOf } from './tasks.ts';
 import { useBrief } from './use-play.ts';
 
 const MET_MS = 1500;
 /** Comes unasked, like other news. */
 const HELD_MS = 5000;
+const SEEN = [
+  ...(['quests', 'followed', 'progress', 'isHeld', 'goal', 'touch', 'panel', 'away'] as const),
+  ...(['lead', 'via', 'distance', 'bearing'] as const),
+] as const;
 
 /**
  * What to do next and where. It opens the questbook. Folded, or while the arrow leads to the
@@ -16,7 +23,7 @@ const HELD_MS = 5000;
  * even if nothing comes after it. Where there is little room, the note that the clock waits
  * takes the place of the task for a moment, and then the clock alone shows it.
  */
-export function TaskBanner({
+export const TaskBanner = memo(function TaskBanner({
   play,
   view,
   bindings,
@@ -24,7 +31,7 @@ export function TaskBanner({
   onFold,
 }: {
   play: Play;
-  view: PlayView;
+  view: Pick<PlayView, (typeof SEEN)[number]>;
   bindings: Bindings;
   isFolded: boolean;
   onFold: (isFolded: boolean) => void;
@@ -86,11 +93,7 @@ export function TaskBanner({
                   </span>
                 </>
               )}
-              {share !== undefined && (
-                <span className="bar" aria-hidden="true">
-                  <span style={{ width: `${String(share * 100)}%` }} />
-                </span>
-              )}
+              {share !== undefined && <Bar share={share} />}
               {isShort && count}
             </span>
           )
@@ -115,4 +118,4 @@ export function TaskBanner({
       </p>
     </section>
   );
-}
+}, sameFor(SEEN));

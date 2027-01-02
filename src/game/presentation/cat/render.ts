@@ -6,10 +6,10 @@ import { poseShape } from './pose.ts';
 
 /** Raise with every visible change. Part of all texture keys. */
 export const RIG_REVISION = 3;
+/** Width and height of every picture, also of a portrait. */
 export const CELL = 64;
 /** Ground point below the body, for depth sorting and collision. */
 export const ANCHOR = { x: 32, y: 43 } as const;
-export const PORTRAIT_SIZE = 64;
 
 export interface Raster {
   width: number;
@@ -305,8 +305,6 @@ function furTones(look: Appearance, place: FurSpot): Tones {
 
 interface View {
   direction: Direction;
-  width: number;
-  height: number;
   /** Raster position of `origin`. */
   x: number;
   y: number;
@@ -335,98 +333,140 @@ function project([forward, right, up]: Point, { direction, origin, ...view }: Vi
 
 const NOBODY = -1;
 
-function draw(parts: Part[], look: Appearance, view: View, eyes: EyeStyle, rim: boolean): Raster {
-  const { width, height, scale } = view;
-  const depth = new Float32Array(width * height).fill(-Infinity);
-  const color = new Int32Array(width * height).fill(NOBODY);
-  const edge = new Int32Array(width * height);
-  const owner = new Array<PartName | undefined>(width * height);
-  const [fx, fy] = FORWARD[view.direction];
+/**
+ * What can be seen in each pixel: how near it is, which part it belongs to and where on that
+ * part it lies. All pictures have this size and are painted one after another, so they share it.
+ */
+const PIXELS = CELL * CELL;
+const plot = {
+  depth: new Float32Array(PIXELS),
+  owner: new Int8Array(PIXELS),
+  along: new Float64Array(PIXELS),
+  normalX: new Float64Array(PIXELS),
+  normalY: new Float64Array(PIXELS),
+  fur: new Int32Array(PIXELS),
+  edge: new Int32Array(PIXELS),
+};
 
-  for (const part of parts) {
-    const a = project(part.from, view);
-    const b = project(part.to, view);
-    const [ra, rb] = [part.radii[0] * scale, part.radii[1] * scale];
-    const [dx, dy] = [b.x - a.x, b.y - a.y];
-    const lengthSquared = dx * dx + dy * dy;
-    const reach = Math.max(ra, rb) + 1;
-    const top = Math.max(0, Math.floor(Math.min(a.y, b.y) - reach));
-    const bottom = Math.min(height - 1, Math.ceil(Math.max(a.y, b.y) + reach));
-    const left = Math.max(0, Math.floor(Math.min(a.x, b.x) - reach));
-    const right = Math.min(width - 1, Math.ceil(Math.max(a.x, b.x) + reach));
-    for (let y = top; y <= bottom; y += 1) {
-      for (let x = left; x <= right; x += 1) {
-        const [px, py] = [x + 0.5, y + 0.5];
-        const raw = lengthSquared < 1e-6 ? 0 : ((px - a.x) * dx + (py - a.y) * dy) / lengthSquared;
-        // Seen end-on, a part has almost no length. The nearer end then wins.
-        const isShort = lengthSquared < 4 * scale * scale;
-        for (const t of isShort ? [0, 0.5, 1] : [Math.min(1, Math.max(0, raw))]) {
-          const radius = ra + (rb - ra) * t;
-          const nx = (px - a.x - dx * t) / radius;
-          const ny = (py - a.y - dy * t) / radius;
-          const flat = nx * nx + ny * ny;
-          if (flat > 1) continue;
-          const nz = Math.sqrt(1 - flat);
-          const near = a.near + (b.near - a.near) * t + nz * radius;
-          const index = y * width + x;
-          if (near <= (depth[index] ?? 0)) continue;
-          // Back from the screen into ground axes, then into the cat's own.
-          const south = ny * GROUND + nz * HEIGHT;
-          const up = -ny * HEIGHT + nz * GROUND;
-          const normal: Point = [nx * fx + south * fy, -nx * fy + south * fx, up];
-          const [start, stop] = part.along ?? [0, 1];
-          const tones = furTones(look, { part, along: start + (stop - start) * t, normal });
-          const light = nx * LIGHT[0] + south * LIGHT[1] + up * LIGHT[2];
-          depth[index] = near;
-          color[index] = light > 0.72 ? tones[3] : light > 0.08 ? tones[2] : tones[1];
-          edge[index] = tones[0];
-          owner[index] = part.name;
-          const inner = part.name.startsWith('ear') && normal[0] > 0.35 && t < 0.75 && flat < 0.4;
-          if (inner) color[index] = INNER_EAR;
-        }
+/** Keeps the nearest part for each pixel. Only what is seen in the end gets its fur afterward. */
+function place(part: Part, index: number, view: View): void {
+  const { scale } = view;
+  const { depth, owner, along, normalX, normalY } = plot;
+  const a = project(part.from, view);
+  const b = project(part.to, view);
+  const [ra, rb] = [part.radii[0] * scale, part.radii[1] * scale];
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const lengthSquared = dx * dx + dy * dy;
+  // Seen end-on, a part has almost no length. The nearer of its ends and its middle then wins.
+  const isShort = lengthSquared < 4 * scale * scale;
+  const reach = Math.max(ra, rb) + 1;
+  const top = Math.max(0, Math.floor(Math.min(a.y, b.y) - reach));
+  const bottom = Math.min(CELL - 1, Math.ceil(Math.max(a.y, b.y) + reach));
+  const left = Math.max(0, Math.floor(Math.min(a.x, b.x) - reach));
+  const right = Math.min(CELL - 1, Math.ceil(Math.max(a.x, b.x) + reach));
+  for (let y = top; y <= bottom; y += 1) {
+    const py = y + 0.5;
+    for (let x = left; x <= right; x += 1) {
+      const px = x + 0.5;
+      const at = y * CELL + x;
+      for (let end = 0; end < (isShort ? 3 : 1); end += 1) {
+        const t = isShort
+          ? end / 2
+          : Math.min(1, Math.max(0, ((px - a.x) * dx + (py - a.y) * dy) / lengthSquared));
+        const radius = ra + (rb - ra) * t;
+        const nx = (px - a.x - dx * t) / radius;
+        const ny = (py - a.y - dy * t) / radius;
+        const flat = nx * nx + ny * ny;
+        if (flat > 1) continue;
+        const near = a.near + (b.near - a.near) * t + Math.sqrt(1 - flat) * radius;
+        if (near <= (depth[at] as number)) continue;
+        depth[at] = near;
+        owner[at] = index;
+        along[at] = t;
+        normalX[at] = nx;
+        normalY[at] = ny;
       }
     }
   }
+}
 
-  const fur = color.slice();
-  const outline = (index: number, x: number, y: number): number => {
-    let result = NOBODY;
-    for (const [ox, oy] of [
-      [0, -1],
-      [-1, 0],
-      [1, 0],
-      [0, 1],
-    ] as const) {
-      const [nx, ny] = [x + ox, y + oy];
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-      const other = ny * width + nx;
-      if (fur[other] === NOBODY) continue;
-      // Empty pixels beside fur, and fur right behind a much nearer part.
-      const isBehind = (depth[other] ?? 0) - (depth[index] ?? 0) > 3.2 * scale;
-      if (fur[index] === NOBODY || isBehind) result = edge[other] ?? NOBODY;
-    }
-    return result;
-  };
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const index = y * width + x;
-      const line = outline(index, x, y);
-      if (line !== NOBODY) color[index] = line;
+/** Gives the fur in one pixel its color and its darker edge. */
+function dye(at: number, part: Part, look: Appearance, [fx, fy]: readonly [number, number]): void {
+  const [nx, ny] = [plot.normalX[at] as number, plot.normalY[at] as number];
+  const t = plot.along[at] as number;
+  const flat = nx * nx + ny * ny;
+  const nz = Math.sqrt(1 - flat);
+  // Back from the screen into ground axes, then into the cat's own.
+  const south = ny * GROUND + nz * HEIGHT;
+  const up = -ny * HEIGHT + nz * GROUND;
+  const normal: Point = [nx * fx + south * fy, -nx * fy + south * fx, up];
+  const [start, stop] = part.along ?? [0, 1];
+  const tones = furTones(look, { part, along: start + (stop - start) * t, normal });
+  const light = nx * LIGHT[0] + south * LIGHT[1] + up * LIGHT[2];
+  const isInner =
+    (part.name === 'earRight' || part.name === 'earLeft') &&
+    normal[0] > 0.35 &&
+    t < 0.75 &&
+    flat < 0.4;
+  plot.fur[at] = isInner ? INNER_EAR : light > 0.72 ? tones[3] : light > 0.08 ? tones[2] : tones[1];
+  plot.edge[at] = tones[0];
+}
+
+/**
+ * Draws lines beside fur, and on fur right behind a much nearer part. Of several neighbors the
+ * one below counts first, then those at the sides, then the one above.
+ */
+function outline(color: Int32Array, gap: number): void {
+  const { fur, edge, depth } = plot;
+  const sides = [CELL, 1, -1, -CELL] as const;
+  for (let at = 0; at < PIXELS; at += 1) {
+    const isFree = fur[at] === NOBODY;
+    const own = depth[at] as number;
+    const x = at % CELL;
+    for (let side = 0; side < 4; side += 1) {
+      const other = at + (sides[side] as number);
+      if (other < 0 || other >= PIXELS || fur[other] === NOBODY) continue;
+      // The next number may already lie in another row.
+      if ((side === 1 && x === CELL - 1) || (side === 2 && x === 0)) continue;
+      if (!isFree && (depth[other] as number) - own <= gap) continue;
+      color[at] = edge[other] as number;
+      break;
     }
   }
+}
 
+function draw(parts: Part[], look: Appearance, view: View, eyes: EyeStyle, rim: boolean): Raster {
+  const forward = FORWARD[view.direction];
+  plot.depth.fill(-Infinity);
+  plot.owner.fill(NOBODY);
+  plot.fur.fill(NOBODY);
+  parts.forEach((part, index) => {
+    place(part, index, view);
+  });
+  for (let at = 0; at < PIXELS; at += 1) {
+    const owner = plot.owner[at] as number;
+    if (owner !== NOBODY) dye(at, parts[owner] as Part, look, forward);
+  }
+
+  const color = plot.fur.slice();
+  outline(color, 3.2 * view.scale);
   drawFace(look, view, eyes, (x, y, value) => {
-    const index = y * width + x;
-    const name = owner[index];
+    const index = y * CELL + x;
+    const name = parts[plot.owner[index] ?? NOBODY]?.name;
     if (name === 'head' || name === 'muzzle') color[index] = value;
   });
-  if (rim) addRim(color, width, height);
+  if (rim) addRim(color, CELL, CELL);
 
-  const data = new Uint8ClampedArray(width * height * 4);
-  color.forEach((value, index) => {
-    if (value !== NOBODY) data.set([value >> 16, (value >> 8) & 255, value & 255, 255], index * 4);
-  });
-  return { width, height, data };
+  const data = new Uint8ClampedArray(PIXELS * 4);
+  for (let at = 0; at < PIXELS; at += 1) {
+    const value = color[at] as number;
+    if (value === NOBODY) continue;
+    data[at * 4] = value >> 16;
+    data[at * 4 + 1] = (value >> 8) & 255;
+    data[at * 4 + 2] = value & 255;
+    data[at * 4 + 3] = 255;
+  }
+  return { width: CELL, height: CELL, data };
 }
 
 interface EyeStyle {
@@ -516,8 +556,6 @@ export function renderCat(
   const shape = poseShape(pose, frame);
   const view: View = {
     direction,
-    width: CELL,
-    height: CELL,
     ...ANCHOR,
     origin: [0, 0, 0],
     scale: 1,
@@ -537,9 +575,7 @@ export function renderPortrait(look: Appearance, isYoung = false): Raster {
   const parts = buildCat(shape, look).filter(({ name }) => names.includes(name));
   const view: View = {
     direction: 'south',
-    width: PORTRAIT_SIZE,
-    height: PORTRAIT_SIZE,
-    x: PORTRAIT_SIZE / 2,
+    x: CELL / 2,
     y: 34,
     origin: head,
     scale: 4,

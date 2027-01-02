@@ -1,28 +1,22 @@
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { TextKey } from '../../game/content/de.ts';
 import { text } from '../../game/content/de.ts';
-import { isNight } from '../../game/core/clock.ts';
-import { HEALER_DEN, PILE } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
-import { aimOf } from '../aim.ts';
 import type { Bindings } from '../bindings.ts';
-import { Portrait } from '../cat.tsx';
-import { clockText } from '../time.ts';
-import { catOf, isCat } from './cats.ts';
-import { coversOf, LASTING } from './covers.ts';
+import { Clock } from './Clock.tsx';
 import { Icon } from './icons.tsx';
 import { Minimap } from './Minimap.tsx';
 import { leadName, leadOf, placeOf, zoneName } from './places.ts';
 import type { News, Note, Play, PlayView } from './port.ts';
+import { Prompts } from './Prompts.tsx';
+import { Status } from './Status.tsx';
 import { TaskBanner } from './TaskBanner.tsx';
 import { titleOf } from './tasks.ts';
-import { isHerb, portionText, thingName } from './things.tsx';
+import { portionText, thingName } from './things.tsx';
 import { TouchControls } from './TouchControls.tsx';
+import { useCovers } from './use-covers.ts';
 import { useBrief, useBriefs, useTurn, useVitals } from './use-play.ts';
-
-/** Symbols of the scents, the same shapes as in the world. */
-const SCENTS = { prey: 'dot', herb: 'leaf' } as const;
 
 const BRIEF_MS = 1500;
 /** A whole sentence takes longer to read, and news come when nobody expects them. */
@@ -31,12 +25,6 @@ const NEWS_MS = 5000;
 /** More letters than this need the whole width of a small screen. */
 const LONG = 38;
 const AWARD_MS = 5000;
-const VITALS = [
-  ['hp', 'heart'],
-  ['stamina', 'bolt'],
-  ['hunger', 'prey'],
-  ['energy', 'moon'],
-] as const;
 
 function noteText(note: Note, { atlas, limits }: Play): string {
   switch (note.kind) {
@@ -68,57 +56,6 @@ const newsText = (news: News): string =>
     ...('day' in news && { day: news.day }),
     ...('portions' in news && { portions: portionText(news.portions) }),
   });
-
-/** What the button of the current target does. */
-function promptText(atlas: Play['atlas'], { target, thing, prey, herbs }: PlayView): string {
-  if (target && isCat(atlas, target)) return text('hud.talk', { name: catOf(atlas, target).name });
-  if (thing) return text(isHerb(thing) ? 'hud.gather' : 'hud.take', { thing: thingName(thing) });
-  if (target === PILE && prey.length > 0) return text('hud.deliver');
-  if (target === HEALER_DEN && herbs.length > 0) return text('hud.deliverHerbs');
-  return target ? text('hud.look', { place: placeOf(atlas, target).name }) : '';
-}
-
-/** What the cat smells, as long as it follows its nose. */
-const Scents = ({ view: { scent, smells } }: { view: PlayView }) => (
-  <p role="status" className="scents">
-    {scent === 'on' && (
-      <>
-        <Icon name="nose" />
-        {smells.length === 0 && text('scent.none')}
-        {smells.length > 0 && <span className="spoken">{text('scent.some')}</span>}
-        {smells.map((kind) => (
-          <span key={kind} className={`smell ${kind}`}>
-            <Icon name={SCENTS[kind]} />
-            {text(`scent.${kind}`)}
-          </span>
-        ))}
-      </>
-    )}
-  </p>
-);
-
-/** Prey within a jump. Shows as well why the cat cannot jump now. */
-function PouncePrompt({ play, view, label }: { play: Play; view: PlayView; label: string }) {
-  const { quarry, jumpLock } = view;
-  if (!quarry) return null;
-  const cost = play.limits.jumpCost;
-  return (
-    <button
-      type="button"
-      className="prompt"
-      aria-disabled={jumpLock !== undefined}
-      onClick={() => {
-        play.press('click', 'act');
-        play.release('click');
-      }}
-    >
-      <kbd>{label}</kbd>
-      {jumpLock
-        ? text(`note.${jumpLock}`, { cost })
-        : text('hud.pounce', { thing: thingName(quarry), cost })}
-    </button>
-  );
-}
 
 /**
  * One achievement at a time. Under a panel or another message it is gone and then comes back
@@ -179,23 +116,8 @@ export function Hud({
   // In the same order as below.
   const turn = useTurn(warning ?? view.blocked ?? found ?? note ?? news ?? arrived);
   const { atlas } = play;
-  const { goal, target, award } = view;
-  const measure = useCallback(() => {
-    if (root.current) play.keepClear(coversOf(root.current, LASTING), !isCovered);
-  }, [play, isCovered]);
-  // Before the first picture of the world, then whenever a part comes, goes or grows. Under a
-  // panel the buttons for the thumbs are gone, but the world behind it stays where it is, also
-  // on the way back from the settings.
-  useLayoutEffect(measure, [measure]);
-  useLayoutEffect(() => {
-    if (isCovered) return;
-    const observer = new ResizeObserver(measure);
-    for (const part of root.current?.querySelectorAll(LASTING) ?? []) observer.observe(part);
-    if (root.current) observer.observe(root.current);
-    return () => {
-      observer.disconnect();
-    };
-  });
+  const { goal, award } = view;
+  useCovers(root, play, isCovered);
   // Some buttons go away with what they did and take the focus along. Before a panel opens,
   // so that the panel gives the focus back to the game.
   useLayoutEffect(() => {
@@ -218,7 +140,6 @@ export function Hud({
 
   const { place, far } = leadOf(atlas, view);
   const goalText = place + far;
-  const windText = text('hud.windTo', { direction: text(`direction.${view.wind as 0}`) });
   const { save } = view;
   const saveText =
     save === 'pending' || save === 'saving' || save === 'unsaved'
@@ -239,76 +160,25 @@ export function Hud({
         if (pointerType || detail > 0) root.current?.focus({ preventScroll: true });
       }}
     >
-      <section className="hud-status" aria-label={text('hud.status')}>
-        <div className="hud-name">
-          <Portrait look={play.look} />
-          <h1>{vitals.name}</h1>
-        </div>
-        <div className="vitals">
-          {VITALS.map(([vital, icon]) => {
-            const value = vitals[vital];
-            const max = vital === 'stamina' ? view.maxStamina : 100;
-            const low = (vital === 'hunger' && value <= 30) || (vital === 'energy' && value <= 20);
-            return (
-              <div
-                key={vital}
-                className={`vital ${vital}`}
-                role="meter"
-                aria-label={text(`hud.${vital}`)}
-                aria-valuemin={0}
-                aria-valuemax={max}
-                aria-valuenow={value}
-                aria-valuetext={`${text('hud.value', { value, max })}${low ? ` · ${text('hud.low')}` : ''}`}
-              >
-                <Icon name={icon} />
-                <span className="long">{text(`hud.${vital}`)}</span>
-                <span className="short">{text(`hud.${vital}.short`)}</span>
-                <span className="value">
-                  {value}
-                  {low && <span aria-hidden="true"> !</span>}
-                </span>
-                <span className="bar">
-                  <span style={{ width: `${String((value / max) * 100)}%` }} />
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        <p className="supply">
-          <span>{text('hud.bag', { count: view.prey.length, max: play.limits.prey })}</span>
-          <span>
-            {text('hud.pile', { count: view.pile, state: text(`pile.${view.pileState}`) })}
-          </span>
-        </p>
-      </section>
+      <Status
+        play={play}
+        view={view}
+        name={vitals.name}
+        hp={vitals.hp}
+        stamina={vitals.stamina}
+        hunger={vitals.hunger}
+        energy={vitals.energy}
+      />
 
       <section className="hud-side">
-        <p className="hud-time">
-          <span>{text('hud.day', { day: vitals.day })}</span>
-          <span className="season">{text(`season.${vitals.season}`)}</span>
-          <span>{clockText(vitals.minuteOfDay)}</span>
-          {view.isHeld && (
-            <span className="clock-held">
-              <Icon name="pause" />
-              <span className="spoken">{text('hud.clockHeld')}</span>
-            </span>
-          )}
-          <span className="weather">
-            <Icon
-              name={
-                vitals.weather === 'clear' && isNight(vitals.minuteOfDay) ? 'moon' : vitals.weather
-              }
-            />
-            <span className="weather-word">{text(`weather.${vitals.weather}`)}</span>
-          </span>
-          <span className="wind">
-            <span className="weather-word" aria-hidden="true">
-              {text('hud.wind')}
-            </span>
-            <Icon name="wind" turn={view.wind} />
-            <span className="spoken">{windText}</span>
-          </span>
-        </p>
+        <Clock
+          day={vitals.day}
+          season={vitals.season}
+          minuteOfDay={vitals.minuteOfDay}
+          weather={vitals.weather}
+          isHeld={view.isHeld}
+          wind={view.wind}
+        />
         <div className="hud-buttons">
           <button
             type="button"
@@ -388,23 +258,7 @@ export function Hud({
       {children}
 
       <div className="hud-bottom">
-        <div className="prompts">
-          <Scents view={view} />
-          {!view.touch && <PouncePrompt play={play} view={view} label={bindings.act.label} />}
-          {target && view.panel !== 'talk' && (
-            <button
-              type="button"
-              className="prompt"
-              data-aim={target}
-              onClick={(event) => {
-                play.use(aimOf(event) ?? target);
-              }}
-            >
-              {!view.touch && <kbd>{bindings.interact.label}</kbd>}
-              {promptText(atlas, view)}
-            </button>
-          )}
-        </div>
+        <Prompts play={play} view={view} bindings={bindings} />
         {view.touch && !view.panel && !view.away && <TouchControls play={play} view={view} />}
       </div>
     </main>

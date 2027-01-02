@@ -77,7 +77,11 @@ export function createSaver({ store, session, slotId, ...options }: SaverOptions
     if (!capture.ok) return false;
     pending = [];
     show({ kind: 'saving' });
-    const result = await store.commit(slotId, revision, capture.state);
+    const result = await store.commit(slotId, revision, capture.state).catch((error: unknown) => {
+      // The game waits for an answer and would stand still without one.
+      reportError(error);
+      return { ok: false, problem: 'unavailable' } as const;
+    });
     if (retired) return false;
     if (result.ok) {
       revision = result.revision;
@@ -110,8 +114,14 @@ export function createSaver({ store, session, slotId, ...options }: SaverOptions
       if (status.kind === 'idle' || status.kind === 'saved') show({ kind: 'pending' });
     },
     flush(mandatory = false) {
-      // One write at a time. A later flush takes what was requested meanwhile.
-      last = last.then(() => !retired && save(mandatory));
+      // One write at a time. A later flush takes what was requested meanwhile. An error in
+      // one of them must not stand in the way of all that follow.
+      last = last
+        .then(() => !retired && save(mandatory))
+        .catch((error: unknown) => {
+          reportError(error);
+          return false;
+        });
       return last;
     },
     emergencyExport() {

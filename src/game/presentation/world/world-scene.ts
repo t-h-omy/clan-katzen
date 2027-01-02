@@ -2,26 +2,28 @@ import Phaser from 'phaser';
 import { offsetOf } from '../../core/ids.ts';
 import type { SceneCat, SceneFrame, SceneSmell, StageEvents } from '../../core/stage.ts';
 import type { Vec2 } from '../../core/state.ts';
-import { DETAIL_RULES } from '../../core/terrain.ts';
 import { FrameCache } from '../cat/frame-cache.ts';
 import type { Direction, Pose } from '../cat/pose.ts';
-import { DIRECTIONS, POSE_FRAMES } from '../cat/pose.ts';
+import { POSE_FRAMES } from '../cat/pose.ts';
 import type { CatFrame, Raster } from '../cat/render.ts';
 import { ANCHOR, CELL, catKey, renderCat } from '../cat/render.ts';
+import { ATLAS, buildAtlas, thingName } from './atlas.ts';
 import { giveOf } from './body.ts';
 import { brushOn } from './brush.ts';
 import { Camera } from './camera.ts';
 import type { CritterPose } from './critters.ts';
-import { CRITTER_FRAMES, CRITTER_KINDS, critterName, isCritter, paintCritter } from './critters.ts';
+import { CRITTER_FRAMES, critterName, isCritter } from './critters.ts';
 import type { Print } from './footfall.ts';
 import { drawPrint, isOver } from './footfall.ts';
 import { drawBeams, drawFallingLeaves, drawFireflies } from './glow.ts';
-import { AROUND, DOT, paintGround, TILE } from './ground.ts';
+import { TILE } from './ground.ts';
+import { Land } from './land.ts';
 import type { Light } from './light.ts';
 import { Daylight, lightAt, litBy } from './light.ts';
 import { moonlit } from './moon.ts';
+import type { HirePainter } from './painter.ts';
 import { materialAt, Paws, STRIDE } from './paws.ts';
-import { paintProp, PROP_KINDS, propsOf, VARIANTS } from './props.ts';
+import { Scenery } from './scenery.ts';
 import {
   drawAim,
   drawBadge,
@@ -36,14 +38,17 @@ import {
   EFFECT_MS,
 } from './signs.ts';
 import type { Outlook, Pen } from './signs.ts';
-import type { ThingKind } from './things.ts';
-import { paintThing, THING_KINDS } from './things.ts';
+import { upload } from './upload.ts';
 
-const ATLAS = 'props';
-const ATLAS_WIDTH = 1024;
 /** Enough for a camp full of cats that walk about. */
 export const CAT_FRAMES = 420;
-const CANOPY_ALPHA = 0.3;
+/** So many cats get a new picture at once. The others keep the one before for a moment. */
+const NEW_PICTURES = 3;
+/**
+ * A zone comes out of the dark. Before these pictures nothing but the ground and the own cat can
+ * be told apart, so the rest waits. All at once would take longer than one picture lasts.
+ */
+const DARK_PICTURES = 3;
 const EASE_MS = 80;
 const SMALL_STRIDE = { walk: 0.45, flee: 0.9 };
 /** Time per picture while a cat holds still. */
@@ -62,8 +67,6 @@ const LYING = 0.55;
 const [COME_MS, GO_MS] = [300, 160];
 /** Size of a shadow, and how much of it a kit has. */
 const [SHADOW, SMALL] = [{ width: 24, height: 10 }, 0.62];
-/** Tiles a prop may reach beyond its place. */
-const REACH = 4;
 const INK = 0x17241e;
 /** Takes some color out of the world while the cat follows its nose. */
 const HAZE = { color: 0x8f9a93, alpha: 0.32 };
@@ -80,12 +83,6 @@ const VEIL = { color: 0x1b2b56, alpha: 0.4 };
 /** This far above the paws of a cat or a kit. */
 const [BADGE_HEIGHT, LOW_BADGE_HEIGHT] = [46, 34];
 
-interface Standing extends Vec2 {
-  image: Phaser.GameObjects.Image;
-  isCanopy: boolean;
-  /** In the picture or close to it. */
-  isNear: boolean;
-}
 /** What is drawn anew for every picture. */
 interface Layer {
   graphics: Phaser.GameObjects.Graphics;
@@ -115,7 +112,6 @@ interface Critter {
   noticedMs: number;
 }
 
-const thingName = (kind: ThingKind, isOld: boolean) => `thing/${kind}${isOld ? '/old' : ''}`;
 /** Picture of the jump. Three of the five belong to the way through the air. */
 const leapFrame = ({ phase, share }: NonNullable<SceneCat['leap']>): number => {
   if (phase === 'coil') return 0;
@@ -127,13 +123,17 @@ function directionOf({ x, y }: Vec2): Direction {
   return y < 0 ? 'north' : 'south';
 }
 
+/** In the picture, or so close to it that a part of a cat may be. */
+const isNearby = ({ x, y }: Vec2, view: Outlook) =>
+  Math.abs(x - view.x) < view.width / 2 + 2 && Math.abs(y - view.y) < view.height / 2 + 2;
+
 /** Draws the described world and nothing else. It never changes the game. */
 export class WorldScene extends Phaser.Scene {
   readonly #view = new Camera();
   #next: SceneFrame | undefined;
   #zone: string | undefined;
-  #ground: Phaser.GameObjects.Image | undefined;
-  #props: Standing[] = [];
+  readonly #land: Land;
+  #scenery: Scenery | undefined;
   readonly #cats = new Map<string, Walker>();
   readonly #things = new Map<string, Phaser.GameObjects.Image>();
   readonly #prey = new Map<string, Critter>();
@@ -156,6 +156,10 @@ export class WorldScene extends Phaser.Scene {
   #badge: Layer | undefined;
   #anchors = new Map<string, Vec2>();
   #frames: FrameCache<string> | undefined;
+  /** New pictures that may still be painted for this moment. */
+  #spare = 0;
+  /** Pictures that are still too dark to see everything in them. */
+  #dark = 0;
   #lastMs = 0;
   /** The catch whose moment holds the picture. */
   #held: number | undefined;
@@ -168,9 +172,15 @@ export class WorldScene extends Phaser.Scene {
   #printed = 0;
   readonly #onStep: StageEvents['onStep'];
 
-  constructor(onStep: StageEvents['onStep']) {
+  constructor(onStep: StageEvents['onStep'], hire?: HirePainter) {
     super('world');
     this.#onStep = onStep;
+    this.#land = new Land(this, hire);
+  }
+
+  /** Nothing of it is needed any more. */
+  close(): void {
+    this.#land.close();
   }
 
   show(frame: SceneFrame | undefined): void {
@@ -260,17 +270,20 @@ export class WorldScene extends Phaser.Scene {
     });
     this.#shown = view;
     this.cameras.main.setZoom(view.tile / TILE).centerOn(view.x * TILE, view.y * TILE);
-    this.#drawThings(frame);
-    this.#drawPrey(frame);
-    this.#drawCats(frame, view);
-    this.#drawProps(frame, view, share);
-    this.#drawMarks(frame);
     const outlook = {
       x: view.x,
       y: view.y,
       width: this.scale.width / view.tile,
       height: this.scale.height / view.tile,
     };
+    this.#land.update(outlook);
+    this.#land.prepare(frame.next);
+    this.#drawThings(frame);
+    this.#drawPrey(frame);
+    this.#drawCats(frame, view, outlook);
+    if (this.#dark > 0) this.#dark -= 1;
+    if (this.#dark === 0) this.#scenery?.update(frame, outlook, share);
+    this.#drawMarks(frame);
     this.#drawGlow(frame, outlook);
     this.#drawAir(frame, outlook, passedMs);
     this.#drawBadge(frame);
@@ -278,8 +291,8 @@ export class WorldScene extends Phaser.Scene {
 
   /** Puts ground and scenery into the light of this minute. Everything else moves anyway. */
   #shine(): void {
-    this.#ground?.setTint(this.#light.land);
-    for (const { image } of this.#props) image.setTint(this.#light.land);
+    this.#land.shine(this.#light.land);
+    this.#scenery?.shine(this.#light.land);
   }
 
   #drawGlow({ nowMs, motion, zone, season }: SceneFrame, outlook: Outlook): void {
@@ -311,28 +324,14 @@ export class WorldScene extends Phaser.Scene {
   }
 
   #enter({ zone, motion, prey }: SceneFrame): void {
-    this.#buildAtlas();
-    this.#ground?.destroy();
-    for (const { image } of this.#props) image.destroy();
-    if (this.textures.exists('ground')) this.textures.remove('ground');
-    this.#upload('ground', paintGround(zone, AROUND));
-    this.#ground = this.add
-      .image(-AROUND.left * TILE, -AROUND.above * TILE, 'ground')
-      .setOrigin(0)
-      .setScale(DOT)
-      .setDepth(-10);
-    this.#props = propsOf(zone, AROUND).map(({ kind, variant, x, y, depth }) => {
-      const name = `${kind}/${variant}`;
-      const anchor = this.#anchors.get(name) ?? { x: 0, y: 0 };
-      const place = { x: x - anchor.x, y: y - anchor.y };
-      // Not in the list of what is drawn until it comes near. Phaser sorts that all the time.
-      const image = new Phaser.GameObjects.Image(this, place.x, place.y, ATLAS, name)
-        .setOrigin(0)
-        .setDepth(depth);
-      const isCanopy = kind !== 'cliff' && DETAIL_RULES[kind].canopy === true;
-      return { ...place, image, isCanopy, isNear: false };
-    });
+    if (!this.#scenery) {
+      this.#anchors = buildAtlas(this.textures);
+      this.#scenery = new Scenery(this, this.#anchors);
+    }
+    this.#land.enter(zone);
+    this.#scenery.enter(zone);
     if (motion) this.cameras.main.fadeIn(220, 20, 33, 29);
+    this.#dark = motion ? DARK_PICTURES : 0;
     this.#zone = zone.id;
     for (const { image } of [...this.#prey.values(), ...this.#gone]) image.destroy();
     this.#prey.clear();
@@ -340,60 +339,6 @@ export class WorldScene extends Phaser.Scene {
     this.#prints = [];
     // What is there already has not just come.
     for (const { id, pos } of prey) this.#prey.set(id, this.#bear(id, pos, -Infinity));
-  }
-
-  #upload(key: string, raster: Raster): void {
-    const texture = this.textures.createCanvas(key, raster.width, raster.height);
-    if (!texture) return;
-    texture.context.putImageData(new ImageData(raster.data, raster.width, raster.height), 0, 0);
-    texture.refresh();
-    texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-  }
-
-  #buildAtlas(): void {
-    if (this.textures.exists(ATLAS)) return;
-    const pictures = [
-      ...PROP_KINDS.flatMap((kind) =>
-        Array.from({ length: VARIANTS }, (_, variant) => ({
-          name: `${kind}/${variant}`,
-          ...paintProp(kind, variant),
-        })),
-      ),
-      ...THING_KINDS.flatMap((kind) =>
-        [false, true].map((isOld) => ({
-          name: thingName(kind, isOld),
-          ...paintThing(kind, { isOld }),
-        })),
-      ),
-      ...CRITTER_KINDS.flatMap((kind) =>
-        (Object.keys(CRITTER_FRAMES) as CritterPose[]).flatMap((pose) =>
-          DIRECTIONS.flatMap((direction) =>
-            Array.from({ length: CRITTER_FRAMES[pose] }, (_, at) => ({
-              name: critterName(kind, pose, direction, at),
-              ...paintCritter(kind, pose, direction, at),
-            })),
-          ),
-        ),
-      ),
-    ].sort((a, b) => b.raster.height - a.raster.height);
-    let [x, y, row] = [0, 0, 0];
-    const places = pictures.map(({ name, raster, anchor }) => {
-      if (x + raster.width > ATLAS_WIDTH) [x, y, row] = [0, y + row + 1, 0];
-      const place = { name, raster, x, y };
-      this.#anchors.set(name, anchor);
-      x += raster.width + 1;
-      row = Math.max(row, raster.height);
-      return place;
-    });
-    const texture = this.textures.createCanvas(ATLAS, ATLAS_WIDTH, y + row);
-    if (!texture) return;
-    for (const { name, raster, ...at } of places) {
-      const image = new ImageData(raster.data, raster.width, raster.height);
-      texture.context.putImageData(image, at.x, at.y);
-      texture.add(name, 0, at.x, at.y, raster.width, raster.height);
-    }
-    texture.refresh();
-    texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 
   #drawThings({ things }: SceneFrame): void {
@@ -463,15 +408,8 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  #isNear({ x, y }: Vec2, view: Vec2 & { tile: number }): boolean {
-    const [halfWidth, halfHeight] = [this.scale.width, this.scale.height].map(
-      (size) => size / view.tile / 2 + 2,
-    ) as [number, number];
-    return Math.abs(x - view.x) < halfWidth && Math.abs(y - view.y) < halfHeight;
-  }
-
-  #drawCats(frame: SceneFrame, view: Vec2 & { tile: number }): void {
-    const { tile } = view;
+  #drawCats(frame: SceneFrame, { tile }: { tile: number }, outlook: Outlook): void {
+    this.#spare = this.#dark > 0 ? 0 : NEW_PICTURES;
     const present = new Set(frame.cats.map(({ id }) => id));
     const order = [...present].sort();
     for (const [id, walker] of this.#cats) {
@@ -502,18 +440,25 @@ export class WorldScene extends Phaser.Scene {
       walker.pos = cat.pos;
       if (index === 0) this.#tread(walker, cat, frame);
       // Pictures are drawn when somebody can see them.
-      const isNear = this.#isNear(cat.pos, view);
+      const isNear = isNearby(cat.pos, outlook);
       walker.image.setVisible(isNear);
       walker.shadow.setVisible(isNear);
       if (!isNear) return;
       const picture = this.#pictureOf(walker, cat, frame, index === 0 && frame.outline);
       const key = catKey(cat.look, picture);
-      this.#dress(walker, key, () => renderCat(cat.look, picture));
+      const isOwn = index === 0;
+      this.#dress(walker, key, () => renderCat(cat.look, picture), isOwn);
+      if (!walker.key) {
+        // It comes in with one of the next pictures.
+        walker.image.setVisible(false);
+        walker.shadow.setVisible(false);
+        return;
+      }
       const snap = (value: number) => (Math.round(value * tile) / tile) * TILE;
       const [x, y] = [snap(cat.pos.x), snap(cat.pos.y)];
       const isUp = frame.motion && cat.leap?.phase === 'air';
       const lift = isUp ? Math.sin((cat.leap?.share ?? 0) * Math.PI) * LEAP_HEIGHT : 0;
-      const isGiving = frame.motion && index === 0;
+      const isGiving = frame.motion && isOwn;
       const { shift, scale } = giveOf(isGiving ? frame.effects : [], cat.facing, frame.nowMs);
       // IDs decide between cats at the same height, so they never flicker.
       const depth = cat.pos.y * TILE + order.indexOf(cat.id) / 1000;
@@ -521,12 +466,13 @@ export class WorldScene extends Phaser.Scene {
         image.setPosition(x + shift.x, y + shift.y - lift).setScale(scale.x, scale.y);
       place(walker.image).setDepth(depth).setTint(this.#light.life);
       walker.shadow.setPosition(x + shift.x, y + shift.y + 1);
-      if (index > 0) return;
+      if (!isOwn) return;
       // The outline of the settings is brighter and goes all around.
       const moonlight = frame.outline ? 0 : this.#light.dark;
       if (moonlight > 0) {
         walker.moon ??= this.#undressed();
-        this.#dress(walker.moon, `${key}/moon`, () => moonlit(renderCat(cat.look, picture)));
+        const shine = () => moonlit(renderCat(cat.look, picture));
+        this.#dress(walker.moon, `${key}/moon`, shine, isOwn);
         place(walker.moon.image)
           .setDepth(depth - 1 / 2000)
           .setAlpha(moonlight);
@@ -539,11 +485,15 @@ export class WorldScene extends Phaser.Scene {
     const image = this.add.image(0, 0, ATLAS).setOrigin(ANCHOR.x / CELL, ANCHOR.y / CELL);
     return { image, key: '' };
   }
-  /** Changes a picture. Each is painted once and then kept for a while. */
-  #dress(dressed: Dressed, key: string, paint: () => Raster): void {
+  /** Changes a picture. Each is painted once and then kept for a while. The own cat never waits. */
+  #dress(dressed: Dressed, key: string, paint: () => Raster, isOwn: boolean): void {
     if (key === dressed.key) return;
+    if (!isOwn && !this.#frames?.has(key)) {
+      if (this.#spare <= 0) return;
+      this.#spare -= 1;
+    }
     this.#frames?.acquire(key, () => {
-      this.#upload(key, paint());
+      upload(this, key, paint());
       return key;
     });
     dressed.image.setTexture(key);
@@ -596,36 +546,6 @@ export class WorldScene extends Phaser.Scene {
       rim,
       young: cat.young === true,
     };
-  }
-
-  /** Shows what is near and lets the player look through crowns. */
-  #drawProps(frame: SceneFrame, view: Vec2 & { tile: number }, share: number): void {
-    const [halfWidth, halfHeight] = [
-      (this.scale.width / view.tile / 2 + REACH) * TILE,
-      (this.scale.height / view.tile / 2 + REACH) * TILE,
-    ];
-    const [cx, cy] = [view.x * TILE, view.y * TILE];
-    const hidden = frame.cats.map(({ pos }) => ({ x: pos.x * TILE, y: pos.y * TILE }));
-    for (const sight of [frame.target, frame.aim?.target]) {
-      if (sight) hidden.push({ x: sight.x * TILE, y: sight.y * TILE });
-    }
-    for (const prop of this.#props) {
-      const isNear = Math.abs(prop.x - cx) < halfWidth && Math.abs(prop.y - cy) < halfHeight;
-      if (isNear !== prop.isNear) {
-        prop.isNear = isNear;
-        if (isNear) prop.image.addToDisplayList();
-        else prop.image.removeFromDisplayList();
-      }
-      if (!isNear || !prop.isCanopy) continue;
-      const { image } = prop;
-      const covers = hidden.some(
-        ({ x, y }) =>
-          y < image.depth && y > prop.y && x + 14 > prop.x && x - 14 < prop.x + image.width,
-      );
-      const goal = covers ? CANOPY_ALPHA : 1;
-      const alpha = image.alpha + (goal - image.alpha) * share;
-      image.setAlpha(Math.abs(goal - alpha) < 0.02 ? goal : alpha);
-    }
   }
 
   /** What lies on the ground: the target, the way and where a jump would end. */

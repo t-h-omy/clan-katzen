@@ -1,14 +1,20 @@
 import type { PointerEvent, ReactNode } from 'react';
-import { useRef, useState } from 'react';
+import { memo, useRef } from 'react';
 import { text } from '../../game/content/de.ts';
+import type { Vec2 } from '../../game/core/state.ts';
 import type { Action } from '../bindings.ts';
 import type { IconName } from './icons.tsx';
 import { Icon } from './icons.tsx';
 import type { Play, PlayView } from './port.ts';
+import { sameFor } from './same.ts';
 import { thingName } from './things.tsx';
 
 const sourceOf = ({ pointerId }: PointerEvent) => `pointer-${String(pointerId)}`;
-const CENTRE = { x: 0, y: 0 };
+const CENTRE: Vec2 = { x: 0, y: 0 };
+/** Pixels that the knob moves from the middle to the rim. */
+const SWING = 32;
+const SEEN = ['scent', 'sprint', 'sneak', 'targets', 'target', 'quarry', 'jumpLock'] as const;
+type Seen = Pick<PlayView, (typeof SEEN)[number]>;
 
 /** Where the finger is on the stick. The rim has length 1. */
 const vectorOf = ({ currentTarget, clientX, clientY }: PointerEvent) => {
@@ -20,12 +26,19 @@ const vectorOf = ({ currentTarget, clientX, clientY }: PointerEvent) => {
   return { x: x / length, y: y / length };
 };
 
+const shiftTo = ({ x, y }: Vec2) =>
+  `translate(${String(Math.round(x * SWING))}px, ${String(Math.round(y * SWING))}px)`;
+
 function Stick({ play }: { play: Play }) {
-  const [knob, setKnob] = useState(CENTRE);
+  const knob = useRef<HTMLSpanElement>(null);
   const finger = useRef<number>(undefined);
+  /** The knob follows the finger by itself, because nothing else in the display does. */
+  const show = (at: Vec2) => {
+    if (knob.current) knob.current.style.transform = shiftTo(at);
+  };
   const forget = () => {
     finger.current = undefined;
-    setKnob(CENTRE);
+    show(CENTRE);
   };
   const letGo = (event: PointerEvent) => {
     if (finger.current !== event.pointerId) return;
@@ -42,12 +55,12 @@ function Stick({ play }: { play: Play }) {
         if (!play.grip(sourceOf(event), vector)) return;
         finger.current = event.pointerId;
         event.currentTarget.setPointerCapture(event.pointerId);
-        setKnob(vector);
+        show(vector);
       }}
       onPointerMove={(event) => {
         if (finger.current !== event.pointerId) return;
         const vector = vectorOf(event);
-        if (play.steer(sourceOf(event), vector)) setKnob(vector);
+        if (play.steer(sourceOf(event), vector)) show(vector);
         // Turning the device takes the stick away from the finger.
         else forget();
       }}
@@ -55,10 +68,7 @@ function Stick({ play }: { play: Play }) {
       onPointerCancel={letGo}
       onLostPointerCapture={letGo}
     >
-      <span
-        className="knob"
-        style={{ transform: `translate(${String(knob.x * 32)}px, ${String(knob.y * 32)}px)` }}
-      />
+      <span ref={knob} className="knob" style={{ transform: shiftTo(CENTRE) }} />
     </div>
   );
 }
@@ -127,13 +137,19 @@ function TouchButton({
 }
 
 /** What the paw would catch and what that costs, or why it cannot. */
-function pounceLabel({ quarry, jumpLock }: PlayView, cost: number): string {
+function pounceLabel({ quarry, jumpLock }: Seen, cost: number): string {
   const action = text('action.act');
   if (jumpLock) return `${action}: ${text(`note.${jumpLock}`, { cost })}`;
   return quarry ? `${action}: ${text('touch.pounce', { thing: thingName(quarry), cost })}` : action;
 }
 
-export function TouchControls({ play, view }: { play: Play; view: PlayView }) {
+export const TouchControls = memo(function TouchControls({
+  play,
+  view,
+}: {
+  play: Play;
+  view: Seen;
+}) {
   return (
     <div className="touch" role="group" aria-label={text('touch.controls')}>
       <Stick play={play} />
@@ -193,4 +209,4 @@ export function TouchControls({ play, view }: { play: Play; view: PlayView }) {
       </div>
     </div>
   );
-}
+}, sameFor(SEEN));

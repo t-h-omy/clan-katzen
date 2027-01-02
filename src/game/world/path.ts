@@ -16,9 +16,11 @@ export interface Path {
   cost: number;
 }
 
-/** The eight neighbours of a tile, row by row. */
+/** The eight neighbours of a tile, row by row. The corners are the diagonal ones. */
 const NEAR_X = [-1, 0, 1, -1, 1, -1, 0, 1] as const;
 const NEAR_Y = [-1, -1, -1, 0, 0, 1, 1, 1] as const;
+/** One bit for each corner. */
+const CORNERS = 0b10100101;
 
 /** Shallow water slows to 0.65. Thorns are crossed only when nothing else is left. */
 function stepCost(grid: Grid, tile: number, isDiagonal: boolean): number {
@@ -73,17 +75,58 @@ class Queue {
 const isBlocked = (grid: Grid, x: number, y: number, foreign: boolean) =>
   isSolid(grid, x, y) || (!foreign && grid.foreign[y * grid.width + x] === 1);
 
-/**
- * Eight-neighbour search from a tile. Without a goal it fills the whole zone.
- * A tile centre always leaves room for a cat, and diagonals need both side tiles.
- */
-function search(grid: Grid, start: number, goal: number | undefined, foreign: boolean) {
+/** What every search asks of each tile again and again. */
+interface Net {
+  /** One bit for each neighbour that a cat can step to. Diagonals need both side tiles. */
+  ways: Uint8Array;
+  /** Cost of the step onto a tile. */
+  straight: Uint16Array;
+  diagonal: Uint16Array;
+}
+/** A map never changes, so this is worked out once, without and with foreign land. */
+const nets = new WeakMap<Grid, [own?: Net, all?: Net]>();
+
+function netOf(grid: Grid, foreign: boolean): Net {
+  const known = nets.get(grid) ?? [];
+  nets.set(grid, known);
+  return (known[foreign ? 1 : 0] ??= weave(grid, foreign));
+}
+function weave(grid: Grid, foreign: boolean): Net {
   const { width, height } = grid;
+  const size = width * height;
+  const net = {
+    ways: new Uint8Array(size),
+    straight: Uint16Array.from({ length: size }, (_, tile) => stepCost(grid, tile, false)),
+    diagonal: Uint16Array.from({ length: size }, (_, tile) => stepCost(grid, tile, true)),
+  };
+  for (let tile = 0; tile < size; tile += 1) {
+    const [x, y] = [tile % width, Math.floor(tile / width)];
+    NEAR_X.forEach((dx, near) => {
+      const dy = NEAR_Y[near] ?? 0;
+      if (isBlocked(grid, x + dx, y + dy, foreign)) return;
+      const isDiagonal = dx !== 0 && dy !== 0;
+      if (isDiagonal && (isSolid(grid, x + dx, y) || isSolid(grid, x, y + dy))) return;
+      net.ways[tile] = (net.ways[tile] ?? 0) | (1 << near);
+    });
+  }
+  return net;
+}
+/** Gets a map ready, so that the first search takes no longer than all others. */
+export function prepareSearch(grid: Grid): void {
+  netOf(grid, false);
+  netOf(grid, true);
+}
+
+/**
+ * Eight-neighbour search from a tile to another one. A tile centre always leaves room for a cat.
+ */
+function search(grid: Grid, start: number, goal: number, foreign: boolean) {
+  const { width, height } = grid;
+  const { ways, straight, diagonal } = netOf(grid, foreign);
   const cost = new Float64Array(width * height).fill(Infinity);
   const parent = new Int32Array(width * height).fill(-1);
   const isDone = new Uint8Array(width * height);
   const estimate = (tile: number) => {
-    if (goal === undefined) return 0;
     const dx = Math.abs((tile % width) - (goal % width));
     const dy = Math.abs(Math.floor(tile / width) - Math.floor(goal / width));
     return STRAIGHT * Math.max(dx, dy) + (DIAGONAL - STRAIGHT) * Math.min(dx, dy);
@@ -95,16 +138,14 @@ function search(grid: Grid, start: number, goal: number | undefined, foreign: bo
     if (isDone[tile] === 1) continue;
     isDone[tile] = 1;
     if (tile === goal) break;
-    const x = tile % width;
-    const y = Math.floor(tile / width);
+    const open = ways[tile] ?? 0;
+    const base = cost[tile] ?? Infinity;
     for (let near = 0; near < NEAR_X.length; near += 1) {
+      if ((open & (1 << near)) === 0) continue;
       const dx = NEAR_X[near] ?? 0;
       const dy = NEAR_Y[near] ?? 0;
-      if (isBlocked(grid, x + dx, y + dy, foreign)) continue;
-      const isDiagonal = dx !== 0 && dy !== 0;
-      if (isDiagonal && (isSolid(grid, x + dx, y) || isSolid(grid, x, y + dy))) continue;
       const next = tile + dy * width + dx;
-      const total = (cost[tile] ?? Infinity) + stepCost(grid, next, isDiagonal);
+      const total = base + ((dx !== 0 && dy !== 0 ? diagonal : straight)[next] ?? 0);
       const known = cost[next] ?? Infinity;
       if (total < known) {
         cost[next] = total;
@@ -118,13 +159,48 @@ function search(grid: Grid, start: number, goal: number | undefined, foreign: bo
   return { cost, parent };
 }
 
-/** Cost from a point to every tile. Infinity where no path leads. */
+/** More than the longest single step costs. */
+const SPAN = 1024;
+/** Tiles by their cost. Empty between two searches, so that nobody has to make it anew. */
+const waiting = Array.from({ length: SPAN }, (): number[] => []);
+
+/**
+ * Cost from a point to every tile. Infinity where no path leads. Only the costs matter here and
+ * not the way, so tiles of the same cost wait together instead of in order.
+ */
 export function costsFrom(
   grid: Grid,
   from: Vec2,
   { foreign = false }: PathOptions = {},
 ): Float64Array {
-  return search(grid, tileAt(grid, from), undefined, foreign).cost;
+  const { width, height } = grid;
+  const { ways, straight, diagonal } = netOf(grid, foreign);
+  const cost = new Float64Array(width * height).fill(Infinity);
+  const steps = NEAR_X.map((dx, near) => (NEAR_Y[near] ?? 0) * width + dx);
+  const start = tileAt(grid, from);
+  cost[start] = 0;
+  waiting[0]?.push(start);
+  let left = 1;
+  for (let base = 0; left > 0; base += 1) {
+    const tiles = waiting[base % SPAN] ?? [];
+    for (const tile of tiles) {
+      left -= 1;
+      // A shorter way has been found since.
+      if (cost[tile] !== base) continue;
+      const open = ways[tile] ?? 0;
+      for (let near = 0; near < steps.length; near += 1) {
+        if ((open & (1 << near)) === 0) continue;
+        const next = tile + (steps[near] ?? 0);
+        const total = base + (((CORNERS >> near) & 1 ? diagonal : straight)[next] ?? 0);
+        if (total >= (cost[next] ?? 0)) continue;
+        cost[next] = total;
+        waiting[total % SPAN]?.push(next);
+        left += 1;
+      }
+    }
+    tiles.length = 0;
+  }
+  return cost;
 }
 
 /** True when a circle can move straight from a to b. Ignores rounded corners. */

@@ -1,15 +1,27 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { Atlas, PlayView } from './port.ts';
+import { sameFor } from './same.ts';
 import { zonePicture } from './terrain.ts';
 
 const REACH = 12;
 const TILE = 4;
 const SIZE = (REACH * 2 + 1) * TILE;
+const SEEN = ['zone', 'x', 'y', 'facing', 'discoveries', 'waypoint'] as const;
 
 /** The surroundings of the cat. Decoration of the button that opens the map. */
-export function Minimap({ atlas, view }: { atlas: Atlas; view: PlayView }) {
+export const Minimap = memo(function Minimap({
+  atlas,
+  view,
+}: {
+  atlas: Atlas;
+  view: Pick<PlayView, (typeof SEEN)[number]>;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { zone, x, y, facing, discoveries, waypoint } = view;
+  // All of them while the game begins. Whoever enters a zone has enough other work to do.
+  useEffect(() => {
+    atlas.zones.forEach(zonePicture);
+  }, [atlas]);
   useEffect(() => {
     const context = ref.current?.getContext('2d');
     const def = atlas.zones.find(({ id }) => id === zone);
@@ -87,4 +99,4 @@ export function Minimap({ atlas, view }: { atlas: Atlas; view: PlayView }) {
     context.restore();
   }, [atlas, zone, x, y, facing, discoveries, waypoint]);
   return <canvas ref={ref} className="minimap" width={SIZE} height={SIZE} aria-hidden="true" />;
-}
+}, sameFor(SEEN));

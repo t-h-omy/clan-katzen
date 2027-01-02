@@ -20,7 +20,7 @@ export function createCanvasHost(load: () => Promise<OpenStage>): CanvasHost {
   let tail: Promise<unknown> = Promise.resolve();
 
   return {
-    mount(parent, { onFrame, onStep }) {
+    mount(parent, { onFrame, onStep, onError }) {
       let released = false;
       let stage: Stage | undefined;
       let closing: Promise<void> | undefined;
@@ -35,6 +35,9 @@ export function createCanvasHost(load: () => Promise<OpenStage>): CanvasHost {
             if (!released) onFrame(now);
           },
           onStep,
+          onError: (error, inARow) => {
+            if (!released) onError(error, inARow);
+          },
         });
         return !isReleased();
       });

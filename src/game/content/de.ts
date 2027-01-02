@@ -38,6 +38,12 @@ export const de = {
   'death.loading': 'Speicherpunkt wird geladen …',
   'death.failed': 'Der Speicherpunkt konnte nicht gelesen werden. Bitte versuche es erneut.',
 
+  'stumble.title': 'Hoppla, gestolpert!',
+  'stumble.text': 'Im Spiel ist etwas schiefgegangen. Dein letzter Speicherpunkt ist noch da.',
+  'stumble.fresh': 'Im Spiel ist etwas schiefgegangen. Lade die Seite neu, dann geht es weiter.',
+  'stumble.reload': 'Seite neu laden',
+  'stumble.detail': 'Für die Fehlersuche: {detail}',
+
   'storage.introTitle': 'Deine Spielstände',
   'storage.intro':
     'Alles bleibt in diesem Browser auf diesem Gerät. Wenn du Browserdaten löschst, sind auch die Spielstände weg. Unter Spielstände kannst du sie als Datei sichern.',

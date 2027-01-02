@@ -46,10 +46,35 @@ export class FakeObject {
   setVisible = (isVisible: boolean) => this.#with({ isVisible });
   setBlendMode = (blend: number) => this.#with({ blend });
   setFillStyle = (fill: number) => this.#with({ fill });
-  addToDisplayList = () => this;
-  removeFromDisplayList = () => this;
   clear = () => this.#with({ commandBuffer: [] });
   destroy = () => this.#with({ isGone: true });
+}
+
+/** Many pictures of one atlas in the same depth. */
+class FakeBlitter extends FakeObject {
+  readonly children = { list: [] as FakeBob[] };
+  readonly #scene: FakeScene;
+  constructor(scene: FakeScene, texture: string) {
+    super('blitter');
+    this.#scene = scene;
+    this.texture = texture;
+  }
+  create = (x: number, y: number, frame: string) => {
+    const bob = new FakeBob(this).reset(x, y, frame);
+    this.#scene.all.push(bob);
+    this.children.list.push(bob);
+    return bob;
+  };
+}
+class FakeBob extends FakeObject {
+  readonly parent: FakeBlitter;
+  constructor(parent: FakeBlitter) {
+    super('bob');
+    this.parent = parent;
+    this.texture = parent.texture;
+  }
+  reset = (x: number, y: number, frame: string) =>
+    Object.assign(this, { x, y, frame, alpha: 1, isVisible: true });
 }
 
 /** As much of a scene of Phaser as the world needs. Nobody sees it, but all of it can be read. */
@@ -58,7 +83,16 @@ class FakeScene {
   static renderer = 2;
   readonly all: FakeObject[] = [];
   readonly scale = { width: 960, height: 540 };
-  readonly game = { renderer: { type: FakeScene.renderer } };
+  readonly game = {
+    renderer: {
+      type: FakeScene.renderer,
+      // Only a renderer for the graphics card has this.
+      ...(FakeScene.renderer === 2 && {
+        gl: {},
+        createTexture2D: (...args: unknown[]) => ({ width: args[7], height: args[8] }),
+      }),
+    },
+  };
   readonly scene = { setVisible: () => undefined };
 
   make(kind: string, fields: Partial<FakeObject> = {}): FakeObject {
@@ -72,19 +106,39 @@ class FakeScene {
     rectangle: () => this.make('rectangle'),
     ellipse: () => this.make('ellipse'),
     graphics: () => this.make('graphics'),
+    blitter: (_x: number, _y: number, texture: string) => {
+      const blitter = new FakeBlitter(this, texture);
+      this.all.push(blitter);
+      return blitter;
+    },
   };
   /** How large each painted picture is. */
   readonly pictures = new Map<string, { width: number; height: number }>();
+  /** Parts of these pictures, each with its name. */
+  readonly #frames = new Map<string, { width: number; height: number }>();
   readonly textures = {
     exists: (key: string) => this.pictures.has(key),
     remove: (key: string) => this.pictures.delete(key),
+    getFrame: (key: string, name: string) => this.#frames.get(`${key}/${name}`),
     createCanvas: (key: string, width: number, height: number) => {
       // Like the real one: the old picture has to go first.
       if (this.pictures.has(key)) return null;
       this.pictures.set(key, { width, height });
       const context = { putImageData: () => undefined };
       const nothing = () => undefined;
-      return { context, refresh: nothing, setFilter: nothing, add: nothing };
+      const add = (name: string, ...[, , , wide, high]: number[]) =>
+        this.#frames.set(`${key}/${name}`, { width: wide ?? 0, height: high ?? 0 });
+      return { context, refresh: nothing, setFilter: nothing, add };
+    },
+    addUint8Array: (key: string, data: Uint8Array, width: number, height: number) => {
+      if (this.pictures.has(key) || data.length !== width * height * 4) return null;
+      this.pictures.set(key, { width, height });
+      return {};
+    },
+    addGLTexture: (key: string, { width, height }: { width: number; height: number }) => {
+      if (this.pictures.has(key)) return null;
+      this.pictures.set(key, { width, height });
+      return {};
     },
   };
   readonly cameras = {
@@ -102,21 +156,12 @@ class FakeScene {
     },
   };
 }
-class FakeImage extends FakeObject {
-  constructor(scene: FakeScene, x: number, y: number, texture: string, frame: string) {
-    super('image');
-    Object.assign(this, { x, y, texture, frame });
-    scene.all.push(this);
-  }
-}
-
 /** Takes the place of the module. The world scene knows nothing else of it. */
 export const phaser = {
   Scene: FakeScene,
-  GameObjects: { Image: FakeImage },
   Textures: { FilterMode: { NEAREST: 1 } },
   BlendModes: { ADD: 1 },
   CANVAS: 1,
   WEBGL: 2,
 };
-export type { FakeScene };
+export type { FakeBlitter, FakeBob, FakeScene };

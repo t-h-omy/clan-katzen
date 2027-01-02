@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { text } from '../game/content/de.ts';
 import type { CreatorDraft } from '../game/core/creator.ts';
 import { emptyDraft, isDraftChanged } from '../game/core/creator.ts';
 import type { SlotId } from '../game/core/save.ts';
 import type { SoundPlayer } from '../game/core/sound.ts';
+import type { SceneFrame } from '../game/core/stage.ts';
 import type { GameState } from '../game/core/state.ts';
 import { aimOf } from '../ui/aim.ts';
 import type { Step, Tab } from '../ui/creator/Creator.tsx';
@@ -15,6 +16,7 @@ import { CatArtContext, SoundContext } from '../ui/ports.ts';
 import { Credits } from '../ui/start/Credits.tsx';
 import { Settings } from '../ui/start/Settings.tsx';
 import { SlotChoice, Slots } from '../ui/start/Slots.tsx';
+import { FreshStart, Stumble, wordsOf } from '../ui/start/Stumble.tsx';
 import type { MenuTarget } from '../ui/start/TitleMenu.tsx';
 import { TitleMenu } from '../ui/start/TitleMenu.tsx';
 import type { CanvasHost, Mount } from './canvas-host.ts';
@@ -33,6 +35,8 @@ import { MENU_SOUND } from './sound-view.ts';
 
 const stepOf = (route: Route): Step | undefined => STEPS.find((step) => route === `new/${step}`);
 
+/** So many pictures in a row may fail. Then the page has to start anew. */
+const GIVE_UP = 90;
 /** A slider that has not moved for so long, and that nobody holds, has found its place. */
 const HEARD_MS = 150;
 
@@ -66,6 +70,8 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   const [draft, setDraft] = useState(emptyDraft);
   const [target, setTarget] = useState<SlotCard>();
   const [game, setGame] = useState<RunningPlay>();
+  /** What has stopped the last game, and whether the picture itself is broken. */
+  const [stumble, setStumble] = useState<{ detail: string; isPicture: boolean }>();
   const activeSlot = useRef<SlotId>(undefined);
   const [cameFrom, setCameFrom] = useState<MenuTarget>();
   const [cancelling, setCancelling] = useState(false);
@@ -77,6 +83,14 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   useEffect(() => {
     live.current = { game, bindings: preferences.bindings };
   }, [game, preferences.bindings]);
+  /** Ends a game in the middle of whatever it was doing. Nobody knows what it would do next. */
+  const halt = useCallback((error: unknown, isPicture = false) => {
+    live.current.game?.dispose();
+    live.current = { ...live.current, game: undefined };
+    setGame(undefined);
+    setStumble({ detail: wordsOf(error), isPicture });
+    if (!isPicture) reportError(error);
+  }, []);
   const mountRef = useRef<Mount>(undefined);
   /** The first press happens before the game exists. */
   const lastPointer = useRef('');
@@ -144,15 +158,40 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     const parent = stageRef.current;
     if (!parent) return;
     let active = true;
+    let isHeard = true;
+    /** Without sound the game still goes on. */
+    const hear = (work: () => void) => {
+      if (!isHeard) return;
+      try {
+        work();
+      } catch (error) {
+        isHeard = false;
+        reportError(error);
+      }
+    };
     const mount = host.mount(parent, {
       onFrame: (now) => {
         const { game: running } = live.current;
-        mount.stage?.draw(running?.frame(now));
-        sound.show(running?.heard() ?? MENU_SOUND);
+        let scene: SceneFrame | undefined;
+        try {
+          scene = running?.frame(now);
+        } catch (error) {
+          halt(error);
+        }
+        mount.stage?.draw(scene);
+        hear(() => {
+          sound.show(running?.heard() ?? MENU_SOUND);
+        });
         frames.emit(now);
       },
       onStep: (step) => {
-        sound.step(step);
+        hear(() => {
+          sound.step(step);
+        });
+      },
+      onError: (error, inARow) => {
+        if (inARow === 1) reportError(error);
+        if (inARow === GIVE_UP) halt(error, true);
       },
     });
     mountRef.current = mount;
@@ -168,7 +207,7 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
       active = false;
       void mount.release();
     };
-  }, [host, sound, frames]);
+  }, [host, sound, frames, halt]);
 
   const { outline, sprint, sneak, zoom, awards, trail } = preferences;
   const options = useMemo(
@@ -207,7 +246,12 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     game?.dispose();
     activeSlot.current = slotId;
     const touch = lastPointer.current === 'touch';
-    setGame(startPlay(state, { store, slotId, revision, options, touch, download }));
+    try {
+      setGame(startPlay(state, { store, slotId, revision, options, touch, download }));
+    } catch (error) {
+      halt(error);
+      return;
+    }
     go('game');
   };
   const leaveGame = (to: 'menu' | 'slots') => {
@@ -230,6 +274,14 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     if (read.status !== 'ready' || read.revision !== revision) return false;
     play(slot, revision, read.envelope.payload);
     return true;
+  };
+  /** After an error: the same game again from where it has been saved last. */
+  const recover = async () => {
+    const slot = activeSlot.current;
+    const read = slot && (await store?.inspect(slot).catch(() => undefined));
+    setStumble(undefined);
+    if (slot && read?.status === 'ready') play(slot, read.revision, read.envelope.payload);
+    else go('slots');
   };
   const loadSlot = (card: SlotCard) => {
     if ('envelope' in card) play(card.slotId, card.revision, card.envelope.payload);
@@ -257,16 +309,21 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   const begin = async () => {
     if (!store || !target || saving) return;
     setSaving(true);
-    const replaces = target.status !== 'empty';
-    const state = firstState(draft);
-    const result = await store.create(target.slotId, target.revision, state, replaces);
-    setSaving(false);
-    if (!result.ok) {
-      setProblem(result.problem);
-      return;
+    try {
+      const replaces = target.status !== 'empty';
+      const state = firstState(draft);
+      const result = await store.create(target.slotId, target.revision, state, replaces);
+      if (!result.ok) {
+        setProblem(result.problem);
+        return;
+      }
+      dropDraft();
+      play(target.slotId, result.revision, result.envelope.payload);
+    } catch (error) {
+      halt(error);
+    } finally {
+      setSaving(false);
     }
-    dropDraft();
-    play(target.slotId, result.revision, result.envelope.payload);
   };
 
   const select = (entry: MenuTarget) => {
@@ -291,7 +348,27 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   };
 
   let screen;
-  if (step && target) {
+  if (stumble?.isPicture) screen = <FreshStart detail={stumble.detail} />;
+  else if (stumble) {
+    screen = (
+      <Stumble detail={stumble.detail}>
+        <p>{text('stumble.text')}</p>
+        <div className="actions">
+          <button type="button" className="primary" onClick={() => void recover()}>
+            {text('death.load')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setStumble(undefined);
+            }}
+          >
+            {text('death.leave')}
+          </button>
+        </div>
+      </Stumble>
+    );
+  } else if (step && target) {
     screen = (
       <Creator
         step={step}

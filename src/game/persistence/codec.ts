@@ -5,6 +5,7 @@ import type { GameState } from '../core/state.ts';
 import { SAVE_REASONS } from '../core/state.ts';
 import type { Json, JsonObject } from './json.ts';
 import { canonicalize, parseStrict } from './json.ts';
+import { sha256 } from './sha256.ts';
 
 export const MAX_SAVE_BYTES = 5_000_000;
 
@@ -84,7 +85,9 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 export async function digest(payload: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(canonicalize(payload));
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  // Missing on every page that comes without https from another machine.
+  const { subtle } = crypto as Partial<Crypto>;
+  const hash = subtle ? new Uint8Array(await subtle.digest('SHA-256', bytes)) : sha256(bytes);
   return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
