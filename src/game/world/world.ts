@@ -13,6 +13,8 @@ export interface World {
   reachable(zone: ZoneId): Uint8Array;
   /** Shortest route through the portals, or undefined. */
   route(from: Position, to: Position): Route | undefined;
+  /** Works out the costs from all portals at once. Otherwise `route` does so when it needs them. */
+  prepare(): void;
 }
 export interface Route {
   /** Portals to walk into, in order. Empty within one zone. */
@@ -66,6 +68,10 @@ export function createWorld({ zones, portals }: Pick<ContentPack, 'zones' | 'por
       }
       reachableTiles.set(zone, result);
       return result;
+    },
+
+    prepare() {
+      portals.forEach(arrival);
     },
 
     route(from, to) {

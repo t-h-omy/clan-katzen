@@ -409,6 +409,7 @@ Bedienung
 - Tab läuft in jedem Fenster im Kreis, mit Umschalt rückwärts. Vorher führte er aus dem Fenster hinaus, und in Firefox ließ sich mit Tasten allein nicht fressen.
 - Hinter den Seiten des Menüs wird nichts mehr gezeichnet. Ohne Grafikkarte stauten sich dort unsichtbare Bilder, und nach zehn Sekunden in den Einstellungen stand alles 45 Sekunden still, auch ein danach geladenes Spiel. Jetzt sind es 0,2 Sekunden.
 - Solange das Bild lädt, steht „Der Wald wird geladen …“ da und das Spiel wartet. Bleibt es aus, sagt das Spiel auch das.
+- Die Wege zwischen den Gebieten rechnet das Spiel beim Laden aus (`world.prepare`), und die Suche braucht nur noch halb so lang. Vorher stand das Bild einmal mitten im Spiel, sobald zum ersten Mal ein Weg in ein anderes Gebiet gefragt war: hier etwa 60 ms, auf einem sechsfach gebremsten Prozessor 448 ms. Das Laden dauert dafür hier 0,03 und dort 0,3 Sekunden länger. Jeder Weg ist derselbe wie vorher.
 
 Entscheidungen
 
@@ -416,11 +417,11 @@ Entscheidungen
 
 Nachweise
 
-- Am 1. und 2. Januar 2027 bestanden 1699 Unit- und Integrationstests, Typprüfung, Lint mit Abhängigkeitsregeln, Format, Inhaltsprüfung und beide Produktionsbuilds. `npm run sim` lief mit 16.000 Tagen ohne Buchungsfehler und mit denselben Zahlen wie in K09 bis K11.
+- Am 1. und 2. Januar 2027 bestanden 1702 Unit- und Integrationstests, Typprüfung, Lint mit Abhängigkeitsregeln, Format, Inhaltsprüfung und beide Produktionsbuilds. `npm run sim` lief mit 16.000 Tagen ohne Buchungsfehler und mit denselben Zahlen wie in K09 bis K11.
 - Die Browsertests bestanden in Chrome unter beiden Adressen (je 240 von 240), in Chrome ohne Grafikkarte (237 von 237) und mit breiter Schrift (165 von 165). Im installierten Firefox 162 waren es 235 von 237, die zwei übrigen gelten nur für Chromium.
-- Der ganze erste Tag läuft jetzt als Browsertest (`tests/e2e/slice.spec.ts`), in Chrome und Firefox, vom leeren Platz bis zum erneut geladenen zweiten Morgen: nur mit Tasten, mit Tasten und Fingern bei 800 × 600, 150 % Schrift und reduzierter Bewegung, nur mit zwei Daumen bei 360 × 640. Ohne jeden Testeingriff lief der Tag außerdem in Chrome in 103 und in Firefox in 123 Sekunden, ohne Fehler in der Konsole und mit je einem Sprung bis zur ersten Maus.
-- Vier getrennte Review-Agenten prüften Aufbau und Speichern, Regeln und Daten, Spielprobe und Gestaltung, Tests und Qualität, vier weitere nacheinander die Korrekturen. Umfang und Befunde stehen im [Prüfbericht](TEST_REPORT_02.md). Das letzte fand nur noch Lücken in Tests und CI. Der erstellende Agent hat sie behoben und selbst geprüft.
-- Von 423 absichtlich eingebauten Fehlern bemerken die Tests 421. Einer schaltet nur eine zusätzliche Sicherung ab, einer spielt die Lagermusik etwas schneller.
+- Der ganze erste Tag läuft jetzt als Browsertest (`tests/e2e/slice.spec.ts`), in Chrome und Firefox, vom leeren Platz bis zum erneut geladenen zweiten Morgen: nur mit Tasten, mit Tasten und Fingern bei 800 × 600, 150 % Schrift und reduzierter Bewegung, nur mit zwei Daumen bei 360 × 640. Ohne jeden Testeingriff lief der Tag außerdem in Chrome in 96 und in Firefox in 101 Sekunden, ohne Fehler in der Konsole und mit je einem Sprung bis zur ersten Maus.
+- Vier getrennte Review-Agenten prüften Aufbau und Speichern, Regeln und Daten, Spielprobe und Gestaltung, Tests und Qualität, fünf weitere nacheinander die Korrekturen. Umfang und Befunde stehen im [Prüfbericht](TEST_REPORT_02.md). Die letzten beiden fanden keinen Fehler im Spiel mehr, nur Lücken in Tests und CI und ungenaue Kommentare. Der erstellende Agent hat sie behoben und selbst geprüft.
+- Von 439 absichtlich eingebauten Fehlern bemerken die Tests 437. Einer schaltet nur eine zusätzliche Sicherung ab, einer spielt die Lagermusik etwas schneller.
 - Ein voller Durchlauf in Chrome hatte zuvor 16 Fehlschläge. Keiner kam vom Spiel. Acht Tests vertrugen keinen voll ausgelasteten Rechner, fünf fanden einen Satz doppelt, weil er für Screenreader ein zweites Mal in der Seite steht, und drei suchten am Ende des Tages nach dem falschen Knopf. Alle sind berichtigt.
 - Die Abschlussläufe fanden noch drei echte Fehler. Zwei stehen oben: der Knopf am Haufen und die unsichtbaren Bilder hinter dem Menü. Den zweiten zeigten nur die Läufe ohne Grafikkarte: Nach einem Besuch der Einstellungen standen dort Tests minutenlang still. Der dritte: Mit breiter Schrift lag der Hinweis zum Querformat bei 360 × 640 und 150 % über der Katze, auf noch kleineren Bildschirmen auch mit der üblichen. Jetzt treten Aufgabe und eigenes Ziel dort zurück, bis der Hinweis beantwortet ist. In 3.720 geprüften Anordnungen der Anzeige ist die Katze damit in keiner mehr verdeckt.
 - Beim Ansehen der Bilder fielen zwei Kleinigkeiten auf, beide behoben und mit Test: Auf Handys sah der zuletzt angetippte Knopf weiter hervorgehoben aus. Und in Fenstern, die man mit den Pfeiltasten rollt, verschwand ein Teil des Fokusrahmens.
@@ -439,7 +440,6 @@ Bekannte Grenzen
 - Mit eigenem Ziel gleitet das Bild in sehr niedrigen Fenstern (640 × 320 und 640 × 340, 150 % Schrift) einmal um bis zu 5,5 Felder zur Seite, wenn die Entfernung von zehn auf neun Felder fällt. Der Text braucht dann eine Zeile weniger. Das betrifft 3 von 7.776 geprüften Einstellungen.
 - Bei 800 × 600 und 150 % Schrift verdecken die Werte Beute im Westen, bis sie etwa sechs Felder nah ist. Der Pfeil der Aufgabe zeigt trotzdem hin.
 - Ein Gebietswechsel dauert auf einem sechsfach gebremsten Prozessor 0,6 bis 0,9 Sekunden. So lange steht das alte Bild, dann blendet das neue weich ein. Auf diesem Rechner sind es etwa 0,1 Sekunden.
-- Sucht das Spiel nach dem Start zum ersten Mal einen Weg in ein anderes Gebiet, steht das Bild einmal kurz: hier 59 ms, auf einem sechsfach gebremsten Prozessor 0,4 Sekunden. Dann rechnet `world.route` die Wege zwischen allen Durchgängen auf einmal aus.
 - Vibration und Textgeschwindigkeit aus GDD §15.5 gibt es nicht. Texte erscheinen sofort ganz, und Vibration wäre freiwillig.
 - Nach T03 endet die Geschichte bis K18. Außer der Maus der Lektion lebt bis K13 keine Beute in den Gebieten.
 

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { world } from '../../src/app/rules.ts';
 import { content } from '../../src/game/content/index.ts';
 import { NORMALS, seatsOf } from '../../src/game/world/portals.ts';
 import { createWorld } from '../../src/game/world/world.ts';
@@ -8,6 +9,14 @@ import { pressAt, setup } from '../fixtures/play.ts';
 import { toObject } from '../fixtures/saves.ts';
 
 describe('running game', () => {
+  it('works out the ways between the zones before its first picture', async () => {
+    const prepare = vi.spyOn(world, 'prepare');
+    const { play } = await setup();
+    expect(prepare).toHaveBeenCalledOnce();
+    play.dispose();
+    prepare.mockRestore();
+  });
+
   it('saves on a safe camp return after 90 active seconds outside', async () => {
     const world = createWorld(content);
     const portal = content.portals.find(

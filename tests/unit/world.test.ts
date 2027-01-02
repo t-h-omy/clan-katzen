@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import type { ZoneDef } from '../../src/game/core/content.ts';
 import type { PlayerAction, Position, Vec2, ZoneId } from '../../src/game/core/state.ts';
 import { DETAILS, GROUNDS } from '../../src/game/core/terrain.ts';
 import type { Detail, Ground } from '../../src/game/core/terrain.ts';
+import type { Grid } from '../../src/game/world/grid.ts';
 import {
   centerOf,
   compileGrid,
@@ -59,6 +60,72 @@ function sketchZone(...rows: string[]): ZoneDef {
 }
 const sketch = (...rows: string[]) => compileGrid(sketchZone(...rows));
 
+interface Spot {
+  tile: number;
+  cost: number;
+  estimate: number;
+  parent: Spot | undefined;
+}
+/**
+ * The search as the architecture describes it, with a plain list: the smallest estimate comes next,
+ * of equal ones the smallest tile. Without a goal it looks at the whole zone.
+ */
+function searchByHand(grid: Grid, start: number, foreign: boolean, goal?: number) {
+  const spots = new Map<number, Spot>();
+  const open = new Set<Spot>();
+  const toGoal = (tile: number) => {
+    if (goal === undefined) return 0;
+    const [from, to] = [centerOf(grid, tile), centerOf(grid, goal)];
+    const [dx, dy] = [Math.abs(from.x - to.x), Math.abs(from.y - to.y)];
+    return 10 * Math.max(dx, dy) + 4 * Math.min(dx, dy);
+  };
+  const stepOnto = (tile: number, isDiagonal: boolean) => {
+    if (grid.thorns[tile] === 1) return isDiagonal ? 840 : 600;
+    if (grid.shallow[tile] === 1) return isDiagonal ? 22 : 15;
+    return isDiagonal ? 14 : 10;
+  };
+  const reached = (tile: number, cost: number, parent?: Spot) => {
+    const known = spots.get(tile);
+    if (!known || cost < known.cost) {
+      const spot = { tile, cost, estimate: cost + toGoal(tile), parent };
+      if (known) open.delete(known);
+      spots.set(tile, spot);
+      open.add(spot);
+    } else if (cost === known.cost && parent && known.parent && parent.tile < known.parent.tile) {
+      known.parent = parent;
+    }
+  };
+  const comesNext = () => {
+    let first: Spot | undefined;
+    for (const spot of open) {
+      const order = first ? spot.estimate - first.estimate || spot.tile - first.tile : -1;
+      if (order < 0) first = spot;
+    }
+    return first;
+  };
+  reached(start, 0);
+  for (let spot = comesNext(); spot && spot.tile !== goal; spot = comesNext()) {
+    open.delete(spot);
+    const [x, y] = [spot.tile % grid.width, Math.floor(spot.tile / grid.width)];
+    for (const dy of [-1, 0, 1]) {
+      for (const dx of [-1, 0, 1]) {
+        const corners = [
+          [x + dx, y + dy],
+          [x + dx, y],
+          [x, y + dy],
+        ] as const;
+        const tile = spot.tile + dy * grid.width + dx;
+        if (corners.some(([column, row]) => isSolid(grid, column, row))) continue;
+        if (!foreign && grid.foreign[tile] === 1) continue;
+        reached(tile, spot.cost + stepOnto(tile, dx !== 0 && dy !== 0), spot);
+      }
+    }
+  }
+  const way: number[] = [];
+  for (let at = spots.get(goal ?? -1); at?.parent; at = at.parent) way.unshift(at.tile);
+  return { way, costs: Array.from(grid.solid, (_, tile) => spots.get(tile)?.cost ?? Infinity) };
+}
+
 describe('grid and paths', () => {
   it('never cuts a corner', () => {
     const grid = sketch('.#.', '...', '...');
@@ -83,6 +150,31 @@ describe('grid and paths', () => {
     const to: Position = { zone: 'camp', x: 4.5, y: 0.5 };
     expect(field.route({ ...to, x: 0.5 }, to)?.tiles).toBeGreaterThan(5);
     expect(field.route({ ...to, x: 1.5 }, to)?.tiles).toBe(3);
+    const costs = [undefined, { foreign: false }, { foreign: true }].map(
+      (options) => findPath(field.grids.camp, { x: 0.5, y: 0.5 }, to, radius, options)?.cost,
+    );
+    expect(costs).toEqual([68, 68, 40]);
+  });
+
+  it('takes the shortest way on every map, of equal ones always the same', () => {
+    for (const [zone, grid] of Object.entries(world.grids)) {
+      const [portal] = content.portals.filter((entry) => entry.zone === zone);
+      if (!portal) throw new Error(`no way into ${zone}`);
+      const [from] = seatsOf(portal, grid);
+      const tile = tileAt(grid, from);
+      for (const foreign of [false, true]) {
+        const options = foreign ? { foreign } : undefined;
+        const { costs } = searchByHand(grid, tile, foreign);
+        expect([...costsFrom(grid, from, options)], zone).toEqual(costs);
+        for (let goal = 250; goal < costs.length; goal += 499) {
+          // For such a wide cat no way can be straightened, so every tile of it shows.
+          const found = findPath(grid, from, centerOf(grid, goal), grid.width, options);
+          const tiles = found?.points.map((point) => tileAt(grid, point)) ?? [];
+          const { way } = searchByHand(grid, tile, foreign, goal);
+          expect(tiles, `${zone} ${String(goal)}`).toEqual(way);
+        }
+      }
+    }
   });
 
   it('lets a circle touch a wall but not overlap it', () => {
@@ -186,6 +278,18 @@ describe('MAP-02 authored maps', () => {
     const answers = starts.map((from) => createWorld(content).route(from, to));
     expect(new Set(answers.map((route) => route?.tiles)).size).toBe(3);
     expect(starts.map((from) => world.route(from, to))).toEqual(answers);
+  });
+
+  it('only has to look around the start once it is prepared', () => {
+    const fresh = createWorld(content);
+    fresh.prepare();
+    const searches = vi.spyOn(Float64Array.prototype, 'fill');
+    const answers = content.sockets.map(({ zone, x, y }) => fresh.route(start, { zone, x, y }));
+    expect(searches).toHaveBeenCalledTimes(1);
+    searches.mockRestore();
+    expect(answers).toEqual(
+      content.sockets.map(({ zone, x, y }) => world.route(start, { zone, x, y })),
+    );
   });
 
   it('keeps the first hunt within 20 s and the farthest border within 65 s', () => {

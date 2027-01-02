@@ -49,6 +49,8 @@ export function startPlay(
   setup: Omit<PlaySetup, 'session' | keyof typeof shared>,
 ): RunningPlay {
   generations += 1;
+  // Nobody notices this moment while a game loads. During play it would freeze the picture.
+  world.prepare();
   const session = createSession(state, gameRules, generations);
   return createPlay({ ...setup, ...shared, session });
 }

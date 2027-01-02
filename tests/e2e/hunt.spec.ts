@@ -95,6 +95,8 @@ test('the second lesson leads to a real catch, after three misses with a word of
 
   const mentor = mentorOf(page);
   await expect(async () => {
+    // On a slow machine she comes later than the jump, and then nobody can walk any more.
+    if (await mentor.isVisible()) return;
     // Away from the mouse, which comes from the west.
     await page.keyboard.down('KeyD');
     await page.keyboard.press('Space');
@@ -536,13 +538,16 @@ test.describe('with touch', () => {
     await button(page, 'Schleichen').tap();
     const stick = await middle(page.locator('.stick'));
     const fingers = await fingersOn(page);
+    // This stays. The word for the catch is gone before a busy machine has looked for it.
+    const caught = hintOf(page, 'Berichte Birkenfeder von deiner Jagd.');
     await expect(async () => {
+      if (await caught.isVisible()) return;
       await fingers.press(1, stick);
       await fingers.move(1, { x: stick.x - 50, y: stick.y });
       await expect(paw).toHaveClass(/lit/, { timeout: 8000 });
       await fingers.press(2, await middle(paw));
       await fingers.lift();
-      await expect(catchOf(page)).toBeVisible({ timeout: 1500 });
+      await expect(caught).toBeVisible({ timeout: 1500 });
     }).toPass({ timeout: 60_000 });
   });
 });

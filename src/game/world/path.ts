@@ -16,16 +16,9 @@ export interface Path {
   cost: number;
 }
 
-const STEPS = [
-  [-1, -1],
-  [0, -1],
-  [1, -1],
-  [-1, 0],
-  [1, 0],
-  [-1, 1],
-  [0, 1],
-  [1, 1],
-] as const;
+/** The eight neighbours of a tile, row by row. */
+const NEAR_X = [-1, 0, 1, -1, 1, -1, 0, 1] as const;
+const NEAR_Y = [-1, -1, -1, 0, 0, 1, 1, 1] as const;
 
 /** Shallow water slows to 0.65. Thorns are crossed only when nothing else is left. */
 function stepCost(grid: Grid, tile: number, isDiagonal: boolean): number {
@@ -34,51 +27,57 @@ function stepCost(grid: Grid, tile: number, isDiagonal: boolean): number {
   return isDiagonal ? DIAGONAL : STRAIGHT;
 }
 
-/** Smallest estimate first, then smallest tile index. */
-class Queue {
-  private readonly entries: [estimate: number, tile: number][] = [];
+/** More tiles than any zone has. */
+const TILES = 2 ** 16;
 
-  private isBefore(a: number, b: number): boolean {
-    const [left, right] = [this.entries[a], this.entries[b]];
-    if (!left || !right) return false;
-    return left[0] < right[0] || (left[0] === right[0] && left[1] < right[1]);
-  }
-  private swap(a: number, b: number): void {
-    const [left, right] = [this.entries[a], this.entries[b]];
-    if (left && right) [this.entries[a], this.entries[b]] = [right, left];
-  }
+/** Smallest estimate first, then smallest tile index. One number holds both, a pair is slower. */
+class Queue {
+  private readonly keys: number[] = [];
+
   push(estimate: number, tile: number): void {
-    let at = this.entries.push([estimate, tile]) - 1;
+    const { keys } = this;
+    const key = estimate * TILES + tile;
+    let at = keys.length;
     while (at > 0) {
       const parent = (at - 1) >> 1;
-      if (!this.isBefore(at, parent)) break;
-      this.swap(at, parent);
+      const above = keys[parent] ?? 0;
+      if (above <= key) break;
+      keys[at] = above;
       at = parent;
     }
+    keys[at] = key;
   }
   pop(): number | undefined {
-    const first = this.entries[0];
-    const last = this.entries.pop();
-    if (!first || !last) return undefined;
-    if (this.entries.length > 0) this.entries[0] = last;
-    for (let at = 0; ;) {
-      const left = at * 2 + 1;
-      const child = this.isBefore(left + 1, left) ? left + 1 : left;
-      if (!this.isBefore(child, at)) return first[1];
-      this.swap(at, child);
+    const { keys } = this;
+    const first = keys[0];
+    const last = keys.pop();
+    if (first === undefined || last === undefined) return undefined;
+    const size = keys.length;
+    let at = 0;
+    for (let child = 1; child < size; child = at * 2 + 1) {
+      let least = keys[child] ?? Infinity;
+      const other = keys[child + 1] ?? Infinity;
+      if (other < least) {
+        least = other;
+        child += 1;
+      }
+      if (least >= last) break;
+      keys[at] = least;
       at = child;
     }
+    if (size > 0) keys[at] = last;
+    return first % TILES;
   }
 }
 
-const isBlocked = (grid: Grid, x: number, y: number, options: PathOptions) =>
-  isSolid(grid, x, y) || (!options.foreign && grid.foreign[y * grid.width + x] === 1);
+const isBlocked = (grid: Grid, x: number, y: number, foreign: boolean) =>
+  isSolid(grid, x, y) || (!foreign && grid.foreign[y * grid.width + x] === 1);
 
 /**
  * Eight-neighbour search from a tile. Without a goal it fills the whole zone.
  * A tile centre always leaves room for a cat, and diagonals need both side tiles.
  */
-function search(grid: Grid, start: number, goal: number | undefined, options: PathOptions) {
+function search(grid: Grid, start: number, goal: number | undefined, foreign: boolean) {
   const { width, height } = grid;
   const cost = new Float64Array(width * height).fill(Infinity);
   const parent = new Int32Array(width * height).fill(-1);
@@ -98,8 +97,10 @@ function search(grid: Grid, start: number, goal: number | undefined, options: Pa
     if (tile === goal) break;
     const x = tile % width;
     const y = Math.floor(tile / width);
-    for (const [dx, dy] of STEPS) {
-      if (isBlocked(grid, x + dx, y + dy, options)) continue;
+    for (let near = 0; near < NEAR_X.length; near += 1) {
+      const dx = NEAR_X[near] ?? 0;
+      const dy = NEAR_Y[near] ?? 0;
+      if (isBlocked(grid, x + dx, y + dy, foreign)) continue;
       const isDiagonal = dx !== 0 && dy !== 0;
       if (isDiagonal && (isSolid(grid, x + dx, y) || isSolid(grid, x, y + dy))) continue;
       const next = tile + dy * width + dx;
@@ -118,8 +119,12 @@ function search(grid: Grid, start: number, goal: number | undefined, options: Pa
 }
 
 /** Cost from a point to every tile. Infinity where no path leads. */
-export function costsFrom(grid: Grid, from: Vec2, options: PathOptions = {}): Float64Array {
-  return search(grid, tileAt(grid, from), undefined, options).cost;
+export function costsFrom(
+  grid: Grid,
+  from: Vec2,
+  { foreign = false }: PathOptions = {},
+): Float64Array {
+  return search(grid, tileAt(grid, from), undefined, foreign).cost;
 }
 
 /** True when a circle can move straight from a to b. Ignores rounded corners. */
@@ -157,13 +162,13 @@ export function findPath(
   from: Vec2,
   to: Vec2,
   radius: number,
-  options: PathOptions = {},
+  { foreign = false }: PathOptions = {},
 ): Path | undefined {
   if (!isInside(grid, from.x, from.y) || !isInside(grid, to.x, to.y)) return undefined;
   const [start, goal] = [tileAt(grid, from), tileAt(grid, to)];
   if (grid.solid[start] === 1) return undefined;
-  if (isBlocked(grid, Math.floor(to.x), Math.floor(to.y), options)) return undefined;
-  const { cost, parent } = search(grid, start, goal, options);
+  if (isBlocked(grid, Math.floor(to.x), Math.floor(to.y), foreign)) return undefined;
+  const { cost, parent } = search(grid, start, goal, foreign);
   const total = cost[goal] ?? Infinity;
   if (total === Infinity) return undefined;
 
@@ -172,9 +177,7 @@ export function findPath(
   const centers = tiles.map((tile) => centerOf(grid, tile));
   // Straightens over plain ground only, so detours around water and thorns stay.
   const isPlain = (tile: number) =>
-    grid.shallow[tile] !== 1 &&
-    grid.thorns[tile] !== 1 &&
-    (options.foreign === true || grid.foreign[tile] !== 1);
+    grid.shallow[tile] !== 1 && grid.thorns[tile] !== 1 && (foreign || grid.foreign[tile] !== 1);
   const points: Vec2[] = [];
   let last = from;
   centers.forEach((center, index) => {
