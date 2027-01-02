@@ -93,7 +93,7 @@ export const KeyHint = memo(function KeyHint({
   return (
     <div className="key-hint" aria-hidden="true">
       <kbd>{label(bindings[wanted])}</kbd>
-      {text(`action.${wanted}`)}
+      <span>{text(`action.${wanted}`)}</span>
     </div>
   );
 }, sameFor(KEYS_SEEN));

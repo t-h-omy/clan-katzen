@@ -14,6 +14,17 @@ export function useExport(play: Play) {
   return { exported, exportNow: () => void exportNow() };
 }
 
+/** What has gone wrong with the save and with the file, and each reason only once. */
+export function troubleOf(save: Problem | undefined, exported: Problem | 'done' | undefined) {
+  const words: string[] = [];
+  if (save) words.push(text('pause.unsaved'), text(`problem.${save}`));
+  if (exported && exported !== 'done') {
+    words.push(text('pause.exportFailed'));
+    if (exported !== save) words.push(text(`problem.${exported}`));
+  }
+  return words.join(' ');
+}
+
 /** Leads to the main menu, but never loses something without asking. */
 export function useLeaving(play: Play, onLeave: () => void) {
   const [isAsking, setAsking] = useState(false);

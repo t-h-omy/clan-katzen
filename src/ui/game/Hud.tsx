@@ -5,6 +5,7 @@ import { text } from '../../game/content/de.ts';
 import type { Feature } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
 import type { Bindings } from '../bindings.ts';
+import { useLasting } from '../use-lasting.ts';
 import { Clock } from './Clock.tsx';
 import { FirstTask, KeyHint } from './FirstLesson.tsx';
 import { Icon } from './icons.tsx';
@@ -79,7 +80,7 @@ function Award({ play, id, children }: { play: Play; id: Id; children: ReactNode
       <>
         <strong>
           {children}
-          {text('hud.award', { title: titleOf(def) })}
+          <span>{text('hud.award', { title: titleOf(def) })}</span>
         </strong>
         <span>{text(def.textKey as TextKey)}</span>
       </>
@@ -147,8 +148,10 @@ export function Hud({
   const goalText = place + far;
   const { save } = view;
   const isSaving = save === 'pending' || save === 'saving';
+  const isSlow = useLasting(isSaving);
+  // Nobody needs to know in the first lesson, as long as the game does not stand still for it.
   const saveText =
-    save === 'unsaved' || (isSaving && !isFirst)
+    save === 'unsaved' || (isSaving && (!isFirst || isSlow))
       ? text(`pause.${save}`)
       : saved && !isFirst && text('pause.saved');
   const disk = saveText && <Icon name="save" />;
@@ -252,14 +255,14 @@ export function Hud({
         )}
         <p role="status" className="banner saving">
           {disk}
-          {saveText}
+          {saveText && <span>{saveText}</span>}
         </p>
         {/* Where there is room for one of them only, the disk stands before the other. */}
         <p role="status" className={banner.length > LONG ? 'banner long' : 'banner'}>
           {banner && (
             <span key={turn}>
               {disk}
-              {banner}
+              <span>{banner}</span>
             </span>
           )}
         </p>

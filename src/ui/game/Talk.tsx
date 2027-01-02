@@ -8,7 +8,7 @@ import { catOf } from './cats.ts';
 import { Icon } from './icons.tsx';
 import { Panel } from './Panel.tsx';
 import type { Play, PlayView, TalkEnd, TalkPage } from './port.ts';
-import { useExport, useLeaving } from './saving.tsx';
+import { troubleOf, useExport, useLeaving } from './saving.tsx';
 import { titleOf } from './tasks.ts';
 
 const signed = (change: number) => (change < 0 ? `−${String(-change)}` : `+${String(change)}`);
@@ -45,7 +45,7 @@ function PageButton({
       }}
     >
       {hint !== undefined && <kbd>{hint}</kbd>}
-      {children}
+      <span>{children}</span>
     </button>
   );
 }
@@ -258,8 +258,7 @@ export function DonePanel({
           {status}
         </p>
         <p role="alert" className="problem">
-          {isStuck && problem && `${text('pause.unsaved')} ${text(`problem.${problem}`)}`}
-          {isStuck && exported && exported !== 'done' && ` ${text(`problem.${exported}`)}`}
+          {isStuck && troubleOf(problem, exported)}
         </p>
       </Panel>
       {question}

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { content } from '../../src/game/content/index.ts';
 import { atDen } from '../fixtures/den.ts';
 import {
   button,
@@ -245,6 +246,19 @@ test.describe('in the game', () => {
       state.world.target = { zone: 'clearing', place: 'gatheringRock' };
       await importSave(page, await saveOf(state));
       await expect(page.getByText('Platz 1 wurde importiert.')).toBeVisible();
+      /** Where a finger can reach a place that the cat does not know yet. */
+      const strangePlace = async () => {
+        for (const { id, zone } of content.pois) {
+          if (zone !== state.player.pos.zone || state.world.discoveries.includes(id)) continue;
+          const spot = await spotOf(page, state, id, 1);
+          const isFree = await page.evaluate(
+            ({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS',
+            spot,
+          );
+          if (isFree) return spot;
+        }
+        throw new Error('no strange place is on the screen');
+      };
 
       for (const scale of SCALES) {
         await setScale(page, scale);
@@ -305,9 +319,7 @@ test.describe('in the game', () => {
         await expect(page.locator('.turn-hint')).toBeHidden();
         await check(`touch without the hint at ${String(scale)} %`);
         // An answer comes together with the goal.
-        const { x, y } = await spotOf(page, state, 'elderDen', 1);
-        const around = { x: x - 40, y: y - 40, width: 80, height: 80 };
-        const far = await spotOn(page, around, 'canvas');
+        const far = await strangePlace();
         await page.touchscreen.tap(far.x, far.y);
         await expect(page.getByText('Unbekannter Ort. Geh näher heran.')).toBeVisible();
         await check(`answer at ${String(scale)} %`);

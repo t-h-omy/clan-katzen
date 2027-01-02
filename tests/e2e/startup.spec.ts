@@ -98,15 +98,27 @@ test('the game waits for its picture and says so', async ({ page }) => {
   await expect(hudOf(page)).toContainText(/10:0[1-9]/);
 });
 
-test('a picture that never comes is told in the game and in the menu', async ({ page }) => {
-  await playBefore(page, (route) => route.abort());
-  const alert = page.getByRole('alert');
-  await expect(alert).toHaveText('Die Grafik konnte nicht starten. Lade die Seite neu.');
-  await page.keyboard.press('Escape');
-  await settled(page);
-  await button(page, 'Hauptmenü').click();
-  await expect(page.getByRole('heading', { name: 'Clan-Katzen' })).toBeVisible();
-  await expect(alert).toHaveText('Die Grafik konnte nicht starten. Lade die Seite neu.');
+test('a game without a picture leads to a new start of the page', async ({ page }) => {
+  await page.route('**/stage-*.js', (route) => route.abort());
+  await importSave(page, await saveOf(atDen(9, 600)));
+  await button(page, 'Laden, Platz 1').click();
+  await expect(page.getByRole('heading', { name: 'Hoppla, gestolpert!' })).toBeVisible();
+  // The line has come back in the meantime.
+  await page.unroute('**/stage-*.js');
+  await button(page, 'Seite neu laden').click();
+  await button(page, 'Fortsetzen').click();
+  await expect(hudOf(page)).toContainText('Tag 9');
+  await expect(page.locator('.stage canvas')).toHaveCount(1);
+});
+
+test('without a picture the menu says what helps', async ({ page }) => {
+  await page.route('**/stage-*.js', (route) => route.abort());
+  await page.goto('./');
+  await expect(page.getByRole('alert')).toContainText('Die Grafik konnte nicht starten.');
+  await page.unroute('**/stage-*.js');
+  await button(page, 'Seite neu laden').click();
+  await expect(page.locator('.stage canvas')).toHaveCount(1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('missing files answer 404 instead of the start page', async ({ request }) => {

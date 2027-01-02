@@ -33,7 +33,7 @@ const Scents = ({ view: { scent, smells } }: { view: Seen }) => (
     {scent === 'on' && (
       <>
         <Icon name="nose" />
-        {smells.length === 0 && text('scent.none')}
+        {smells.length === 0 && <span>{text('scent.none')}</span>}
         {smells.length > 0 && <span className="spoken">{text('scent.some')}</span>}
         {smells.map((kind) => (
           <span key={kind} className={`smell ${kind}`}>
@@ -62,11 +62,13 @@ function PouncePrompt({ play, view, label }: { play: Play; view: Seen; label: st
       }}
     >
       <kbd>{label}</kbd>
-      {jumpLock
-        ? text(`note.${jumpLock}`, { cost })
-        : quarry === 'ball'
-          ? text('hud.pounceBall')
-          : text('hud.pounce', { thing: thingName(quarry), cost })}
+      <span>
+        {jumpLock
+          ? text(`note.${jumpLock}`, { cost })
+          : quarry === 'ball'
+            ? text('hud.pounceBall')
+            : text('hud.pounce', { thing: thingName(quarry), cost })}
+      </span>
     </button>
   );
 }
@@ -96,7 +98,7 @@ export const Prompts = memo(function Prompts({
           }}
         >
           {!touch && <kbd>{bindings.interact.label}</kbd>}
-          {promptText(play.atlas, view)}
+          <span>{promptText(play.atlas, view)}</span>
         </button>
       )}
     </div>

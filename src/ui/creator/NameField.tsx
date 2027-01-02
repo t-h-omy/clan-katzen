@@ -65,10 +65,12 @@ export function NameField({
         onChange(event.target.value);
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Enter' || !onEnter) return;
+        if (event.key !== 'Enter') return;
         // Otherwise the same press would push the button that gets the focus.
         event.preventDefault();
-        onEnter();
+        if (onEnter) onEnter();
+        // This puts the keyboard of a phone away.
+        else event.currentTarget.blur();
       }}
     />
   );

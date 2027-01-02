@@ -71,7 +71,7 @@ export const TaskBanner = memo(function TaskBanner({
         )}
         {task && !isShort && (
           <span className="task-hint">
-            {hint} {count}
+            <span>{hint}</span> {count}
           </span>
         )}
         {isHeld && (

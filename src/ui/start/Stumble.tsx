@@ -19,21 +19,27 @@ export function Stumble({ detail, children }: { detail: string; children: ReactN
   );
 }
 
+export const ReloadButton = () => (
+  <button
+    type="button"
+    className="primary"
+    onClick={() => {
+      // Back to the menu, since what has just failed might fail again.
+      window.history.replaceState(window.history.state, '', '#/');
+      window.location.reload();
+    }}
+  >
+    {text('stumble.reload')}
+  </button>
+);
+
 /** Nothing of the page is left to go on with. A new start of it helps. */
 export function FreshStart({ detail }: { detail: string }) {
   return (
     <Stumble detail={detail}>
       <p>{text('stumble.fresh')}</p>
       <div className="actions">
-        <button
-          type="button"
-          className="primary"
-          onClick={() => {
-            window.location.reload();
-          }}
-        >
-          {text('stumble.reload')}
-        </button>
+        <ReloadButton />
       </div>
     </Stumble>
   );

@@ -177,6 +177,10 @@ test('only a valid name leads on and nothing is written before the end', async (
   }
   await name.fill('a\u0308hre');
   await expect(page.getByText('Du heißt Ährepfote')).toBeVisible();
+  // The check mark of a phone puts its keyboard away.
+  await name.press('Enter');
+  await expect(name).not.toBeFocused();
+  await expect(page.getByText('Du heißt Ährepfote')).toBeVisible();
   expect(await stored(page)).toBe(before);
 });
 
@@ -464,6 +468,28 @@ test('a save can be exported, deleted and imported again', async ({ page }, info
   await expect(page.getByText('Platz 2 wurde importiert.')).toBeVisible();
   await button(page, 'Laden, Platz 2').click();
   await expectGame(page, 'Mondpfote');
+});
+
+test('the longest name fits into the menu and the list of saves', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const state = atDen(9, 600);
+  const prefix = 'Schwarzwaldnebel';
+  const name = `${prefix}pfote`;
+  Object.assign(state.player, { prefix, apprenticeName: name, currentName: name });
+  await importSave(page, await saveOf(state));
+  const card = page.getByRole('heading', { name });
+  await expect(card).toBeVisible();
+  for (const scale of SCALES) {
+    await setScale(page, scale);
+    await page.reload();
+    await expect(card).toBeVisible();
+    expect(await misfits(page), String(scale)).toEqual([]);
+    await button(page, 'Zurück').click();
+    await expect(page.getByText(`${name}, Tag 9`)).toBeVisible();
+    expect(await misfits(page), String(scale)).toEqual([]);
+    await settled(page);
+    await button(page, 'Spielstände').click();
+  }
 });
 
 test('without storage the guest mode starts only after a choice', async ({ page }) => {

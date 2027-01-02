@@ -556,4 +556,17 @@ Befunde des Prüfers für Regeln und Spielstände (fertig)
 - Die Kosten zu allen Ausgängen sind vorab bekannt (`costsTo`). Der einzige regelmäßig langsame Schritt, morgens um 8:48 Uhr mit 2 bis 7 ms, entfällt.
 - Eine Datei mit Hunderttausenden unbekannter Felder heißt jetzt „beschädigt“ statt „Speicher nicht erreichbar“.
 
-Als Nächstes: die Befunde des Prüfers für Oberfläche und Eingabe (Zurück-Taste, übersetzte Seite, Zoom, sehr niedrige Bildschirme), dann alle Tests, Messungen und eine neue Gegenlese.
+Befunde des Prüfers für Oberfläche und Eingabe (fertig)
+
+- Der einzige Absturz: Übersetzte Chrome die Seite, scheiterte React beim nächsten Verschwinden eines Textes. `index.html` lehnt das Übersetzen ab, und jeder Text, neben dem etwas kommt und geht, hat ein eigenes Element. `tests/e2e/outside.spec.ts` lässt einen Übersetzer trotzdem arbeiten und spielt weiter.
+- Zurück-Taste und Wischgeste tun dasselbe wie Escape (`src/app/visits.ts`, `input/step-back.ts`). Vorher verließ das dritte Zurück das Spiel ohne Frage. Beim Schließen oder Neuladen mit ungespeichertem Fortschritt fragt der Browser nach. Der Stick hält 24 px Abstand vom Rand, weil dort auf Android die Geste beginnt.
+- Zwei Finger vergrößern das Menü, aber nicht mehr das laufende Spiel (`input/zoom.ts`). Herunterziehen lädt die Seite nicht mehr neu.
+- Chrome lässt einem Handy im Querformat nur etwa 280 px Höhe. Dort stehen die Werte jetzt ohne Kurzwort und die Schrift wächst nur so weit, wie Platz ist. In noch kleineren Fenstern (geteilter Bildschirm, vergrößerte Systemschrift) schrumpft die ganze Anzeige, bis alle Knöpfe zu sehen sind. Die Größen aus GDD §15.5 sind unverändert. 640 × 276 gehört jetzt zu den Größen aller Layoutprüfungen, `display.spec.ts` prüft dazu acht kleinste Fenster.
+- Alle Fenster und Fußzeilen lassen Kameraaussparung und Gestenleiste frei.
+- Antwortet der Speicher länger als eine Sekunde nicht, steht das da (`use-lasting.ts`). Kommt das Bild nicht, gibt es einen Knopf zum Neuladen, der zuerst ins Menü führt.
+- Kleinere Mängel: Ein voller Speicher wird nur einmal gemeldet, lange Namen passen in die Liste der Spielstände, die Bestätigen-Taste der Handytastatur schließt sie.
+- Der Entwurf einer neuen Katze geht beim Neuladen weiterhin verloren. Das ist seit K05 so gewollt.
+- Neu für die Prüfung am eigenen Handy: `?bildrate` am Ende der Adresse zeigt Bilder je Sekunde, verspätete Bilder und die längste Pause der letzten Minute (`ui/rate.ts`). Nichts davon wird gespeichert oder gesendet.
+- Geprüft mit 1.838 Unit- und Integrationstests und allen 324 Browserfällen in Chrome unter `/clan-katzen/`, darunter die drei ganzen ersten Tage.
+
+Als Nächstes: alle Tests in jedem Browser, der hier läuft, die Messungen und eine neue Gegenlese aller Änderungen seit `20b3773`.

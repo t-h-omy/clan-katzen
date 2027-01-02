@@ -13,6 +13,7 @@ import type { Step, Tab } from '../ui/creator/steps.ts';
 import { STEPS } from '../ui/creator/steps.ts';
 import { GameScreen } from '../ui/game/GameScreen.tsx';
 import { Confirm } from '../ui/parts.tsx';
+import { PictureRate } from '../ui/PictureRate.tsx';
 import type { Problem, SlotCard } from '../ui/ports.ts';
 import { CatArtContext, SoundContext } from '../ui/ports.ts';
 import { Credits } from '../ui/start/Credits.tsx';
@@ -21,29 +22,31 @@ import { SlotChoice, Slots } from '../ui/start/Slots.tsx';
 import { FreshStart, Stumble, wordsOf } from '../ui/start/Stumble.tsx';
 import type { MenuTarget } from '../ui/start/TitleMenu.tsx';
 import { TitleMenu } from '../ui/start/TitleMenu.tsx';
+import { useLasting } from '../ui/use-lasting.ts';
 import type { CanvasHost, Mount } from './canvas-host.ts';
 import { createCatArt, createFrames } from './cat-art.ts';
 import { firstState, firstZones, prepareNext, startPlay } from './game.ts';
 import { listen } from './input/listen.ts';
 import { connectSound } from './input/page-sound.ts';
 import { guardPresses } from './input/presses.ts';
+import { stepBack } from './input/step-back.ts';
+import { holdZoom } from './input/zoom.ts';
 import type { PlayOptions, RunningPlay } from './play.ts';
 import { usePreferences } from './preferences.ts';
 import { createRoll, randomSeed } from './random.ts';
 import type { Route } from './routes.ts';
-import { go, swap, useRoute } from './routes.ts';
 import { download, useSlots } from './slots/use-slots.ts';
 import { MENU_SOUND } from './sound-view.ts';
+import type { Visits } from './visits.ts';
 
+/** With this in the address the page tells how evenly it draws. */
+const RATE = 'bildrate';
 const stepOf = (route: Route): Step | undefined => STEPS.find((step) => route === `new/${step}`);
 
 /** A slider that has not moved for so long, and that nobody holds, has found its place. */
 const HEARD_MS = 150;
 
-/**
- * Where a route leads right now. A reload keeps neither draft nor running game. Only its
- * menu ends a game, so the browser's back button cannot lose one.
- */
+/** Where a route leads right now. A reload keeps neither draft nor running game. */
 function resolveRoute(
   route: Route,
   now: { usable: boolean; draft: CreatorDraft; target: boolean; game: boolean },
@@ -60,10 +63,22 @@ function resolveRoute(
   return broken ? `new/${broken}` : route;
 }
 
-export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
+export function App({
+  host,
+  sound,
+  visits,
+}: {
+  host: CanvasHost;
+  sound: SoundPlayer;
+  visits: Visits;
+}) {
+  const { go, swap, goHome } = visits;
   const stageRef = useRef<HTMLDivElement>(null);
   const [picture, setPicture] = useState<'loading' | 'shown' | 'failed'>('loading');
+  /** Why there is no picture. */
+  const [pictureFault, setPictureFault] = useState('');
   const [frames] = useState(createFrames);
+  const [showsRate] = useState(() => new URLSearchParams(window.location.search).has(RATE));
   const [roll] = useState(() => createRoll(randomSeed()));
   const { preferences, reduced, change } = usePreferences();
   const { mode, store, slots, actions, refresh, playAsGuest, retry } = useSlots();
@@ -78,13 +93,22 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   const [cameFrom, setCameFrom] = useState<MenuTarget>();
   const [cancelling, setCancelling] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** An answer of the storage is still to come. */
+  const [isReading, setReading] = useState(false);
+  const isSlow = useLasting(isReading);
   const [problem, setProblem] = useState<Problem>();
-  const wanted = useRoute();
+  const wanted = useSyncExternalStore(visits.subscribe, visits.route);
+  const now = {
+    usable: mode !== 'denied',
+    draft,
+    target: target !== undefined,
+    game: game !== undefined,
+  };
   /** What the frame loop and the listeners read. */
-  const live = useRef({ game, bindings: preferences.bindings });
+  const live = useRef({ game, bindings: preferences.bindings, now });
   useEffect(() => {
-    live.current = { game, bindings: preferences.bindings };
-  }, [game, preferences.bindings]);
+    live.current = { game, bindings: preferences.bindings, now };
+  });
   /** Ends a game in the middle of whatever it was doing. Nobody knows what it would do next. */
   const halt = useCallback((error: unknown, isPicture = false) => {
     live.current.game?.dispose();
@@ -209,8 +233,10 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
       () => {
         if (active) setPicture('shown');
       },
-      () => {
-        if (active) setPicture('failed');
+      (error: unknown) => {
+        if (!active) return;
+        setPicture('failed');
+        setPictureFault(wordsOf(error));
       },
     );
     return () => {
@@ -235,22 +261,27 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     game?.configure(options);
   }, [game, options]);
   useEffect(() => (game ? listen(game, () => live.current.bindings) : undefined), [game]);
+  useEffect(() => (game ? holdZoom() : undefined), [game]);
   const art = useMemo(
     () => createCatArt(frames, { animated: !reduced, outline }),
     [frames, reduced, outline],
   );
 
-  const route = resolveRoute(wanted, {
-    usable: mode !== 'denied',
-    draft,
-    target: target !== undefined,
-    game: game !== undefined,
-  });
+  const route = resolveRoute(wanted, now);
   useEffect(() => {
-    if (route === wanted) return;
-    swap(route);
-    game?.back();
-  }, [route, wanted, game]);
+    if (route !== wanted) swap(route);
+  }, [route, wanted, swap]);
+  useEffect(
+    () =>
+      visits.watch({
+        isPlaying: () => live.current.game !== undefined,
+        resolve: (to) => resolveRoute(to, live.current.now),
+        onBack: () => {
+          if (live.current.game) stepBack(live.current.game);
+        },
+      }),
+    [visits],
+  );
 
   // Another tab may have changed the places since the last look.
   const listsSlots = route === 'menu' || route === 'slots' || route === 'new/slot';
@@ -270,6 +301,7 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     if (!store) return;
     game?.dispose();
     activeSlot.current = slotId;
+    const enter = game ? swap : go;
     const touch = lastPointer.current === 'touch';
     try {
       setGame(startPlay(state, { store, slotId, revision, options, touch, download }));
@@ -277,47 +309,60 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
       halt(error);
       return;
     }
-    go('game');
+    enter('game');
   };
   const leaveGame = (to: 'menu' | 'slots') => {
     game?.dispose();
     activeSlot.current = undefined;
     setGame(undefined);
-    swap(to);
+    goHome();
+    if (to === 'slots') go(to);
   };
   /** The slots screen offers damaged previous generations explicitly. */
   const leaveToSlots = async () => {
     await refresh();
     if (live.current.game === game) leaveGame('slots');
   };
+  /** What is in this place right now. Another tab may have played on since it was listed. */
+  const read = async (slotId: SlotId) => {
+    setReading(true);
+    try {
+      return await store?.inspect(slotId);
+    } catch {
+      return undefined;
+    } finally {
+      setReading(false);
+    }
+  };
   /** Loads only the save that the death screen has named. */
   const reloadCheckpoint = async (revision: number): Promise<boolean> => {
     const slot = activeSlot.current;
-    if (!store || !slot || !game) return false;
-    const read = await store.inspect(slot);
+    if (!slot || !game) return false;
+    const found = await read(slot);
     if (activeSlot.current !== slot || live.current.game !== game) return false;
-    if (read.status !== 'ready' || read.revision !== revision) return false;
-    play(slot, revision, read.envelope.payload);
+    if (found?.status !== 'ready' || found.revision !== revision) return false;
+    play(slot, revision, found.envelope.payload);
     return true;
   };
   /** After an error: the same game again from where it has been saved last. */
   const recover = async () => {
     const slot = activeSlot.current;
-    const read = slot && (await store?.inspect(slot).catch(() => undefined));
+    const found = slot && (await read(slot));
     setStumble(undefined);
-    if (slot && read?.status === 'ready') play(slot, read.revision, read.envelope.payload);
+    if (slot && found?.status === 'ready') play(slot, found.revision, found.envelope.payload);
     else go('slots');
   };
   const loading = useRef(false);
-  /** Loads what is in this place right now. Another tab may have played on since it was listed. */
   const loadSlot = async ({ slotId, status }: SlotCard) => {
     if (loading.current) return;
     loading.current = true;
-    const read = await store?.inspect(slotId).catch(() => undefined);
+    const from = visits.route();
+    const found = await read(slotId);
     loading.current = false;
-    if (live.current.game) return;
-    if (read && 'envelope' in read && read.status === status) {
-      play(slotId, read.revision, read.envelope.payload);
+    // Whoever has gone on to something else in the meantime no longer wants this.
+    if (live.current.game || visits.route() !== from) return;
+    if (found && 'envelope' in found && found.status === status) {
+      play(slotId, found.revision, found.envelope.payload);
       return;
     }
     // Only a look at the list can tell what has become of it.
@@ -335,7 +380,7 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   };
   const leaveCreator = () => {
     dropDraft();
-    swap('menu');
+    goHome();
   };
   const cancelCreator = () => {
     if (isDraftChanged(draft, offered)) setCancelling(true);
@@ -386,9 +431,6 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
       else go('new/slot');
     } else go(entry);
   };
-  const toMenu = () => {
-    swap('menu');
-  };
 
   const step = stepOf(route);
   /** The draft waits for the next time. */
@@ -396,12 +438,13 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     if (step === 'review') swap('new/difficulty');
     else if (step === 'difficulty') swap('new/name');
     else if (step === 'name') swap('new/fur');
-    else if (step === 'cat') toMenu();
+    else if (step === 'cat') goHome();
     else swap('new/cat');
   };
 
   let screen;
   if (stumble?.isPicture) screen = <FreshStart detail={stumble.detail} />;
+  else if (game && picture === 'failed') screen = <FreshStart detail={pictureFault} />;
   else if (stumble) {
     screen = (
       <Stumble detail={stumble.detail}>
@@ -453,7 +496,7 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
         guest={mode === 'guest'}
         onRetry={retry}
         onChoose={beginOn}
-        onCancel={toMenu}
+        onCancel={goHome}
       />
     );
   } else if (route === 'slots' && actions) {
@@ -464,13 +507,13 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
         guest={mode === 'guest'}
         onRetry={retry}
         onLoad={(card) => void loadSlot(card)}
-        onBack={toMenu}
+        onBack={goHome}
       />
     );
   } else if (route === 'settings') {
-    screen = <Settings preferences={preferences} onChange={change} onBack={toMenu} />;
+    screen = <Settings preferences={preferences} onChange={change} onBack={goHome} />;
   } else if (route === 'credits') {
-    screen = <Credits onBack={toMenu} />;
+    screen = <Credits onBack={goHome} />;
   } else if (route === 'game' && game) {
     screen = (
       <GameScreen
@@ -514,12 +557,17 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
           }}
         />
         {/* The game waits for the picture, which takes seconds on a slow line. */}
-        {game && picture !== 'shown' && (
-          <p className="stage-note" role={picture === 'failed' ? 'alert' : 'status'}>
-            {text(picture === 'failed' ? 'app.stageFailed' : 'app.stageLoading')}
+        {game && picture === 'loading' && (
+          <p className="stage-note" role="status">
+            {text('app.stageLoading')}
           </p>
         )}
         {screen}
+        {/* Starts anew with each game, so that it does not count what has been loaded before. */}
+        {showsRate && <PictureRate key={game ? 'game' : 'menu'} onFrame={frames.follow} />}
+        <p className="wait-note" role="status">
+          {isSlow && text('app.wait')}
+        </p>
         {cancelling && (
           <Confirm
             title={text('creator.cancelTitle')}

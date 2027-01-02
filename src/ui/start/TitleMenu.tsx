@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { text } from '../../game/content/de.ts';
 import type { SlotList } from '../ports.ts';
+import { ReloadButton } from './Stumble.tsx';
 
 export type MenuTarget = 'continue' | 'new' | 'slots' | 'settings' | 'credits';
 
@@ -88,7 +89,12 @@ export function TitleMenu(props: TitleMenuProps) {
         <h1>{text('app.title')}</h1>
         <p>{text('app.tagline')}</p>
       </header>
-      {props.stageFailed && <p role="alert">{text('app.stageFailed')}</p>}
+      {props.stageFailed && (
+        <section className="notice" role="alert">
+          <p>{text('app.stageFailed')}</p>
+          <ReloadButton />
+        </section>
+      )}
       {storage === 'denied' && (
         <section className="notice" aria-labelledby="denied">
           <h2 id="denied">{text('storage.deniedTitle')}</h2>

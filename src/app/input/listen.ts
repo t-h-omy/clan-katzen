@@ -118,6 +118,14 @@ export function listen(play: RunningPlay, bindings: () => Bindings): () => void 
     { signal },
   );
 
+  // Only a save point keeps what has been played, so the browser asks before it is lost.
+  window.addEventListener(
+    'beforeunload',
+    (event) => {
+      if (play.hasUnsaved() && !play.vitals().dead) event.preventDefault();
+    },
+    { signal },
+  );
   window.addEventListener('blur', play.leave, { signal });
   window.addEventListener('focus', play.comeBack, { signal });
   document.addEventListener(

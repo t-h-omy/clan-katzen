@@ -1,6 +1,6 @@
 # Decision register
 
-[GDD v1.1](design/GDD.md) governs product behavior. [Audit](design/GDD_REVIEW.md) records technical resolutions and rationale. The owner approved ADR 0001–0003 and recommendation O2 on 2026-12-29 in the assignment for K01–K12. O2 is the only adopted GDD amendment.
+[GDD v1.1](design/GDD.md) governs product behavior. [Audit](design/GDD_REVIEW.md) records technical resolutions and rationale. The owner approved ADR 0001–0003 and recommendation O2 on 2026-12-29 in the assignment for K01–K12. O2 and the three demands of 2027-01-02 are the only adopted GDD amendments.
 
 | Record | Decision | Status |
 |---|---|---|
@@ -8,6 +8,7 @@
 | [0002](adr/0002-time.md) | Calendar versus action time, continuous contacts | Accepted 2026-12-29 |
 | [0003](adr/0003-saves.md) | Two generations and stable commit barriers | Accepted 2026-12-29 |
 | [O2](design/GDD_REVIEW.md) | Tutorial: awake wait to evening after the report, no second meal for a fed cat, recoverable lesson supply, surplus spawn limits while the clock is held, explicit eating at full hunger | Accepted 2026-12-29 |
+| [Three demands](design/GDD.md#genehmigte-änderungen-nach-v11) | Children learn the game within its first minute, it never crashes, a mid-range Android phone keeps steady 60 pictures a second instead of at least 30 | Given by the owner 2027-01-02 |
 | [O1, O3–O5](design/GDD_REVIEW.md) | Creek, markers, event offers and predator assistance | Awaiting owner, needed from K13 |
 | [Publication](planning/DEPLOYMENT.md) | Explicit approval and rights clearance for distribution | Closed to publication |
 
@@ -49,6 +50,37 @@ For a new choice record the affected requirement, old and new behavior, alternat
 | Evidence | `tests/e2e/first-minute.spec.ts` counts the words and plays the minute by keys and thumbs, `tests/integration/ball-play.test.ts` measures the play alone. No child has tried it yet. |
 | Migration | Older saves of the first lesson keep what they have done, the play counts as done for everybody who has talked to the leader (`src/app/slots/play-defaults.ts`). |
 | Reviewer and status | Derived from the requirement by the creating agent, open to objection. Implemented 2027-01-02. |
+
+## Review of K01–K12 · The way back never costs a game
+
+| Field | Content |
+|---|---|
+| Requirement | Nothing that a child does by accident may lose its play. On Android a finger that comes in from the edge is the way back, and the stick lies near that edge. |
+| Before | The first way back opened the pause, the second closed it, the third left the page without a question and without a save. After a game the way back led through old pages of the menu. |
+| Now | The way back does what Esc does. A running game keeps up to four entries of its own in the history of the browser and renews them with the next press. Back in the menu the way back leaves the page at once. Whoever leaves with unsaved play is asked by the browser. |
+| Alternatives | A question of our own at every way back, or a save whenever the page is left. Browsers allow no window of ours at that moment, and GDD §18.1 rules out saving just because the app is closed. |
+| Rationale | Chrome passes over entries that a page adds without a press. That is why they come with a press in the game and never as an answer to the way back. |
+| Evidence | `tests/unit/visits.test.ts`, `tests/e2e/way-back.spec.ts`. The gesture itself and what Chrome does with its own button can only be tried on a phone. |
+| Migration | None. |
+| Reviewer and status | Found by a separate review agent, built by the creating agent. Implemented 2027-01-02. |
+
+## Review of K01–K12 · Smaller technical choices
+
+| Gap | Choice | Reason |
+|---|---|---|
+| Which pictures are drawn | All of them up to 100 a second, above that every second one | 60 that come steadily look calmer than 100 that come and go, and a phone that draws half as much stays cool and keeps its speed. |
+| When a step is seen | One picture later for the display around the world, at once for the world | Rules, world and display never fall into the same picture. |
+| Who paints the floor of a zone | A worker, or the page if there is none. Its pieces go straight to the graphics card. | It was the longest stop of all. |
+| Plants, rocks and fences | Drawn in rows from one picture that holds all small things | Hundreds of single objects cost more time than everything else in the picture. |
+| Size of the picture | The stage sets it itself, Phaser only draws | In three of four turns of a phone Phaser kept the old size, and without room it stopped for good. |
+| A graphics card that does not start or goes away | Two tries with it, one without it. If it goes away during play, the game waits for five seconds, then it saves where the rules allow it and offers a fresh start. | Phones take it away from pages in the background. |
+| An error in the middle of a game | The game ends with a page that loads the last save or leads to the menu. An error of the sound only ends the sound. | Nobody knows what a broken game would do next, least of all to a save. |
+| A fresh start of the page | Always leads to the menu first | Otherwise a page that fails would be opened again and again. |
+| Translation by the browser | Refused for the whole page, and every piece of text has an element of its own | The words are German by design, and a translator that moves pieces of text made React fail while it took them away. |
+| Two fingers | Enlarge the menu, never a running game | In the game they belong to stick and buttons. Whoever came in enlarged saw a part of it and found no way out. |
+| Windows smaller than those of GDD §15.5 | Below 360 px of height shorter values and smaller letters, below about 450 × 360 px the whole display shrinks | On a divided screen buttons lay outside the window. The sizes of the GDD stay as they are. |
+| A storage that does not answer | After one second a note says so, after ten the try counts as failed | Before, the game stood still for up to ten seconds without a word. |
+| How evenly a phone draws | `?bildrate` at the end of the address shows it in a corner | Nobody here has a phone to measure with. Nothing of it is stored or sent. |
 
 ## K10 · The naming of T01 counts during the first walk
 

@@ -962,8 +962,9 @@ export function createPlay({
       publish();
     },
     back() {
-      // A talk has its own way out. Everything else can wait below the pause menu.
-      if (panels.at(-1) === 'talk') close('talk');
+      // These have a way out of their own. Everything else can wait below the pause menu.
+      const top = panels.at(-1);
+      if (top === 'talk' || top === 'settings') close(top);
       else open('pause');
     },
     comeBack() {

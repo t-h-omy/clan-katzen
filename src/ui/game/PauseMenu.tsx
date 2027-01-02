@@ -3,7 +3,7 @@ import { text } from '../../game/content/de.ts';
 import { SilentNote } from '../parts.tsx';
 import { Panel } from './Panel.tsx';
 import type { Panel as PanelId, Play, PlayView } from './port.ts';
-import { useExport, useLeaving } from './saving.tsx';
+import { troubleOf, useExport, useLeaving } from './saving.tsx';
 import { useBrief } from './use-play.ts';
 
 const SAVED_MS = 1000;
@@ -94,10 +94,7 @@ export function PauseMenu({
           {status}
         </p>
         <p role="alert" className="problem">
-          {save === 'unsaved' &&
-            problem &&
-            `${text('pause.unsaved')} ${text(`problem.${problem}`)}`}
-          {exported && exported !== 'done' && text(`problem.${exported}`)}
+          {troubleOf(save === 'unsaved' ? problem : undefined, exported)}
         </p>
       </Panel>
       {question}

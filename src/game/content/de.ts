@@ -6,6 +6,7 @@ export const de = {
   'app.tagline': 'Ein Leben im Wald, Tag für Tag.',
   'app.stageFailed': 'Die Grafik konnte nicht starten. Lade die Seite neu.',
   'app.stageLoading': 'Der Wald wird geladen …',
+  'app.wait': 'Einen Moment noch …',
   'menu.continue': 'Fortsetzen',
   'menu.continueWith': '{name}, Tag {day}',
   'menu.continueEmpty': 'Noch kein Spielstand vorhanden.',
@@ -43,6 +44,9 @@ export const de = {
   'stumble.fresh': 'Im Spiel ist etwas schiefgegangen. Lade die Seite neu, dann geht es weiter.',
   'stumble.reload': 'Seite neu laden',
   'stumble.detail': 'Für die Fehlersuche: {detail}',
+
+  'rate.now': '{count} Bilder in der Sekunde',
+  'rate.minute': 'Letzte Minute: {late} zu spät, längste Pause {ms} ms',
 
   'storage.introTitle': 'Deine Spielstände',
   'storage.intro':
@@ -453,6 +457,7 @@ export const de = {
   'pause.unsaved': 'Nicht gespeichert.',
   'pause.emergency': 'Notexport',
   'pause.exported': 'Die Datei wurde erstellt.',
+  'pause.exportFailed': 'Die Datei konnte nicht erstellt werden.',
   'pause.leaveTitle': 'Ohne Speichern beenden?',
   'pause.leaveText': 'Alles seit dem letzten Speichern geht verloren.',
   'pause.leave': 'Beenden',

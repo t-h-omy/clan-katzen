@@ -119,6 +119,8 @@ export async function sleepTillMorning(page: Page, state: GameState, key: 'Enter
 export const SIZES = [
   [360, 640],
   [640, 360],
+  // What the browser of a small phone on its side leaves below its address bar.
+  [640, 276],
   [800, 600],
   [1280, 720],
   [1920, 1080],
@@ -129,9 +131,12 @@ export const setScale = (page: Page, scale: number) =>
     localStorage.setItem('clan-katzen.preferences', JSON.stringify({ scale: value }));
   }, scale);
 
-/** What sticks out sideways, is cut off or too small to press. */
-export const misfits = (page: Page) =>
-  page.evaluate(() => {
+/**
+ * What sticks out sideways, is cut off or too small to press. Thumbs need more room while the
+ * world moves.
+ */
+export const misfits = (page: Page, inGame = 56) =>
+  page.evaluate((thumb) => {
     const found: string[] = [];
     const parts =
       'button, .option, input, h1, h2, h3, h4, p, li, dialog, .content, .panel-content, ' +
@@ -149,14 +154,13 @@ export const misfits = (page: Page) =>
       if (isCutOff && getComputedStyle(element).overflowY === 'hidden')
         found.push(`${name} cannot scroll`);
       const target = element.matches('button, .option, input[type=text]');
-      // Thumbs need more room while the world moves.
-      const least = element.closest('.hud, .turn-hint') ? 56 : 44;
+      const least = element.closest('.hud, .turn-hint') ? thumb : 44;
       if (target && Math.min(box.width, box.height) < least - 0.1) found.push(`${name} small`);
     }
     const footer = document.querySelector('.screen > footer')?.getBoundingClientRect();
     if (footer && footer.bottom > innerHeight + 1) found.push('footer outside');
     return found;
-  });
+  }, inGame);
 /** Buttons on top that cannot be scrolled to or lie under something else. */
 export const unreachable = (page: Page) =>
   page.evaluate(() => {

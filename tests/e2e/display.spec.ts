@@ -5,8 +5,20 @@ import { Camera } from '../../src/game/presentation/world/camera.ts';
 import { compileGrid, isSolid } from '../../src/game/world/grid.ts';
 import { coversOf, LASTING } from '../../src/ui/game/covers.ts';
 import { ZOOMS } from '../../src/ui/ports.ts';
+import { lessonStep } from '../fixtures/hunt.ts';
 import { homeAt, lessonAt } from '../fixtures/lesson.ts';
-import { button, dialog, importSave, saveOf, SCALES, settled } from './helpers.ts';
+import { loaded } from '../fixtures/loaded.ts';
+import {
+  button,
+  dialog,
+  importSave,
+  misfits,
+  overlaps,
+  saveOf,
+  SCALES,
+  settled,
+  unreachable,
+} from './helpers.ts';
 import { start, taskOf } from './steering.ts';
 import { test } from './test.ts';
 
@@ -37,6 +49,9 @@ const SHORT_SCREENS = [
 ] as const;
 /** Lower still: phones with the bar of the browser, and windows just high enough for the rest. */
 const LOW_SCREENS = [
+  [640, 276],
+  [740, 290],
+  [780, 280],
   [640, 320],
   [740, 304],
   [844, 308],
@@ -45,6 +60,18 @@ const LOW_SCREENS = [
   [1024, 500],
   [1280, 481],
   [1920, 481],
+] as const;
+
+/** Two apps side by side, large letters of the system, and the outside of a folding phone. */
+const TINY_SCREENS = [
+  [412, 381],
+  [360, 324],
+  [452, 320],
+  [395, 280],
+  [320, 480],
+  [277, 615],
+  [569, 223],
+  [700, 223],
 ] as const;
 
 /** Every tile of the first day to which a cat can walk from here. */
@@ -172,6 +199,40 @@ test('the task looks the same above every button and always says how far it is',
       expect(alone?.isWhole, where).toBe(true);
       expect(crowded, where).toEqual([alone, alone]);
     }
+  }
+});
+
+test.describe('in the smallest windows', () => {
+  test.use({ hasTouch: true });
+  const full = () => {
+    const state = loaded('pile', 5, 700);
+    state.world.target = { zone: 'sand' };
+    return state;
+  };
+  for (const [what, state] of [
+    ['a lesson with a talk', lessonAt('report')],
+    ['a wanted scent', lessonStep('T02', 'scent')],
+    ['the jump after the ball', lessonAt('pounce')],
+    ['an own mark and a full bag', full()],
+  ] as const) {
+    test(`everything stays on the screen and beside each other, with ${what}`, async ({ page }) => {
+      await start(page, state);
+      await page.touchscreen.tap(200, 12);
+      await expect(page.locator('.stick')).toBeVisible();
+      // The names of places and other messages come and go.
+      await expect(page.locator('.banner:not(:empty)')).toHaveCount(0);
+      for (const [width, height] of TINY_SCREENS) {
+        await page.setViewportSize({ width, height });
+        for (const scale of SCALES) {
+          await setLetters(page, scale);
+          const where = `${String(width)}×${String(height)} at ${String(scale)} %`;
+          expect(await overlaps(page), where).toEqual([]);
+          expect(await unreachable(page), where).toEqual([]);
+          // All of it is smaller there, but never so small that no finger could hit it.
+          expect(await misfits(page, 33), where).toEqual([]);
+        }
+      }
+    });
   }
 });
 

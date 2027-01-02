@@ -136,8 +136,9 @@ export function Pieces({
             <div className="piece">
               <h4>{thingName(item.kind)}</h4>
               <p className={isOld ? 'age old' : 'age'}>
-                {portionText(item.remainingPortions)}, {isOld && <Icon name="clock" />}
-                {text(isOld ? 'bag.old' : 'bag.fresh')}
+                <span>{portionText(item.remainingPortions)}, </span>
+                {isOld && <Icon name="clock" />}
+                <span>{text(isOld ? 'bag.old' : 'bag.fresh')}</span>
               </p>
             </div>
             <div className="actions">{actions(item)}</div>
