@@ -1,13 +1,17 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { atDen } from '../fixtures/den.ts';
 import {
   button,
   createCat,
   expectGame,
   fillDisk,
   heading,
+  importSave,
   misfits,
   openCreator,
+  openQuick,
+  saveOf,
   SCALES,
   setScale,
   settled,
@@ -32,6 +36,124 @@ async function leaveWithoutSaving(page: Page) {
   await confirm.getByRole('button', { name: 'Beenden', exact: true }).click();
   await expect(heading(page, 'Clan-Katzen')).toBeVisible();
 }
+const nameOf = (page: Page) => page.getByLabel('Name', { exact: true });
+/** A radio lies below its picture. */
+const option = (page: Page, group: string, name: string) =>
+  page.getByRole('group', { name: group }).getByRole('radio', { name, exact: true });
+
+test('two presses lead into the first game', async ({ page }) => {
+  await page.goto('./');
+  const entries = page.getByRole('navigation', { name: 'Hauptmenü' }).getByRole('button');
+  await expect(entries.first()).toHaveText('Neues Spiel');
+  await expect(entries.first()).toBeEnabled();
+  await expect(button(page, 'Fortsetzen')).toBeDisabled();
+  await entries.first().click();
+  await expect(heading(page, 'Deine Katze')).toBeFocused();
+  const prefix = await nameOf(page).inputValue();
+  expect(prefix).not.toBe('');
+  await settled(page);
+  await button(page, 'Los geht’s!').click();
+  await expectGame(page, `${prefix}pfote`);
+  await page.reload();
+  await expect(page.getByText(`${prefix}pfote, Tag 1`)).toBeVisible();
+  // From now on going on comes first.
+  await expect(entries.first()).toHaveText('Fortsetzen');
+});
+
+test('the short way changes look and name, and keeps the cat for the next time', async ({
+  page,
+}) => {
+  await openQuick(page);
+  const cat = page.getByRole('img', { name: /^Vorschau deiner Katze/ });
+  await option(page, 'Muster', 'Getigert').check({ force: true });
+  // White stripes on white fur would be gone. Another color takes their place.
+  await option(page, 'Fell', 'Weiß').check({ force: true });
+  await option(page, 'Augen', 'Blau').check({ force: true });
+  await expect(cat).toHaveAccessibleName('Vorschau deiner Katze: Weiß, Getigert');
+  await nameOf(page).fill('mondPFOTE');
+  await nameOf(page).press('Enter');
+  await expect(nameOf(page)).toHaveValue('Mond');
+  await expect(button(page, 'Los geht’s!')).toBeFocused();
+  // The press that ends the name does not begin the game as well.
+  await settled(page);
+  await expect(heading(page, 'Deine Katze')).toBeVisible();
+  await button(page, 'Zurück').click();
+  await expect(heading(page, 'Clan-Katzen')).toBeVisible();
+  await settled(page);
+  await button(page, 'Neues Spiel').click();
+  await expect(nameOf(page)).toHaveValue('Mond');
+  await expect(cat).toHaveAccessibleName('Vorschau deiner Katze: Weiß, Getigert');
+  await settled(page);
+  await button(page, 'Mehr einstellen').click();
+  await expect(option(page, 'Musterfarbe', 'Schwarz')).toBeChecked();
+  await page.getByRole('tab', { name: 'Gesicht' }).click();
+  await expect(option(page, 'Linkes Auge', 'Blau')).toBeChecked();
+  await expect(option(page, 'Rechtes Auge', 'Blau')).toBeChecked();
+  await settled(page);
+  await button(page, 'Zurück').click();
+  await settled(page);
+  await button(page, 'Los geht’s!').click();
+  await expectGame(page, 'Mondpfote');
+});
+
+test('on the short way a name is refused at once, and a dice helps', async ({ page }) => {
+  await openQuick(page);
+  const before = await stored(page);
+  const offered = await nameOf(page).inputValue();
+  await button(page, 'Name würfeln').click();
+  await expect(nameOf(page)).not.toHaveValue(offered);
+  for (const [bad, reason] of [
+    ['', 'Die Vorsilbe braucht 2 bis 16 Buchstaben.'],
+    ['Hasel', 'So heißt schon eine Katze im Wald.'],
+  ] as const) {
+    await nameOf(page).fill(bad);
+    await settled(page);
+    await button(page, 'Los geht’s!').click();
+    await expect(nameOf(page)).toBeFocused();
+    await expect(page.getByText(reason)).toBeVisible();
+  }
+  expect(await stored(page)).toBe(before);
+});
+
+test('a new game takes the first free place and asks only if there is none', async ({ page }) => {
+  const save = await saveOf(atDen(3, 600));
+  await importSave(page, save, 1);
+  await importSave(page, save, 3);
+  await openQuick(page);
+  await nameOf(page).fill('Mond');
+  await settled(page);
+  await button(page, 'Los geht’s!').click();
+  await expectGame(page, 'Mondpfote');
+  await page.reload();
+  await settled(page);
+  await button(page, 'Spielstände').click();
+  await expect(page.getByRole('listitem').nth(1)).toContainText('Mondpfote');
+  await settled(page);
+  await button(page, 'Zurück').click();
+  await settled(page);
+  await button(page, 'Neues Spiel').click();
+  await expect(heading(page, 'Wähle einen Platz')).toBeVisible();
+  await settled(page);
+  await button(page, 'Ersetzen, Platz 3').click();
+  await settled(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Ersetzen' }).click();
+  await nameOf(page).fill('Nebel');
+  // A full disk changes nothing, and the draft waits for the next try.
+  const before = await stored(page);
+  await fillDisk(page);
+  await settled(page);
+  await button(page, 'Los geht’s!').click();
+  await expect(page.getByRole('alert')).toContainText('Der Speicher ist voll');
+  await expect(nameOf(page)).toHaveValue('Nebel');
+  expect(await stored(page)).toBe(before);
+  await page.evaluate(() => {
+    (window as unknown as { full: boolean }).full = false;
+  });
+  await settled(page);
+  await button(page, 'Erneut versuchen').click();
+  await expectGame(page, 'Nebelpfote');
+});
+
 test('a new cat is saved once, survives a reload and can be continued', async ({ page }) => {
   await createCat(page, 'Mond');
   await page.reload();
@@ -129,11 +251,12 @@ test('a double click leads on or back by one step only', async ({ page }) => {
 
 test('back keeps the draft and cancel asks before it is lost', async ({ page }) => {
   await openCreator(page);
-  await toReview(page, 'Mond');
+  // No dice gives this name. One that has been offered would not be a change.
+  await toReview(page, 'Ähren');
   await button(page, 'Zurück').click();
   await settled(page);
   await button(page, 'Zurück').click();
-  await expect(page.getByLabel('Vorsilbe')).toHaveValue('Mond');
+  await expect(page.getByLabel('Vorsilbe')).toHaveValue('Ähren');
   await settled(page);
   await button(page, 'Abbrechen').click();
   const dialog = page.getByRole('dialog');
@@ -150,10 +273,7 @@ test('back keeps the draft and cancel asks before it is lost', async ({ page }) 
 test('a full disk keeps the draft and the old save, retry works', async ({ page }) => {
   await createCat(page, 'Mond');
   await leaveWithoutSaving(page);
-  await button(page, 'Neues Spiel').click();
-  await button(page, 'Ersetzen, Platz 1').click();
-  await settled(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Ersetzen' }).click();
+  await openCreator(page);
   await toReview(page, 'Nebel');
   const before = await stored(page);
   await fillDisk(page);
@@ -183,8 +303,8 @@ test('the whole way works with the keyboard alone', async ({ page, browserName }
   await expect(button(page, 'Neues Spiel')).toBeEnabled();
   await reach('Neues Spiel');
   await page.keyboard.press('Enter');
-  await expect(heading(page, 'Wähle einen Platz')).toBeFocused();
-  await reach('Hier beginnen, Platz 1');
+  await expect(heading(page, 'Deine Katze')).toBeFocused();
+  await reach('Mehr einstellen');
   await page.keyboard.press('Enter');
   const tab = page.getByRole('tab', { name: 'Fell' });
   for (let presses = 0; presses < 20; presses += 1) {
@@ -296,13 +416,17 @@ test.describe('touch', () => {
   test('the whole way works with taps alone', async ({ page }) => {
     await page.goto('./');
     await button(page, 'Neues Spiel').tap();
-    await button(page, 'Hier beginnen, Platz 1').tap();
+    await page.getByRole('radio', { name: 'Blau' }).locator('..').tap();
+    await expect(page.getByRole('radio', { name: 'Blau' })).toBeChecked();
+    await settled(page);
+    await button(page, 'Mehr einstellen').tap();
     await page.getByRole('radio', { name: 'Getigert' }).locator('..').tap();
     await expect(page.getByRole('radio', { name: 'Getigert' })).toBeChecked();
     await page.getByRole('tab', { name: 'Name' }).tap();
+    const offered = await page.getByLabel('Vorsilbe').inputValue();
     await button(page, 'Name würfeln').tap();
+    await expect(page.getByLabel('Vorsilbe')).not.toHaveValue(offered);
     const prefix = await page.getByLabel('Vorsilbe').inputValue();
-    expect(prefix).not.toBe('');
     await button(page, 'Weiter').tap();
     await expect(heading(page, 'Schwierigkeit')).toBeVisible();
     await settled(page);
@@ -374,8 +498,10 @@ for (const [width, height] of SIZES) {
       await button(page, 'Zurück').click();
       await settled(page);
       await button(page, 'Neues Spiel').click();
+      await expect(button(page, 'Los geht’s!')).toBeVisible();
+      await check();
       await settled(page);
-      await button(page, 'Hier beginnen, Platz 1').click();
+      await button(page, 'Mehr einstellen').click();
       for (const tab of ['Fell', 'Gesicht', 'Körper', 'Name']) {
         await page.getByRole('tab', { name: tab }).click();
         await check();

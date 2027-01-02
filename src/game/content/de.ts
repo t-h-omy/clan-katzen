@@ -107,6 +107,9 @@ export const de = {
   'problem.empty': 'Auf diesem Platz liegt kein lesbarer Spielstand.',
 
   'creator.catTitle': 'Deine Katze',
+  'creator.eyes': 'Augen',
+  'creator.more': 'Mehr einstellen',
+  'creator.go': 'Los geht’s!',
   'creator.nameTitle': 'Name und Anrede',
   'creator.difficultyTitle': 'Schwierigkeit',
   'creator.reviewTitle': 'Übersicht',

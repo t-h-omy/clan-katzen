@@ -31,11 +31,19 @@ export async function pressEarly(panel: Locator, press: () => Promise<void>) {
   });
 }
 
-export async function openCreator(page: Page, slot = 1) {
+/** The short way into a new game. It takes the first free place. */
+export async function openQuick(page: Page) {
   await page.goto('./');
   await button(page, 'Neues Spiel').click();
-  await button(page, `Hier beginnen, Platz ${String(slot)}`).click();
-  await expect(heading(page, 'Deine Katze')).toBeVisible();
+  await expect(button(page, 'Los geht’s!')).toBeVisible();
+}
+/** Everything that can be chosen for the cat. */
+export async function openCreator(page: Page) {
+  await openQuick(page);
+  // The next press may hit the same spot. This soon it would count as half of a double press.
+  await settled(page);
+  await button(page, 'Mehr einstellen').click();
+  await expect(page.getByRole('tab', { name: 'Fell' })).toBeVisible();
 }
 export async function toReview(page: Page, name: string) {
   await page.getByRole('tab', { name: 'Name' }).click();
@@ -58,9 +66,10 @@ export async function expectGame(page: Page, name: string) {
   await expect(button(page, 'Pause')).toBeEnabled();
 }
 export async function createCat(page: Page, name: string) {
-  await openCreator(page);
-  await toReview(page, name);
-  await button(page, 'Ausbildung beginnen').click();
+  await openQuick(page);
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await settled(page);
+  await button(page, 'Los geht’s!').click();
   await expectGame(page, `${name}pfote`);
 }
 /** Writes fail with a full disk until the page sets `full` to false. */

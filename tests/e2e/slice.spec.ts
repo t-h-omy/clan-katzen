@@ -455,8 +455,8 @@ test('the first day is played with nothing but the keyboard', async ({ page, bro
   await page.goto('./');
   await expect(button(page, 'Neues Spiel')).toBeEnabled();
   await hands.choose(button(page, 'Neues Spiel'));
-  await hands.choose(button(page, 'Hier beginnen, Platz 1'));
   await expect(heading(page, 'Deine Katze')).toBeVisible();
+  await hands.choose(button(page, 'Mehr einstellen'));
   await tabTo(page, page.getByRole('tab', { name: 'Fell' }));
   await page.keyboard.press('End');
   await expect(page.getByRole('tab', { name: 'Name' })).toBeFocused();

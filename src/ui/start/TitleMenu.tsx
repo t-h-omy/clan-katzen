@@ -23,6 +23,8 @@ export function TitleMenu(props: TitleMenuProps) {
   const last = slots.kind === 'ready' ? slots.last : undefined;
   const usable = storage === 'durable' || storage === 'guest';
   const waiting = storage === 'opening' || (usable && slots.kind === 'loading');
+  /** Nobody has played here yet. Then the way into the first game comes first. */
+  const isFirst = usable && slots.kind === 'ready' && !last;
 
   const returned = useRef(false);
   useEffect(() => {
@@ -42,9 +44,11 @@ export function TitleMenu(props: TitleMenuProps) {
     reason = text('menu.continueWith', { name: player.currentName, day });
   } else if (last) reason = text('menu.continueOlder');
 
-  const entry = (target: MenuTarget, disabled = false) => (
+  const entry = (target: MenuTarget, disabled = false, isMain = false) => (
     <button
+      key={target}
       type="button"
+      className={isMain ? 'primary' : undefined}
       data-entry={target}
       disabled={disabled}
       onClick={() => {
@@ -53,6 +57,29 @@ export function TitleMenu(props: TitleMenuProps) {
     >
       {text(`menu.${target}`)}
     </button>
+  );
+
+  // Ready only once its place is certain, so that it never moves below a finger.
+  const begin = entry('new', !usable || waiting, isFirst);
+  const resume = (
+    <button
+      key="continue"
+      type="button"
+      className={isFirst ? undefined : 'primary'}
+      data-entry="continue"
+      disabled={!last}
+      aria-describedby={reason ? 'continue-reason' : undefined}
+      onClick={() => {
+        onSelect('continue');
+      }}
+    >
+      {text('menu.continue')}
+    </button>
+  );
+  const why = (
+    <p key="why" id="continue-reason">
+      {reason}
+    </p>
   );
 
   return (
@@ -85,26 +112,13 @@ export function TitleMenu(props: TitleMenuProps) {
         </section>
       )}
       <nav ref={menu} className="menu" aria-label={text('common.mainMenu')}>
-        <button
-          type="button"
-          className="primary"
-          data-entry="continue"
-          disabled={!last}
-          aria-describedby={reason ? 'continue-reason' : undefined}
-          onClick={() => {
-            onSelect('continue');
-          }}
-        >
-          {text('menu.continue')}
-        </button>
-        <p id="continue-reason">{reason}</p>
-        {entry('new', !usable)}
+        {isFirst ? [begin, resume, why] : [resume, why, begin]}
         {entry('slots', !usable)}
         {entry('settings')}
         {entry('credits')}
       </nav>
       {storage === 'durable' && !props.introSeen && (
-        <section className="notice" aria-labelledby="intro">
+        <section className="notice calm" aria-labelledby="intro">
           <h2 id="intro">{text('storage.introTitle')}</h2>
           <p>{text('storage.intro')}</p>
           <button type="button" onClick={props.onIntroSeen}>

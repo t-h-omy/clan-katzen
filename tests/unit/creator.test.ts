@@ -10,6 +10,8 @@ import {
   parseName,
   rollAppearance,
   rollPrefix,
+  suggestedDraft,
+  withVisibleCoat,
 } from '../../src/game/core/creator.ts';
 
 describe('parseName', () => {
@@ -52,6 +54,27 @@ describe('creator draft', () => {
     expect(isAppearance(draft.appearance)).toBe(true);
   });
 
+  it('suggests a name of its own each time and leaves the rest as it is', () => {
+    const roll = createRoll(7);
+    const drafts = Array.from({ length: 40 }, () => suggestedDraft(PREFIXES, CAST_NAMES, roll));
+    for (const draft of drafts) {
+      expect(parseName(draft.name, CAST_NAMES).ok).toBe(true);
+      expect({ ...draft, name: '' }).toEqual(emptyDraft());
+    }
+    expect(new Set(drafts.map(({ name }) => name)).size).toBeGreaterThan(10);
+  });
+
+  it('makes a pattern visible and changes nothing else', () => {
+    const look = { ...DEFAULT_APPEARANCE, pattern: 'tabby', patternColor: 'gray' } as const;
+    expect(isCoatVisible(look)).toBe(false);
+    expect(withVisibleCoat(look)).toEqual({ ...look, patternColor: 'black' });
+    const fine = { ...look, patternColor: 'ginger' } as const;
+    expect(withVisibleCoat(fine)).toEqual(fine);
+    // Without a pattern its color waits for the next one.
+    const solid = { ...look, pattern: 'solid' } as const;
+    expect(withVisibleCoat(solid)).toEqual(solid);
+  });
+
   it('rejects unknown, missing and extra appearance fields', () => {
     expect(isAppearance({ ...DEFAULT_APPEARANCE, body: 'huge' })).toBe(false);
     expect(isAppearance({ ...DEFAULT_APPEARANCE, patternColor: 'tortoiseshell' })).toBe(false);
@@ -87,18 +110,14 @@ describe('rolls', () => {
 
 describe('isDraftChanged', () => {
   it('sees every kind of change', () => {
-    const draft = emptyDraft();
-    expect(isDraftChanged(draft)).toBe(false);
-    expect(isDraftChanged({ ...draft, name: 'Mond' })).toBe(true);
-    expect(isDraftChanged({ ...draft, address: 'female' })).toBe(true);
-    expect(
-      isDraftChanged({ ...draft, appearance: { ...draft.appearance, rightEye: 'blue' } }),
-    ).toBe(true);
-    expect(
-      isDraftChanged({
-        ...draft,
-        settings: { ...draft.settings, aimAssist: !draft.settings.aimAssist },
-      }),
-    ).toBe(true);
+    const start = { ...emptyDraft(), name: 'Nebel' };
+    const isChanged = (part: Partial<typeof start>) => isDraftChanged({ ...start, ...part }, start);
+    expect(isChanged({})).toBe(false);
+    expect(isChanged({ name: 'Mond' })).toBe(true);
+    expect(isChanged({ name: '' })).toBe(true);
+    expect(isChanged({ address: 'female' })).toBe(true);
+    expect(isChanged({ appearance: { ...start.appearance, rightEye: 'blue' } })).toBe(true);
+    const aimAssist = !start.settings.aimAssist;
+    expect(isChanged({ settings: { ...start.settings, aimAssist } })).toBe(true);
   });
 });

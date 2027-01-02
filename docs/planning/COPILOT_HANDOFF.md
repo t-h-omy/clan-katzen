@@ -521,4 +521,12 @@ Tempo (fertig, Schlussmessung folgt)
 
 Prüfungen dieses Abschnitts: Lint mit Abhängigkeitsregeln, Format, Typen und Inhalte bestanden. Vitest bestand mit 87 Dateien und 1.727 Tests, Playwright mit installiertem Chrome in 246 von 246 Fällen gegen `/clan-katzen/` und den Entwicklungsserver, darunter die drei ganzen ersten Tage. Firefox, Softwaregrafik und die andere Basis folgen mit dem Schlusslauf.
 
-Als Nächstes: kurzer Start ohne Umwege, eine spielerische erste Minute mit einem Moosball in T01, die Befunde der drei getrennten Prüfer, dann alle Tests, Messungen und eine neue Gegenlese.
+Kurzer Start (fertig)
+
+- Vom Titel ins erste Spiel genügen zwei Drücke: „Neues Spiel“ und „Los geht’s!“. Vorher waren es sechs Seiten mit rund 290 Wörtern.
+- Die Seite „Deine Katze“ (`QuickStep.tsx`, Route `new/cat`) zeigt eine fertige Katze mit Namen. Fell, Muster und Augen werden mit Bildern gewählt, Name und Katze lassen sich würfeln. „Mehr einstellen“ führt in den bisherigen Editor mit Reitern, Schwierigkeit und Übersicht. Zurück behält die Katze.
+- Der Vorschlag kommt aus `suggestedDraft`. GDD §4.1.2 schließt einen erzwungenen Zufallsnamen aus. Dieser lässt sich im selben Feld ersetzen. `isDraftChanged` vergleicht mit dem Vorschlag, damit ohne Änderung niemand beim Abbrechen gefragt wird.
+- Ohne Spielstand steht „Neues Spiel“ groß und zuerst. Genommen wird der erste freie Platz. Gibt es keinen, fragt die Platzwahl wie bisher.
+- Geprüft mit 23 Browserfällen des Editors, darunter vier neuen, mit Start, Fehlerseite und erster Lektion (zusammen 104) und dem ganzen ersten Tag mit der Tastatur.
+
+Als Nächstes: die Befunde des Prüfers für Bild, Ton und WebGL, eine spielerische erste Minute mit einem Moosball in T01, die Befunde der beiden anderen Prüfer, dann alle Tests, Messungen und eine neue Gegenlese.

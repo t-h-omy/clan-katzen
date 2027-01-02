@@ -44,13 +44,13 @@ One row per asset or generated family, required before import by the [asset mani
 
 | Field | Value |
 |---|---|
-| Revision | 4: nose, wind, scents and a ring for interacting added |
+| Revision | 5: a dice for a random name and a random cat added |
 | Creator | Written as vector paths for this project by Claude, commissioned by @t-h-omy |
 | Source | `src/ui/game/icons.tsx`, no icon set or third-party material |
-| Created | 2026-12-29, extended 2026-12-31 and 2027-01-01 |
+| Created | 2026-12-29, extended 2026-12-31, 2027-01-01 and 2027-01-02 |
 | License, rights and scope | As for the world pictures |
-| Review | Self-review by the creating agent on 2027-01-01. Owner review open |
-| Source checksum | `c4a0a1c2ae75e68b0b8cb5fc76b35b2318b52c19ee5c30f6784d891539c54480` |
+| Review | Self-review by the creating agent on 2027-01-02. Owner review open |
+| Source checksum | `47f693559dc7d64bb569266edc12f12dab85a259610c3cc298acd5bf349d09ae` |
 
 ## SCREENS: title picture and maps
 

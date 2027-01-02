@@ -38,6 +38,11 @@ export function Screen({
   );
 }
 
+/** A color to choose. */
+export const Swatch = ({ background }: { background: string }) => (
+  <span className="swatch-color" style={{ background }} />
+);
+
 export interface Choice<T extends string | number> {
   value: T;
   label: string;
@@ -56,12 +61,12 @@ export function Choices<T extends string | number>({
   kind = 'plain',
   note,
 }: {
-  legend: string;
+  legend: ReactNode;
   choices: readonly Choice<T>[];
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
-  kind?: 'plain' | 'swatch' | 'tile' | 'card';
+  kind?: 'plain' | 'swatch' | 'tile' | 'card' | 'picture';
   note?: string | undefined;
 }) {
   const id = useId();

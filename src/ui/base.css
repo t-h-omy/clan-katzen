@@ -187,8 +187,15 @@ h1:focus-visible {
 }
 
 .title h1 {
-  font-size: clamp(2.25rem, 9vw, 4.5rem);
+  font-size: clamp(2.25rem, min(9vw, 14vh), 4.5rem);
   line-height: 1.1;
+}
+
+/* The one way on that everybody takes. */
+.menu .primary,
+.screen > footer .go {
+  min-height: 56px;
+  font-size: 1.25rem;
 }
 
 .menu,
@@ -206,6 +213,17 @@ h1:focus-visible {
 
 .title .notice {
   text-align: start;
+}
+
+/* Good to know, but it must not draw the eye away from the menu. */
+.notice.calm {
+  border-width: 1px;
+  border-color: var(--line);
+  background: var(--veil);
+}
+
+.calm h2 {
+  font-size: 1rem;
 }
 
 .screen {
@@ -501,6 +519,149 @@ canvas:is(.cat, .portrait) {
   min-width: 0;
 }
 
+/* The short way: the cat on one side, rows of pictures on the other, and the big button. */
+.quick .content > :not(dialog) {
+  width: min(100%, 64rem);
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.quick-cat,
+.quick-look {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+}
+
+.name-box {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 1.125rem;
+}
+
+.name-box input {
+  flex: 1 1 0;
+  min-width: 5rem;
+  text-align: end;
+}
+
+.quick .choices + .choices {
+  margin-top: 0;
+}
+
+.chosen {
+  padding-inline-start: 8px;
+  color: var(--amber);
+}
+
+.options.picture {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 32rem;
+}
+
+/* More than five make two equal rows. */
+.options.picture:has(> :nth-child(6)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.picture .option {
+  justify-content: center;
+  min-height: 52px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.picture .label {
+  display: none;
+}
+
+/* The frame tells it as well. The mark is for eyes that see no difference in its color. */
+.picture .tick {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  line-height: 1.2;
+}
+
+.picture .option:has(:checked) {
+  box-shadow: inset 0 0 0 2px var(--amber);
+}
+
+/* Only the cat, without the empty room around it. */
+.picture canvas.cat {
+  flex: none;
+  width: min(48px, 100%);
+  height: 44px;
+  object-fit: none;
+  object-position: 50% 60%;
+}
+
+.picture .swatch-color {
+  width: 34px;
+  height: 34px;
+}
+
+.quick > footer button {
+  flex: none;
+}
+
+.quick > footer .go {
+  flex: 1 1 9rem;
+  max-width: 20rem;
+}
+
+/* Three times its size, without the empty room around it. */
+.quick .stage-floor {
+  overflow: hidden;
+  min-height: 136px;
+  gap: 8px;
+  padding-inline: 4px;
+}
+
+.quick .stage-floor .cat:not(.actual) {
+  width: 192px;
+  height: 192px;
+  margin: -32px -44px;
+}
+
+.quick .stage-floor .portrait {
+  width: 128px;
+  height: 128px;
+  margin: 0 -10px -8px;
+  align-self: end;
+}
+
+/* A picture says it, and a label for those who cannot see it. */
+button.icon-only {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 52px;
+  padding: 0;
+}
+
+.icon-only .icon,
+.with-icon .icon {
+  width: 28px;
+  height: 28px;
+}
+
+.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .preview-controls {
   display: grid;
   align-content: start;
@@ -684,6 +845,10 @@ dialog[open] {
   .review {
     grid-template-columns: 1fr 1fr;
   }
+
+  .quick-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
 }
 
 @media (min-width: 1000px) {
@@ -698,10 +863,14 @@ dialog[open] {
   .content:has(.slots) > :not(dialog) {
     width: min(100%, 75rem);
   }
+
+  .options.picture:has(> :nth-child(6)) {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 1000px) and (min-height: 481px) {
-  .creator .stage-floor {
+  :is(.creator, .quick) .stage-floor {
     min-height: 224px;
   }
 
@@ -717,6 +886,13 @@ dialog[open] {
   .stage-floor .portrait {
     width: 128px;
     height: 128px;
+  }
+
+  /* Whole multiples of the picture, and the cat is what matters here. */
+  .quick .stage-floor .cat:not(.actual) {
+    width: 256px;
+    height: 256px;
+    margin: -24px -48px;
   }
 }
 
@@ -776,6 +952,49 @@ dialog[open] {
 
   .screen > footer button {
     padding: 4px 8px;
+  }
+
+  .screen > footer .go {
+    min-height: 48px;
+  }
+
+  .quick-cat,
+  .quick-look {
+    gap: 8px;
+  }
+}
+
+/* On a phone that lies on its side a row has its name before it, and everything is in sight. */
+@media (min-width: 600px) and (max-height: 480px) {
+  .quick .content > h1 {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .quick .choices {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .quick .choices legend {
+    float: left;
+    flex: 0 0 5rem;
+    padding: 0;
+    line-height: 1.2;
+  }
+
+  .quick .chosen {
+    display: block;
+    padding: 0;
+  }
+
+  .quick .options {
+    flex: 1;
+    min-width: 0;
   }
 }
 

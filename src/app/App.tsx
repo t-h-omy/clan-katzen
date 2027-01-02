@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { text } from '../game/content/de.ts';
+import { CAST_NAMES, PREFIXES } from '../game/content/names.ts';
 import type { CreatorDraft } from '../game/core/creator.ts';
-import { emptyDraft, isDraftChanged } from '../game/core/creator.ts';
+import { isDraftChanged, suggestedDraft } from '../game/core/creator.ts';
 import type { SlotId } from '../game/core/save.ts';
 import type { SoundPlayer } from '../game/core/sound.ts';
 import type { SceneFrame } from '../game/core/stage.ts';
 import type { GameState } from '../game/core/state.ts';
 import { aimOf } from '../ui/aim.ts';
-import type { Step, Tab } from '../ui/creator/Creator.tsx';
-import { brokenStep, Creator, STEPS } from '../ui/creator/Creator.tsx';
+import { brokenStep, Creator } from '../ui/creator/Creator.tsx';
+import type { Step, Tab } from '../ui/creator/steps.ts';
+import { STEPS } from '../ui/creator/steps.ts';
 import { GameScreen } from '../ui/game/GameScreen.tsx';
 import { Confirm } from '../ui/parts.tsx';
 import type { Problem, SlotCard } from '../ui/ports.ts';
@@ -54,7 +56,7 @@ function resolveRoute(
   if (!now.usable) return 'menu';
   const step = stepOf(route);
   if (!step) return route;
-  if (!now.target) return 'new/slot';
+  if (!now.target) return 'menu';
   if (step !== 'difficulty' && step !== 'review') return route;
   const broken = brokenStep(now.draft);
   return broken ? `new/${broken}` : route;
@@ -67,7 +69,9 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   const [roll] = useState(() => createRoll(randomSeed()));
   const { preferences, reduced, change } = usePreferences();
   const { mode, store, slots, actions, refresh, playAsGuest, retry } = useSlots();
-  const [draft, setDraft] = useState(emptyDraft);
+  /** What the creator has offered by itself. */
+  const [offered, setOffered] = useState(() => suggestedDraft(PREFIXES, CAST_NAMES, roll));
+  const [draft, setDraft] = useState(offered);
   const [target, setTarget] = useState<SlotCard>();
   const [game, setGame] = useState<RunningPlay>();
   /** What has stopped the last game, and whether the picture itself is broken. */
@@ -289,7 +293,9 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   };
 
   const dropDraft = () => {
-    setDraft(emptyDraft());
+    const next = suggestedDraft(PREFIXES, CAST_NAMES, roll);
+    setOffered(next);
+    setDraft(next);
     setTarget(undefined);
     setProblem(undefined);
     setCancelling(false);
@@ -299,7 +305,7 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     swap('menu');
   };
   const cancelCreator = () => {
-    if (isDraftChanged(draft)) setCancelling(true);
+    if (isDraftChanged(draft, offered)) setCancelling(true);
     else leaveCreator();
   };
   const changeDraft = (part: Partial<CreatorDraft>) => {
@@ -326,6 +332,12 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     }
   };
 
+  /** Here the new game will be written. */
+  const beginOn = (card: SlotCard) => {
+    setTarget(card);
+    setProblem(undefined);
+    go('new/cat');
+  };
   const select = (entry: MenuTarget) => {
     setCameFrom(entry);
     if (entry === 'continue') {
@@ -333,18 +345,26 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
         if (slots.last.status === 'previous') go('slots');
         else loadSlot(slots.last);
       }
-    } else go(entry === 'new' ? 'new/slot' : entry);
+    } else if (entry === 'new') {
+      // Nobody has to choose a place as long as one is free.
+      const free =
+        slots.kind === 'ready' ? slots.cards.find(({ status }) => status === 'empty') : undefined;
+      if (free) beginOn(free);
+      else go('new/slot');
+    } else go(entry);
   };
   const toMenu = () => {
     swap('menu');
   };
 
   const step = stepOf(route);
+  /** The draft waits for the next time. */
   const back = () => {
     if (step === 'review') swap('new/difficulty');
     else if (step === 'difficulty') swap('new/name');
     else if (step === 'name') swap('new/fur');
-    else swap('new/slot');
+    else if (step === 'cat') toMenu();
+    else swap('new/cat');
   };
 
   let screen;
@@ -374,6 +394,7 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
         step={step}
         draft={draft}
         target={target}
+        guest={mode === 'guest'}
         roll={roll}
         saving={saving}
         problem={problem}
@@ -398,12 +419,8 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
         slots={slots}
         guest={mode === 'guest'}
         onRetry={retry}
-        onChoose={(card) => {
-          setTarget(card);
-          setProblem(undefined);
-          go('new/fur');
-        }}
-        onCancel={cancelCreator}
+        onChoose={beginOn}
+        onCancel={toMenu}
       />
     );
   } else if (route === 'slots' && actions) {

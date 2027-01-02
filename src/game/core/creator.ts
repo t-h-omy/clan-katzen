@@ -104,6 +104,12 @@ export function isCoatVisible(
   return look.pattern === 'solid' || COAT_PAIRS[look.baseColor].includes(look.patternColor);
 }
 
+/** The same look with a pattern that can be seen. */
+export const withVisibleCoat = (look: Appearance): Appearance => ({
+  ...look,
+  ...(!isCoatVisible(look) && { patternColor: COAT_PAIRS[look.baseColor][0] ?? look.patternColor }),
+});
+
 /** Draws whole numbers from 0 up to, not including, `limit`. Never a stream of the game. */
 export type Roll = (limit: number) => number;
 
@@ -135,14 +141,21 @@ export function rollPrefix(
   return pick(usable, roll);
 }
 
-export function isDraftChanged(draft: CreatorDraft): boolean {
-  const { name, address, appearance, settings } = emptyDraft();
+/** What a new game starts with. It suggests a name, so nobody has to think of one first. */
+export const suggestedDraft = (
+  prefixes: readonly string[],
+  takenNames: readonly string[],
+  roll: Roll,
+): CreatorDraft => ({ ...emptyDraft(), name: rollPrefix(prefixes, '', takenNames, roll) });
+
+/** Whether the player has changed anything since then. */
+export function isDraftChanged(draft: CreatorDraft, start: CreatorDraft): boolean {
   const differs = <T extends object>(a: T, b: T) =>
     (Object.keys(a) as (keyof T)[]).some((key) => a[key] !== b[key]);
   return (
-    draft.name !== name ||
-    draft.address !== address ||
-    differs(appearance, draft.appearance) ||
-    differs(settings, draft.settings)
+    draft.name !== start.name ||
+    draft.address !== start.address ||
+    differs(start.appearance, draft.appearance) ||
+    differs(start.settings, draft.settings)
   );
 }

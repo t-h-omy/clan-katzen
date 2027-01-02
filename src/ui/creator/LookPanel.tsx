@@ -3,7 +3,7 @@ import { COAT_PAIRS, isCoatVisible } from '../../game/core/creator.ts';
 import type { Appearance } from '../../game/core/state.ts';
 import { APPEARANCE_OPTIONS } from '../../game/core/state.ts';
 import { Cat, Portrait, useCatArt } from '../cat.tsx';
-import { Choices } from '../parts.tsx';
+import { Choices, Swatch } from '../parts.tsx';
 import { lookText } from './look.ts';
 
 export type LookTab = 'fur' | 'face' | 'body';
@@ -40,10 +40,6 @@ function Shape({ field, look, onChange }: PanelProps & { field: ShapeField }) {
     />
   );
 }
-
-const Swatch = ({ background }: { background: string }) => (
-  <span className="swatch-color" style={{ background }} />
-);
 
 function FurPanel({ look, onChange }: PanelProps) {
   const art = useCatArt();

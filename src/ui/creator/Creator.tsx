@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { useId, useRef, useState } from 'react';
 import { text } from '../../game/content/de.ts';
 import { CAST_NAMES, PREFIXES } from '../../game/content/names.ts';
-import type { CreatorDraft, Roll } from '../../game/core/creator.ts';
+import type { CreatorDraft } from '../../game/core/creator.ts';
 import {
   DEFAULT_APPEARANCE,
   isCoatVisible,
@@ -12,15 +12,14 @@ import {
 } from '../../game/core/creator.ts';
 import { DIFFICULTIES } from '../../game/core/state.ts';
 import { Choices, Screen, Toggle } from '../parts.tsx';
-import type { Problem, SlotCard } from '../ports.ts';
 import { LookPanel } from './LookPanel.tsx';
 import { NamePanel } from './NamePanel.tsx';
 import { PreviewControls, PreviewStage, usePreviewView } from './Preview.tsx';
+import { QuickStep } from './QuickStep.tsx';
+import { SaveTrouble } from './SaveTrouble.tsx';
+import type { CreatorProps, Tab } from './steps.ts';
+import { TABS } from './steps.ts';
 
-export const TABS = ['fur', 'face', 'body', 'name'] as const;
-export const STEPS = [...TABS, 'difficulty', 'review'] as const;
-export type Tab = (typeof TABS)[number];
-export type Step = (typeof STEPS)[number];
 const ASSISTS = ['huntAssist', 'combatAssist', 'aimAssist'] as const;
 
 /** First step that still needs work. Later steps cannot be reached before. */
@@ -29,24 +28,8 @@ export function brokenStep(draft: CreatorDraft): 'fur' | 'name' | undefined {
   return parseName(draft.name, CAST_NAMES).ok ? undefined : 'name';
 }
 
-export interface CreatorProps {
-  step: Step;
-  draft: CreatorDraft;
-  target: SlotCard;
-  roll: Roll;
-  saving: boolean;
-  problem: Problem | undefined;
-  onChange: (change: Partial<CreatorDraft>) => void;
-  /** Tabs lie next to each other, so they add no step to the history. */
-  onTab: (tab: Tab) => void;
-  onStep: (step: Step) => void;
-  onBack: () => void;
-  onCancel: () => void;
-  onChooseSlot: () => void;
-  onBegin: () => void;
-}
-
 export function Creator(props: CreatorProps) {
+  if (props.step === 'cat') return <QuickStep {...props} />;
   if (props.step === 'difficulty') return <DifficultyStep {...props} />;
   if (props.step === 'review') return <ReviewStep {...props} />;
   return <CatStep {...props} step={props.step} />;
@@ -284,17 +267,7 @@ function ReviewStep(props: CreatorProps) {
         />
       }
     >
-      {problem && (
-        <div className="notice" role="alert">
-          <p>{text('creator.saveFailed')}</p>
-          <p>{text(`problem.${problem}`)}</p>
-          {(problem === 'conflict' || problem === 'occupied') && (
-            <button type="button" onClick={onChooseSlot}>
-              {text('creator.chooseSlot')}
-            </button>
-          )}
-        </div>
-      )}
+      <SaveTrouble problem={problem} onChooseSlot={onChooseSlot} />
       <div className="review">
         <PreviewStage look={draft.appearance} view={view} />
         <div>

@@ -7,6 +7,7 @@ export const ROUTES = [
   'settings',
   'credits',
   'new/slot',
+  'new/cat',
   'new/fur',
   'new/face',
   'new/body',
