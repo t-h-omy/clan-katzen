@@ -15,7 +15,7 @@ const VITALS = [
   ['energy', 'moon'],
 ] as const;
 type Vital = (typeof VITALS)[number][0];
-const SEEN = ['maxStamina', 'prey', 'pile', 'pileState'] as const;
+const SEEN = ['maxStamina', 'prey', 'pile', 'pileState', 'known'] as const;
 
 const Meter = memo(function Meter({
   vital,
@@ -51,7 +51,7 @@ const Meter = memo(function Meter({
   );
 });
 
-/** Who the player is, how the cat feels and what there is to eat. */
+/** Who the player is. Later as well how the cat feels and what there is to eat. */
 export const Status = memo(function Status({
   play,
   view,
@@ -67,21 +67,27 @@ export const Status = memo(function Status({
         <Portrait look={play.look} />
         <h1>{name}</h1>
       </div>
-      <div className="vitals">
-        {VITALS.map(([vital, icon]) => (
-          <Meter
-            key={vital}
-            vital={vital}
-            icon={icon}
-            value={vitals[vital]}
-            max={vital === 'stamina' ? view.maxStamina : 100}
-          />
-        ))}
-      </div>
-      <p className="supply">
-        <span>{text('hud.bag', { count: view.prey.length, max: play.limits.prey })}</span>
-        <span>{text('hud.pile', { count: view.pile, state: text(`pile.${view.pileState}`) })}</span>
-      </p>
+      {view.known.includes('needs') && (
+        <div className="vitals">
+          {VITALS.map(([vital, icon]) => (
+            <Meter
+              key={vital}
+              vital={vital}
+              icon={icon}
+              value={vitals[vital]}
+              max={vital === 'stamina' ? view.maxStamina : 100}
+            />
+          ))}
+        </div>
+      )}
+      {view.known.includes('clan') && (
+        <p className="supply">
+          <span>{text('hud.bag', { count: view.prey.length, max: play.limits.prey })}</span>
+          <span>
+            {text('hud.pile', { count: view.pile, state: text(`pile.${view.pileState}`) })}
+          </span>
+        </p>
+      )}
     </section>
   );
 }, sameFor(SEEN));

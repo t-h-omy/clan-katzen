@@ -24,12 +24,14 @@ export function labelOf({ labelKey, isOptional }: { labelKey: string; isOptional
   const goal = text(labelKey as TextKey);
   return isOptional ? text('quests.optional', { goal }) : goal;
 }
-/** For texts that name keys. Every action stands for its key. */
+/** For sentences that tell to press a key. Every action stands for its key. */
 export const keysOf = (bindings: Bindings) =>
-  Object.fromEntries(ACTIONS.map((action) => [action, bindings[action].label])) as Record<
-    Action,
-    string
-  >;
+  Object.fromEntries(
+    ACTIONS.map((action) => {
+      const { code, label } = bindings[action];
+      return [action, code === 'Space' ? text('key.space.press') : label];
+    }),
+  ) as Record<Action, string>;
 
 export function taskOf({ quests: defs }: Atlas, quests: PlayView['quests'], id: Id | undefined) {
   const quest = id === undefined ? undefined : quests[id];

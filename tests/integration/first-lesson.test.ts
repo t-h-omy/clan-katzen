@@ -5,7 +5,7 @@ import type { ModalCommand } from '../../src/game/core/commands.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { rulesForState, sliceGame } from '../fixtures/game.ts';
 import type { Game } from '../fixtures/lesson.ts';
-import { ACCEPT as accept, goTo, PLACES, visit, walkEnough } from '../fixtures/lesson.ts';
+import { ACCEPT as accept, findBall, goTo, PLACES, playBall, visit } from '../fixtures/lesson.ts';
 import { walkingGame } from '../fixtures/walk.ts';
 
 const lesson = (game: Game) => {
@@ -26,14 +26,17 @@ describe('QUEST-02 the first lesson', () => {
   it('is played from the first step to the report', () => {
     const game = walkingGame(sliceGame());
     expect(lesson(game)).toMatchObject({ status: 'active', stepIndex: 0 });
-    walkEnough(game);
-    expect(lesson(game)).toMatchObject({ stepIndex: 1, objectives: { walk: 4000 } });
+    playBall(game);
+    expect(lesson(game)).toMatchObject({
+      stepIndex: 3,
+      objectives: { chase: 3, stalk: 1000, pounce: 2, name: 0 },
+    });
 
     goTo(game, 'leader');
     expect(game.send(accept).status).toBe('applied');
     expect(lesson(game)).toMatchObject({
       status: 'active',
-      stepIndex: 2,
+      stepIndex: 4,
       choices: { 'T01.naming': 'accept' },
     });
     // One after another, in any order.
@@ -42,7 +45,7 @@ describe('QUEST-02 the first lesson', () => {
       const done = PLACES.filter((place) => lesson(game).objectives[place] === 1);
       expect(done).toHaveLength(index + 1);
     }
-    expect(lesson(game)).toMatchObject({ status: 'ready', stepIndex: 2 });
+    expect(lesson(game)).toMatchObject({ status: 'ready', stepIndex: 4 });
 
     const { reputation, skills } = game.now().player;
     goTo(game, 'birch');
@@ -59,25 +62,25 @@ describe('QUEST-02 the first lesson', () => {
     expect(game.facts.find(({ type }) => type === 'checkpointRequested')?.payload).toEqual({
       reason: 'tutorial',
     });
-    expect(typesOf(game).filter((type) => type === 'objectiveMet')).toHaveLength(5);
+    expect(typesOf(game).filter((type) => type === 'objectiveMet')).toHaveLength(7);
 
     expect(game.send({ type: 'Report', instance: 'T01' }).status).toBe('rejected');
     expect(game.send(accept).status).toBe('rejected');
     expect(game.now().quests['T01']).toEqual(after.quests['T01']);
   });
 
-  it('lets a quick cat talk before the walk is long enough', () => {
-    const game = namedGame();
+  it('lets a cat that knows all of it go straight to the leader', () => {
+    const game = walkingGame(sliceGame());
+    expect(findBall(game.now())).toMatchObject({ isQuarry: false });
+    goTo(game, 'leader');
+    expect(game.send(accept).status).toBe('applied');
     const { objectives, stepIndex, choices } = lesson(game);
-    expect(objectives['walk']).toBeLessThan(4000);
-    expect(objectives['name']).toBe(1);
-    expect(stepIndex).toBe(0);
-    // The question is answered. Nobody can take it back while the walk goes on.
+    expect(objectives).toMatchObject({ stalk: 0, pounce: 0, name: 1 });
+    expect(stepIndex).toBe(4);
+    // The question is answered. Nobody can take it back.
     expect(game.send({ ...accept, choice: 'later' }).status).toBe('rejected');
     expect(game.send(accept).status).toBe('rejected');
     expect(lesson(game).choices).toEqual(choices);
-    game.walkTo({ x: 24, y: 28 });
-    expect(lesson(game).stepIndex).toBe(2);
   });
 
   it('waits for a cat that hesitates', () => {
@@ -93,10 +96,10 @@ describe('QUEST-02 the first lesson', () => {
   it('does not count the places before the leader has spoken', () => {
     const game = walkingGame(sliceGame());
     for (const id of PLACES) visit(game, id);
-    expect(lesson(game)).toMatchObject({ stepIndex: 1, objectives: { pile: 0, healerDen: 0 } });
+    expect(lesson(game)).toMatchObject({ status: 'active', objectives: { pile: 0, healerDen: 0 } });
     goTo(game, 'leader');
     game.send(accept);
-    expect(lesson(game)).toMatchObject({ stepIndex: 2, objectives: { pile: 0, healerDen: 0 } });
+    expect(lesson(game)).toMatchObject({ stepIndex: 4, objectives: { pile: 0, healerDen: 0 } });
     for (const id of PLACES) visit(game, id);
     expect(lesson(game).status).toBe('ready');
   });
@@ -141,6 +144,11 @@ describe('QUEST-02 the first lesson', () => {
     const meet = (id: string) => (game: Game) => {
       goTo(game, id);
     };
+    for (const step of ['stalk', 'pounce', 'naming'] as const) {
+      both((game) => {
+        playBall(game, step);
+      });
+    }
     both(meet('leader'));
     both(send(accept));
     for (const id of PLACES) {

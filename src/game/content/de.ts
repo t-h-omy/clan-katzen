@@ -46,7 +46,7 @@ export const de = {
 
   'storage.introTitle': 'Deine Spielstände',
   'storage.intro':
-    'Alles bleibt in diesem Browser auf diesem Gerät. Wenn du Browserdaten löschst, sind auch die Spielstände weg. Unter Spielstände kannst du sie als Datei sichern.',
+    'Dein Spiel liegt nur auf diesem Gerät. Löschst du die Browserdaten, ist es weg. Sichere es unter „Spielstände“.',
   'storage.deniedTitle': 'Kein dauerhafter Speicher',
   'storage.denied':
     'Dieser Browser lässt das Speichern nicht zu, oft wegen eines privaten Fensters. Als Gast kannst du trotzdem spielen. Der Spielstand verschwindet beim Schließen der Seite, wenn du ihn nicht vorher exportierst.',
@@ -301,6 +301,7 @@ export const de = {
   'action.track': 'Nächstes Ziel',
   'action.pause': 'Pause',
   'key.space': 'Leertaste',
+  'key.space.press': 'die Leertaste',
 
   'credits.title': 'Mitwirkende',
   'credits.gameTitle': 'Dieses Spiel',
@@ -334,6 +335,7 @@ export const de = {
   'hud.energy': 'Energie',
   'hud.energy.short': 'Energie',
   'hud.value': '{value} von {max}',
+  'hud.or': 'oder',
   'hud.day': 'Tag {day}',
   'hud.bag': 'Beute {count}/{max}',
   'hud.pile': 'Haufen {count} · {state}',
@@ -351,6 +353,7 @@ export const de = {
   'hud.wind': 'Wind',
   'hud.windTo': 'Der Wind weht nach {direction}',
   'hud.pounce': '{thing} anspringen · {cost} Ausdauer',
+  'hud.pounceBall': 'Moosball anspringen',
   'hud.talk': 'Mit {name} sprechen',
   'hud.look': '{place} ansehen',
   'hud.take': '{thing} aufnehmen',
@@ -679,30 +682,30 @@ export const de = {
   'help.title': 'Hilfe',
   'help.move': 'Laufen',
   'help.move.keys':
-    'Du läufst mit {up}, {left}, {down} und {right} oder mit den Pfeiltasten. Mit {sprint} sprintest du, mit {sneak} schleichst du. Sprinten kostet Ausdauer.',
+    'Zum Laufen drückst du {up}, {left}, {down} und {right} oder die Pfeiltasten, zum Sprinten {sprint}, zum Schleichen {sneak}. Sprinten kostet Ausdauer.',
   'help.move.touch':
-    'Zieh den Stick unten links dorthin, wohin du laufen willst. Unten rechts kannst du sprinten und schleichen. Sprinten kostet Ausdauer.',
+    'Zieh den Kreis unten links dorthin, wohin du laufen willst. Unten rechts kannst du sprinten und schleichen. Sprinten kostet Ausdauer.',
   'help.act': 'Handeln und sprechen',
   'help.act.keys':
-    'Stehst du nah genug an einer Katze, einem Ort oder einer Sache, erscheint unten, was du tun kannst. Klick darauf oder drück {interact}. Mit {cycle} wechselst du zwischen mehreren Zielen.',
+    'Stehst du nah genug an einer Katze, einem Ort oder einer Sache, erscheint unten, was du tun kannst. Klick darauf oder drück {interact}. Zwischen mehreren Zielen wechselst du, wenn du {cycle} drückst.',
   'help.act.touch':
     'Stehst du nah genug an einer Katze, einem Ort oder einer Sache, erscheint unten, was du tun kannst. Tipp darauf oder unten rechts auf den Knopf mit dem Ring. Der Kreispfeil wechselt zwischen mehreren Zielen.',
   'help.act.more':
     'Hat eine Katze heute noch nichts gefressen, kannst du ihr im Gespräch eine Portion aus deinem Beutel geben.',
   'help.scent': 'Wittern und Wind',
-  'help.scent.keys': 'Mit {scent} witterst du ein paar Sekunden lang, was in der Nähe ist.',
+  'help.scent.keys': 'Drück {scent}. Dann witterst du ein paar Sekunden lang, was in der Nähe ist.',
   'help.scent.touch':
     'Tipp auf das Nasensymbol, um ein paar Sekunden lang zu wittern, was in der Nähe ist.',
   'help.scent.more':
     'Runde Punkte führen zu Beute, Blätter zu Kräutern. Der Pfeil beim Wetter und die Streifen in der Luft zeigen, wohin der Wind deinen Geruch trägt. Weht er zur Beute, bemerkt sie dich früher.',
   'help.stalk': 'Schleichen',
-  'help.stalk.keys': 'Mit {sneak} schleichst du.',
+  'help.stalk.keys': 'Zum Schleichen drückst du {sneak}.',
   'help.stalk.touch': 'Tipp auf die geduckte Katze unten rechts, um zu schleichen.',
   'help.stalk.more':
     'Geduckt und zwischen Farn oder Büschen bist du schwerer zu bemerken. Ein Ausrufezeichen über der Beute heißt, dass sie aufmerkt. Dann weich ein Stück zurück, bis sie sich beruhigt. Zwei heißen, dass sie gleich davonläuft.',
   'help.hunt': 'Springen und Fangen',
   'help.hunt.keys':
-    'Mit {act} springst du dorthin, wohin du läufst oder schaust. Nahe Beute kannst du auch anklicken.',
+    'Drück {act}. Dann springst du dorthin, wohin du läufst oder schaust. Nahe Beute kannst du auch anklicken.',
   'help.hunt.touch':
     'Mit der Pfote springst du dorthin, wohin du läufst oder schaust. Nahe Beute kannst du auch antippen.',
   'help.hunt.more':
@@ -745,6 +748,7 @@ export const de = {
   'help.save.more':
     'Von allein speichert das Spiel am Morgen, nach einer erledigten Aufgabe und wenn du von einem längeren Weg ins Lager zurückkommst.',
 
+  'thing.ball': 'Moosball',
   'prey.mouse': 'Maus',
   'prey.vole': 'Wühlmaus',
   'prey.squirrel': 'Eichhörnchen',
@@ -793,25 +797,31 @@ export const de = {
   'npc.windWarrior2.role': 'Kriegerkatze des WindClans',
 
   'quest.T01': 'Deine Schülerernennung',
-  'quest.T01.move': 'Lauf mit {up}, {left}, {down} und {right} durchs Lager.',
-  'quest.T01.move.touch': 'Zieh den Stick unten links, um durchs Lager zu laufen.',
-  'quest.T01.walk': 'Laufen',
-  'quest.T01.naming': 'Geh zum Hochstein und sprich mit Eschenstern.',
+  'quest.T01.chase': 'Lauf mit den Pfeiltasten zum Moosball!',
+  'quest.T01.chase.touch': 'Zieh den Kreis und lauf zum Moosball!',
+  'quest.T01.run': 'Laufen',
+  'quest.T01.stalk': 'Drück {sneak} und schleich dich an!',
+  'quest.T01.stalk.touch': 'Tipp auf „Schleichen“ und schleich dich an!',
+  'quest.T01.sneak': 'Schleichen',
+  'quest.T01.pounce': 'Drück {act} und spring auf den Moosball!',
+  'quest.T01.pounce.touch': 'Tipp auf „Springen“ und pack den Moosball!',
+  'quest.T01.jump': 'Springen',
+  'quest.T01.naming': 'Folge dem Pfeil und sprich mit Eschenstern.',
   'quest.T01.name': 'Mit Eschenstern sprechen',
-  'quest.T01.home': 'Sieh dir drei Orte im Lager an.',
+  'quest.T01.home': 'Folge dem Pfeil zu drei Orten im Lager.',
   'quest.T01.back': 'Berichte Birkenfeder. Sie wartet beim Frischbeutehaufen.',
   'quest.T01.report': 'Birkenfeder berichten',
   'quest.follow': 'Birkenfeder folgen',
   'quest.T02': 'Die erste Jagd',
   'quest.T02.way': 'Folge Birkenfeder in die Sandkuhle.',
-  'quest.T02.scent': 'Wittere mit {scent} und folge dem Pfeil zur Maus.',
-  'quest.T02.scent.touch': 'Tipp auf das Nasensymbol und folge dem Pfeil zur Maus.',
+  'quest.T02.scent': 'Drück {scent} und folge dem Pfeil zur Maus.',
+  'quest.T02.scent.touch': 'Tipp auf „Wittern“ und folge dem Pfeil zur Maus.',
   'quest.T02.smell': 'Wittern',
-  'quest.T02.sneak': 'Schleich mit {sneak} ein Stück durch den Sand.',
-  'quest.T02.sneak.touch': 'Tipp auf das Schleichsymbol und lauf ein Stück.',
+  'quest.T02.sneak': 'Drück {sneak} und lauf ein Stück durch den Sand.',
+  'quest.T02.sneak.touch': 'Tipp auf „Schleichen“ und lauf ein Stück.',
   'quest.T02.stalk': 'Schleichen',
-  'quest.T02.hunt': 'Schleich zur Maus und spring mit {act}.',
-  'quest.T02.hunt.touch': 'Schleich hin und tipp auf die Pfote.',
+  'quest.T02.hunt': 'Schleich zur Maus, drück {act} und spring!',
+  'quest.T02.hunt.touch': 'Schleich zur Maus und tipp auf „Springen“!',
   'quest.T02.catch': 'Eine Maus fangen',
   'quest.T02.second': 'Zwei Mäuse fangen',
   'quest.T02.back': 'Berichte Birkenfeder von deiner Jagd.',

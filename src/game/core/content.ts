@@ -102,7 +102,8 @@ export type SocketTag =
   | 'lure'
   | 'seat'
   | 'moss'
-  | 'feather';
+  | 'feather'
+  | 'ball';
 /** A spot that quests and routines refer to. Shares its IDs with the POIs. */
 export interface SocketDef extends Place {
   tag: SocketTag;
@@ -224,7 +225,8 @@ export interface DialogNode {
 }
 
 export type Proof =
-  | { kind: 'move'; activeMs: number }
+  /** The ball of the quest has been caught up with, or with `isJump` pounced on. */
+  | { kind: 'play'; isJump: boolean }
   | { kind: 'visit'; zone: ZoneId; socket?: Id }
   | { kind: 'talk'; npc: Id }
   | { kind: 'follow'; npc: Id; zone: ZoneId }
@@ -260,6 +262,18 @@ export type Effect =
   | { kind: 'reputation'; amount: number }
   | { kind: 'bond'; npc: Id; amount: number }
   | { kind: 'unlock'; quest: Id };
+/**
+ * What the player learns to use one after another. Until its lesson the display leaves it out,
+ * so that nobody meets everything at once. Nothing of it is ever forbidden.
+ */
+export const FEATURES = [
+  ...(['move', 'sneak', 'act', 'interact', 'sprint', 'scent', 'cycle'] as const),
+  /** Health, stamina, hunger and energy. */
+  'needs',
+  /** Clock, map, bag and supplies. */
+  'clan',
+] as const;
+export type Feature = (typeof FEATURES)[number];
 /** What cats say about the quest at this point, by cat. */
 export type QuestLines = Record<Id, Id>;
 export interface Step {
@@ -269,6 +283,10 @@ export interface Step {
   touchHintKey?: string;
   mode: 'all' | 'any' | 'ordered';
   objectives: Objective[];
+  /** Whoever has already met this later objective needs no more practice. */
+  endsWith?: Id;
+  /** From here on the display shows these. The first one is what the step is about. */
+  teaches?: readonly Feature[];
   lines: QuestLines;
   /** This cat walks ahead to another zone and waits whenever the player falls behind. */
   guide?: { npc: Id; zone: ZoneId };
@@ -289,6 +307,8 @@ export interface QuestDef {
   binds: Record<string, Id>;
   /** Prey that comes back for as long as the quest needs it, and the stops of its round. */
   prey?: { kind: PreyKind; way: Id[] };
+  /** Places of a ball of moss. Every hit sends it on to the next one, and the last one stays. */
+  ball?: Id[];
   /** Complete, but some of its rules come later. Until then it is offered and cannot begin. */
   isAhead?: true;
   steps: Step[];

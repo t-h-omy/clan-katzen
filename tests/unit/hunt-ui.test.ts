@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { content } from '../../src/game/content/index.ts';
+import { FEATURES } from '../../src/game/core/content.ts';
 import { DEFAULT_BINDINGS } from '../../src/ui/bindings.ts';
 import { AidsPanel, CoachPanel } from '../../src/ui/game/Aids.tsx';
 import { Hud } from '../../src/ui/game/Hud.tsx';
@@ -20,6 +21,7 @@ vi.mock('../../src/ui/game/use-play.ts', () => ({
 
 const base = {
   zone: 'sand',
+  known: FEATURES,
   prey: [],
   herbs: [],
   pile: 20,
@@ -162,7 +164,13 @@ describe('the line about the hunt', () => {
 describe('the buttons for the thumb', () => {
   const thumbs = (view: Partial<PlayView>) =>
     buttonsOf(
-      render(createElement(TouchControls, { play: playWith(), view: { ...base, ...view } })),
+      render(
+        createElement(TouchControls, {
+          play: playWith(),
+          view: { ...base, ...view },
+          pull: undefined,
+        }),
+      ),
     );
 
   it('are six, in the order of the guidelines', () => {

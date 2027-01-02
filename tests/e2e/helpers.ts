@@ -57,12 +57,7 @@ export async function toReview(page: Page, name: string) {
   await settled(page);
 }
 export async function expectGame(page: Page, name: string) {
-  const hud = page.getByRole('main', { name, exact: true });
-  await expect(hud).toBeVisible();
-  await expect(hud.getByRole('meter', { name: 'Gesundheit' })).toHaveAttribute(
-    'aria-valuenow',
-    '100',
-  );
+  await expect(page.getByRole('main', { name, exact: true })).toBeVisible();
   await expect(button(page, 'Pause')).toBeEnabled();
 }
 export async function createCat(page: Page, name: string) {
@@ -140,14 +135,16 @@ export const misfits = (page: Page) =>
     const found: string[] = [];
     const parts =
       'button, .option, input, h1, h2, h3, h4, p, li, dialog, .content, .panel-content, ' +
-      '.vital, .vital > span, .supply > span, .hud-time > span';
+      '.vital, .vital > span, .supply > span, .hud-time > span, .cluster .name';
     for (const element of document.querySelectorAll(parts)) {
       const box = element.getBoundingClientRect();
       // Boxes of one pixel are only read aloud.
       if (box.width <= 1 || element.closest('[hidden]')) continue;
       const name = `${element.tagName} ${element.textContent}`;
       if (box.left < -1 || box.right > innerWidth + 1) found.push(`${name} outside`);
-      if (element.scrollWidth > element.clientWidth + 1) found.push(`${name} clipped`);
+      // A ring and its name lie around the button that a lesson asks for.
+      const isCramped = element.scrollWidth > element.clientWidth + 1;
+      if (isCramped && !element.matches('.wanted')) found.push(`${name} clipped`);
       const isCutOff = element.scrollHeight > element.clientHeight + 1;
       if (isCutOff && getComputedStyle(element).overflowY === 'hidden')
         found.push(`${name} cannot scroll`);
@@ -167,7 +164,7 @@ export const unreachable = (page: Page) =>
     // A question lies within its panel and over it.
     const top = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
     for (const element of top.querySelectorAll('button')) {
-      if (!element.checkVisibility()) continue;
+      if (!element.checkVisibility({ visibilityProperty: true })) continue;
       element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const box = element.getBoundingClientRect();
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
@@ -180,9 +177,11 @@ export const overlaps = (page: Page) =>
   page.evaluate(() => {
     const boxes = [
       ...document.querySelectorAll(
-        '.hud-status, .vitals, .supply, .hud-time, .hud-buttons, .hud-messages > *, .scents, .prompt, .stick, .cluster button, .turn-hint',
+        '.hud-status, .vitals, .supply, .hud-time, .hud-buttons, .hud-messages > *, .scents, .prompt, .key-hint, .stick, .cluster button, .cluster .name, .turn-hint',
       ),
-    ].map((element) => ({ element, box: element.getBoundingClientRect() }));
+    ]
+      .filter((element) => element.checkVisibility({ visibilityProperty: true }))
+      .map((element) => ({ element, box: element.getBoundingClientRect() }));
     const found: string[] = [];
     for (const [index, { element, box }] of boxes.entries()) {
       for (const { element: other, box: next } of boxes.slice(index + 1)) {

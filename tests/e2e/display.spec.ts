@@ -205,6 +205,7 @@ test.describe('wherever the cat walks', () => {
   /** With an own mark one more line stands there. */
   const marked = () => {
     const state = lessonAt('home');
+    state.world.discoveries.push('elderDen');
     state.world.target = { zone: 'camp', place: 'elderDen' };
     return state;
   };

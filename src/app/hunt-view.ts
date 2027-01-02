@@ -6,23 +6,31 @@ import type { ContentPack } from '../game/core/content.ts';
 import { PILE } from '../game/core/content.ts';
 import type { Id } from '../game/core/ids.ts';
 import type {
+  SceneBall,
   SceneEffect,
   SceneFrame,
   SceneLeap,
   ScenePrey,
   SceneSmell,
 } from '../game/core/stage.ts';
-import type { GameState, PreyActor, PreyKind, Vec2 } from '../game/core/state.ts';
+import type { GameState, PreyActor, Vec2 } from '../game/core/state.ts';
+import type { FindBall } from '../game/systems/ball.ts';
+import { BALL } from '../game/systems/ball.ts';
 import type { Aim, Hunting } from '../game/systems/hunt.ts';
 import type { Scent, Smell } from '../game/systems/scent.ts';
 import { spread } from '../game/systems/scent.ts';
+import type { Quarry } from '../ui/game/port.ts';
 import type { Moment } from './cast.ts';
 
 type State = Readonly<GameState>;
-type Seen = Pick<SceneFrame, 'prey' | 'aim' | 'smells' | 'wind' | 'effects'>;
+type Seen = Pick<SceneFrame, 'prey' | 'aim' | 'smells' | 'wind' | 'effects'> & {
+  ball: Omit<SceneBall, 'isSought'> | undefined;
+};
 
 /** So long something short can be seen at most. */
-const KEEP_MS = { caught: 600, missed: 600, delivered: 600, bond: 1600 };
+const KEEP_MS = { caught: 600, missed: 600, delivered: 600, bond: 1600, pushed: 600 };
+/** The ball of moss takes so long from one of its places to the next. */
+const ROLL_MS = 650;
 /** Several pieces glide to the pile one after another. */
 const NEXT_MS = 90;
 /** This close to an animal in sight a point of its trail would only cover it, in tiles. */
@@ -45,8 +53,8 @@ export interface HuntView {
   show: (moment: Moment & { nowMs: number }) => Seen;
   /** Undefined unless the player jumps. */
   leapOf: (moment: Pick<Moment, 'state' | 'was' | 'share'>) => SceneLeap | undefined;
-  /** The animal that a jump would catch, also while the cat is too tired for one. */
-  quarry: (state: State) => PreyKind | undefined;
+  /** What a jump would catch, also while the cat is too tired for one. */
+  quarry: (state: State) => Quarry | undefined;
   /** Kinds of what the player smells now. The same list for the same kinds. */
   smelled: (state: State) => readonly Smell['kind'][];
   /** Keeps what has just happened for as long as it can be seen. */
@@ -57,6 +65,7 @@ export interface HuntView {
 export function createHuntView({
   hunting,
   scent,
+  ballOf,
   content,
   balance: {
     hunt,
@@ -68,6 +77,7 @@ export function createHuntView({
 }: {
   hunting: Pick<Hunting, 'aim' | 'refusal'>;
   scent: Pick<Scent, 'smells'>;
+  ballOf: FindBall;
   content: Pick<ContentPack, 'herbSpots' | 'pois'>;
   balance: Pick<Balance, 'hunt' | 'weather' | 'progress'>;
   /** The direction that the player holds. */
@@ -79,6 +89,8 @@ export function createHuntView({
   const pile = content.pois.find(({ id }) => id === PILE);
   const tierOf = (bond: number) => bondTiers.filter((from) => bond >= from).length;
   let last = 0;
+  /** The way that the ball has taken last. In the end it lies as it has come to rest. */
+  let roll: { from: Vec2; to: Vec2; startMs: number | undefined } | undefined;
   let effects: (Omit<SceneEffect, 'startMs'> & { startMs: number | undefined })[] = [];
 
   /** Both are asked several times about the same moment. */
@@ -115,6 +127,19 @@ export function createHuntView({
         notice: NOTICE[mode],
       };
     });
+  const ballAt = (state: State, nowMs: number): Seen['ball'] => {
+    const ball = ballOf(state)?.pos;
+    if (!ball || ball.zone !== state.player.pos.zone) return undefined;
+    const { from, to, startMs } = roll ?? { from: ball, to: ball, startMs: undefined };
+    const passed = startMs === undefined ? 0 : (nowMs - startMs) / ROLL_MS;
+    // Fast at first, and then slower and slower.
+    const share = 1 - (1 - Math.min(1, Math.max(0, passed))) ** 2;
+    const way = Math.hypot(to.x - from.x, to.y - from.y) * (to.x < from.x ? -1 : 1);
+    return {
+      pos: { x: mix(from.x, to.x, share), y: mix(from.y, to.y, share) },
+      rolled: way * share,
+    };
+  };
   const scentAt = (state: State, prey: readonly ScenePrey[]): SceneSmell[] | undefined => {
     if (!state.player.scent.isOn) return undefined;
     const lastingSteps = (hunt.scent.trailMs * weather[state.weather].trail) / STEP_MS;
@@ -147,6 +172,7 @@ export function createHuntView({
   return {
     quarry(state) {
       const target = aimOf(state)?.target;
+      if (target === BALL) return 'ball';
       return animals(state).find(({ id }) => id === target)?.kind;
     },
     smelled(state) {
@@ -181,6 +207,13 @@ export function createHuntView({
           const glide = { kind: payload.kind, to: { x, y } };
           add({ kind: 'caught', pos: animal?.pos ?? { x, y }, ...(isTaken && { glide }) });
         }
+        if (type === 'ballRolled') {
+          const [from, to] = [ballOf(was)?.pos, ballOf(state)?.pos];
+          if (!from || !to) continue;
+          const isCaught = facts.some((other) => other.type === 'ballCaught');
+          add({ kind: isCaught ? 'caught' : 'pushed', pos: from });
+          roll = { from, to, startMs: undefined };
+        }
         if (type === 'missed') add({ kind: 'missed', pos: { x, y } });
         if (type === 'bondChanged' && tierOf(payload.after) > tierOf(payload.before)) {
           const friend = state.npcs[payload.npc];
@@ -206,14 +239,17 @@ export function createHuntView({
           if (effect.kind === 'delivered') startMs += NEXT_MS;
           return next;
         });
+        if (roll) roll.startMs ??= nowMs + STEP_MS;
       }
       effects = effects.filter(({ kind, startMs = nowMs }) => nowMs - startMs < KEEP_MS[kind]);
       const prey = preyAt(moment);
       const isAble = !isStill && hunting.refusal(state) === undefined;
       const aimAt = isAble ? aimOf(state) : undefined;
-      const target = prey.find(({ id }) => id === aimAt?.target);
+      const ball = ballAt(state, nowMs);
+      const target = aimAt?.target === BALL ? ball : prey.find(({ id }) => id === aimAt?.target);
       return {
         prey,
+        ball,
         aim: aimAt &&
           target && { direction: aimAt.direction, length: aimAt.length, target: target.pos },
         smells: scentAt(state, prey),

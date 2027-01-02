@@ -110,7 +110,7 @@ Each ID retains its GDD title, giver, all intermediate dialogue, effects and ord
 
 | Tutorial · K10–K12 and K18 · QUEST-02 | Proof and checkpoint |
 |---|---|
-| T01 | Move 4 s → leader confirms apprentice and mentor → pile, healerDen, apprenticeDen → birch, save. |
+| T01 | Push the ball of moss 3 times → crouch after it for 1 s → jump at it twice → leader confirms apprentice and mentor → pile, healerDen, apprenticeDen → birch, save. Since 2027-01-02 the ball replaces “move 4 s” (GDD, changes after v1.1). Six spots `ball1`–`ball6` in the camp, none behind a wall, one roll per hit. Jumps at it are free and count no miss. Whoever goes straight to the leader ends the play. |
 | T02 | Follow birch to Sand → scent activation → crouch 2 s → catch scripted mouse, save first success → birch. Second mouse optional. Initial distance 5, path 6, warning ×0.6, coaching at three misses. |
 | T03 | Return → deposit ≥1 → offer priority meal from pile → eat one, drink optional → birch → sleep and save D2. |
 | T04 | Catalog K11, encounter K18. Follow to Wind → two distinct marks → foreign scent → peaceful warning to windWarrior2, attack disabled → camp report and save. |

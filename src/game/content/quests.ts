@@ -38,6 +38,8 @@ const inOrder = (
 /** The hint names keys, so a finger needs another one. */
 const touch = (quest: Id, step: Id) => ({ touchHintKey: `quest.${quest}.${step}.touch` });
 
+/** Whoever goes straight to the leader needs none of the play before it. */
+const PLAY = { endsWith: 'name', lines: { leader: 'T01.naming' } } satisfies Partial<Step>;
 /** Those who eat first, GDD §6.7. */
 const PRIORITY: readonly Id[] = ['kit1', 'kit2', 'queen', 'elder1', 'elder2'];
 /** Mice cross the open sand on six tiles, five of them away from where the lesson begins. */
@@ -56,29 +58,60 @@ export const quests: QuestDef[] = [
     giver: 'leader',
     requires: [],
     binds: { mentor: 'birch' },
+    ball: ['ball1', 'ball2', 'ball3', 'ball4', 'ball5', 'ball6'],
     steps: inOrder(
       'T01',
+      // A ball of moss shows the first minute how to walk, sneak and jump, one after the other.
       {
-        id: 'move',
-        ...touch('T01', 'move'),
+        id: 'chase',
+        ...touch('T01', 'chase'),
+        ...PLAY,
+        teaches: ['move'],
         objectives: [
           goal(
-            'walk',
-            'quest.T01.walk',
-            { kind: 'move', activeMs: 4000 },
-            { target: 4000, count: 'duration', since: 'questStart' },
+            'chase',
+            'quest.T01.run',
+            { kind: 'play', isJump: false },
+            { target: 3, count: 'hits' },
           ),
         ],
-        lines: { leader: 'T01.naming' },
+      },
+      {
+        id: 'stalk',
+        ...touch('T01', 'stalk'),
+        ...PLAY,
+        teaches: ['sneak'],
+        objectives: [
+          goal(
+            'stalk',
+            'quest.T01.sneak',
+            { kind: 'crouch', activeMs: 1000 },
+            { target: 1000, count: 'duration' },
+          ),
+        ],
+      },
+      {
+        id: 'pounce',
+        ...touch('T01', 'pounce'),
+        ...PLAY,
+        teaches: ['act'],
+        objectives: [
+          goal(
+            'pounce',
+            'quest.T01.jump',
+            { kind: 'play', isJump: true },
+            { target: 2, count: 'hits' },
+          ),
+        ],
       },
       {
         id: 'naming',
+        teaches: ['interact'],
         objectives: [
           goal(
             'name',
             'quest.T01.name',
             { kind: 'choice', node: 'T01.naming', option: 'accept' },
-            // The way to the high rock takes less than four seconds.
             { since: 'questStart' },
           ),
         ],
@@ -86,6 +119,7 @@ export const quests: QuestDef[] = [
       },
       {
         id: 'home',
+        teaches: ['sprint', 'needs', 'clan', 'cycle'],
         objectives: [visit('pile'), visit('healerDen'), visit('apprenticeDen')],
         lines: { leader: 'T01.sendOff', birch: 'T01.guide' },
       },
@@ -120,6 +154,7 @@ export const quests: QuestDef[] = [
         id: 'scent',
         ...touch('T02', 'scent'),
         ...AT_LESSON,
+        teaches: ['scent'],
         objectives: [goal('scent', 'quest.T02.smell', { kind: 'scent' })],
         lines: birch('T02.scent'),
       },

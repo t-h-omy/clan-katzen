@@ -9,6 +9,7 @@ import { POSE_FRAMES } from '../cat/pose.ts';
 import type { CatFrame, Raster } from '../cat/render.ts';
 import { ANCHOR, CELL, catKey, renderCat } from '../cat/render.ts';
 import { ATLAS, buildAtlas, thingName } from './atlas.ts';
+import { ballName } from './ball.ts';
 import { giveOf } from './body.ts';
 import { brushOn } from './brush.ts';
 import { Camera } from './camera.ts';
@@ -31,11 +32,13 @@ import {
   drawBond,
   drawCall,
   drawEffect,
+  drawHeading,
   drawNotice,
   drawScent,
   drawTarget,
   drawWaypoint,
   drawWind,
+  drawYou,
   EFFECT_MS,
 } from './signs.ts';
 import type { Outlook, Pen } from './signs.ts';
@@ -84,7 +87,8 @@ const [GLOW_DEPTH, HAZE_DEPTH, AIR_DEPTH, BADGE_DEPTH] = [1e6, 1e6 + 1, 1e6 + 2,
 /** Darkens everything alike where the browser cannot color single pictures. */
 const VEIL = { color: 0x1b2b56, alpha: 0.4 };
 /** This far above the paws of a cat or a kit. */
-const [BADGE_HEIGHT, LOW_BADGE_HEIGHT] = [46, 34];
+const [BADGE_HEIGHT, LOW_BADGE_HEIGHT, BALL_BADGE_HEIGHT] = [46, 34, 32];
+const YOU_HEIGHT = 58;
 
 /** What is drawn anew for every picture. */
 interface Layer {
@@ -140,6 +144,7 @@ export class WorldScene extends Phaser.Scene {
   readonly #cats = new Map<string, Walker>();
   readonly #things = new Map<string, Phaser.GameObjects.Image>();
   readonly #prey = new Map<string, Critter>();
+  #ball: Phaser.GameObjects.Image | undefined;
   /** Has just hidden or been caught. */
   #gone: { image: Phaser.GameObjects.Image; sinceMs: number }[] = [];
   readonly #glides = new Map<number, Phaser.GameObjects.Image>();
@@ -302,6 +307,7 @@ export class WorldScene extends Phaser.Scene {
     this.#land.prepare(frame.next);
     this.#drawThings(frame);
     this.#drawPrey(frame);
+    this.#drawBall(frame);
     this.#drawCats(frame, view, outlook);
     if (this.#dark > 0) this.#dark -= 1;
     if (this.#dark === 0) this.#scenery?.update(frame, outlook, share);
@@ -425,6 +431,22 @@ export class WorldScene extends Phaser.Scene {
         .setTint(this.#light.life)
         .setAlpha(motion ? Math.min(1, (nowMs - critter.bornMs) / COME_MS) : 1);
     }
+  }
+
+  #drawBall({ ball }: SceneFrame): void {
+    this.#ball?.setVisible(ball !== undefined);
+    if (!ball) return;
+    const name = ballName(ball.rolled);
+    const anchor = this.#anchors.get(name) ?? { x: 0, y: 0 };
+    this.#ball ??= this.add.image(0, 0, ATLAS, name).setOrigin(0);
+    this.#ball
+      .setFrame(name)
+      .setPosition(
+        Math.round(ball.pos.x * TILE) - anchor.x,
+        Math.round(ball.pos.y * TILE) - anchor.y,
+      )
+      .setDepth(ball.pos.y * TILE)
+      .setTint(this.#light.life);
   }
 
   #drawCats(frame: SceneFrame, { tile }: { tile: number }, outlook: Outlook): void {
@@ -569,11 +591,12 @@ export class WorldScene extends Phaser.Scene {
 
   /** What lies on the ground: the target, the way and where a jump would end. */
   #drawMarks(frame: SceneFrame): void {
-    const { target, waypoint, aim, cats, nowMs } = frame;
+    const { target, waypoint, heading, aim, cats, nowMs } = frame;
     this.#paint(this.#marks, (pen) => {
       for (const print of this.#prints) drawPrint(pen, print, nowMs, this.#light.land);
       if (target) drawTarget(pen, target, frame);
       if (waypoint) drawWaypoint(pen, waypoint);
+      if (heading && cats[0]) drawHeading(pen, cats[0].pos, heading, frame);
       if (aim && cats[0]) drawAim(pen, cats[0].pos, aim);
     });
   }
@@ -640,9 +663,11 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Signs above heads: with whom the quest goes on, and what the prey has noticed. */
-  #drawBadge({ cats, effects, prey, nowMs, motion }: SceneFrame): void {
+  #drawBadge({ cats, effects, prey, ball, isNew, nowMs, motion }: SceneFrame): void {
     const heightOf = ({ young }: SceneCat) => (young ? LOW_BADGE_HEIGHT : BADGE_HEIGHT);
     this.#paint(this.#badge, (pen) => {
+      if (ball?.isSought) drawBadge(pen, ball.pos, BALL_BADGE_HEIGHT, { nowMs, motion });
+      if (isNew && cats[0]) drawYou(pen, cats[0].pos, YOU_HEIGHT, { nowMs, motion });
       for (const cat of cats) {
         const { id, pos } = cat;
         if (cat.isSought) drawBadge(pen, pos, heightOf(cat), { nowMs, motion });

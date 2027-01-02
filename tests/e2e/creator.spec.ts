@@ -19,12 +19,14 @@ import {
   stored,
   toReview,
 } from './helpers.ts';
-import { atOnce, boxOf, middle, pictured } from './steering.ts';
+import { atOnce, boxOf, middle, pictured, taskOf } from './steering.ts';
 import { test } from './test.ts';
 
 async function leaveWithoutSaving(page: Page) {
-  // Let the clock advance so there is always unsaved progress to confirm.
-  await expect(page.getByText(/^06:(?!00)\d\d$/)).toBeVisible();
+  // Once the ball of moss has rolled there is always unsaved progress to confirm.
+  await page.keyboard.down('ArrowRight');
+  await expect(taskOf(page).locator('.step.done')).not.toHaveCount(0);
+  await page.keyboard.up('ArrowRight');
   await button(page, 'Pause').click();
   const pause = page.getByRole('dialog', { name: 'Pause', exact: true });
   await expect(pause).toBeVisible();

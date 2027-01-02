@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RunningPlay } from '../../src/app/play.ts';
 import type { GameState } from '../../src/game/core/state.ts';
 import { caught, freeGame, stock } from '../fixtures/game.ts';
+import { lessonStep } from '../fixtures/hunt.ts';
 import { lessonAt } from '../fixtures/lesson.ts';
 import { begin, pressAt } from '../fixtures/play.ts';
 
@@ -22,30 +23,39 @@ function besideReed(talksToday: number): GameState {
 }
 
 describe('the first lesson as it is played', () => {
-  it('redraws the bar of the first steps only now and then', async () => {
-    const { play, run, hold } = await begin();
+  it('redraws the bar for sneaking only now and then', async () => {
+    const { play, run, press, hold } = await begin(lessonAt('stalk'));
     const shown = new Set<unknown>();
+    press('sneak');
     hold(['down']);
+    // Half of the second, so half of the twenty steps of the bar, one of them for every step.
+    for (let step = 0; step < 10; step += 1) {
+      run();
+      shown.add(play.view().quests);
+    }
+    expect(shown.size).toBeGreaterThan(8);
     for (let step = 0; step < 40; step += 1) {
       run();
       shown.add(play.view().quests);
     }
-    // Two seconds, half of the twenty steps.
-    expect(shown.size).toBeGreaterThan(8);
-    expect(shown.size).toBeLessThan(13);
+    expect(shown.size).toBeLessThan(23);
+    play.dispose();
   });
 
   it('leads with its arrow from the first step to the saved report', async () => {
-    const { play, run, press, hold, followArrow, store } = await begin();
-    // Walking leads nowhere yet.
-    expect(play.view()).toMatchObject({ followed: 'T01', aim: undefined, lead: undefined });
-    hold(['down']);
-    run(30);
-    hold(['up']);
-    run(55);
-    hold([]);
+    const { play, run, press, followArrow, store } = await begin();
+    expect(play.view()).toMatchObject({ followed: 'T01', aim: 'chase', lead: { prey: 'ball' } });
+    followArrow(() => play.view().aim === 'stalk');
+    press('sneak');
+    followArrow(() => play.view().aim === 'pounce');
+    // Each jump turns to the ball by itself, and the next one waits until the paws are free.
+    for (let left = 5; left > 0 && play.view().aim === 'pounce'; left -= 1) {
+      followArrow(() => play.view().wanted === 'act');
+      press('act');
+      run(20);
+    }
     expect(play.view()).toMatchObject({
-      progress: { quest: 'T01', objective: 'walk' },
+      progress: { quest: 'T01', objective: 'pounce' },
       aim: 'name',
       lead: { npc: 'leader' },
     });
@@ -74,9 +84,9 @@ describe('the first lesson as it is played', () => {
     for (const [index, place] of ['pile', 'healerDen', 'apprenticeDen'].entries()) {
       expect(play.view().aim).toBe(place);
       followArrow(() => play.view().progress?.objective === place);
-      expect(
-        Object.values(lesson(play)?.objectives ?? {}).filter((share) => share === 1),
-      ).toHaveLength(index + 2);
+      const { objectives = {} } = lesson(play) ?? {};
+      const seen = ['pile', 'healerDen', 'apprenticeDen'].filter((id) => objectives[id] === 1);
+      expect(seen).toHaveLength(index + 1);
     }
     expect(lesson(play)?.status).toBe('ready');
     expect(play.view()).toMatchObject({ aim: 'report', lead: { npc: 'birch' } });
@@ -109,6 +119,9 @@ describe('the first lesson as it is played', () => {
 
   it('means the same after loading at every point', async () => {
     for (const [stage, aim] of [
+      ['chase', 'chase'],
+      ['stalk', 'stalk'],
+      ['pounce', 'pounce'],
       ['naming', 'name'],
       ['home', 'pile'],
       ['report', 'report'],
@@ -439,8 +452,8 @@ describe('the arrow and the questbook', () => {
     expect(free.play.view().note).toEqual({ kind: 'refused', reason: 'noQuest' });
     expect(free.play.aims('T01')).toEqual([]);
     free.play.dispose();
-    // Walking a little can be done anywhere.
-    const { play, press } = await begin();
+    // Sneaking a little can be done anywhere.
+    const { play, press } = await begin(lessonStep('T02', 'sneak'));
     press('track');
     expect(play.view().note).toEqual({ kind: 'refused', reason: 'noAim' });
     play.dispose();

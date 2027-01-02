@@ -1,9 +1,9 @@
 import { arrivalOf } from '../game/ai/prey.ts';
 import type { Balance } from '../game/core/balance.ts';
-import type { ContentPack, Objective, QuestDef, Step } from '../game/core/content.ts';
-import { PILE, WATER } from '../game/core/content.ts';
+import type { ContentPack, Feature, Objective, QuestDef, Step } from '../game/core/content.ts';
+import { FEATURES, PILE, WATER } from '../game/core/content.ts';
 import type { Id } from '../game/core/ids.ts';
-import { openObjectives, REPORT, runningQuests } from '../game/core/quests.ts';
+import { ballStop, openObjectives, REPORT, runningQuests } from '../game/core/quests.ts';
 import { isOpenZone } from '../game/core/tracking.ts';
 import type {
   GameState,
@@ -13,13 +13,14 @@ import type {
   Vec2,
   ZoneId,
 } from '../game/core/state.ts';
+import { createBall } from '../game/systems/ball.ts';
 import { oldestFresh } from '../game/systems/food-items.ts';
 import { supplyOf } from '../game/systems/lesson-prey.ts';
 import { sleepingPlace } from '../game/systems/rest.ts';
 import { exitOf } from '../game/world/portals.ts';
 import { standsAt } from '../game/world/validate-maps.ts';
 import type { World } from '../game/world/world.ts';
-import type { Lead } from '../ui/game/port.ts';
+import type { Lead, Quarry as Caught } from '../ui/game/port.ts';
 
 type State = Readonly<GameState>;
 
@@ -57,6 +58,14 @@ export interface Guide {
   quarry: (state: State) => Quarry | undefined;
   /** The quest that the player has chosen, or else the first one of the story. */
   followed: (state: State) => Id | undefined;
+  /** What the display shows by now. The same list until something new comes. */
+  known: (state: State) => readonly Feature[];
+  /** What the first open lesson practises. */
+  practised: (state: State) => Feature | undefined;
+  /** The lesson with the ball of moss is not over. */
+  isPlaying: (state: State) => boolean;
+  /** Nothing has been done yet in the very first lesson. */
+  isNew: (state: State) => boolean;
   /** Whether both look the same on the screen. */
   looksAlike: (before: State['quests'], now: State['quests']) => boolean;
 }
@@ -84,6 +93,7 @@ export function createGuide(
   { movement, hunt }: Pick<Balance, 'movement' | 'hunt'>,
 ): Guide {
   const reach = movement.interactionRange;
+  const ballOf = createBall({ quests: defs, sockets });
   const endsOf = ({ zone, place, npc, prey, pos }: Lead): Position[] => {
     if (npc !== undefined || prey !== undefined) return pos ? [{ zone, ...pos }] : [];
     return pois
@@ -100,7 +110,7 @@ export function createGuide(
     const { zone, x, y } = cat.pos;
     return { zone, npc, pos: { x, y } };
   };
-  const toPrey = ({ zone, x, y }: Position, prey: PreyKind): Lead => ({
+  const toPrey = ({ zone, x, y }: Position, prey: Caught): Lead => ({
     zone,
     prey,
     pos: { x, y },
@@ -162,7 +172,11 @@ export function createGuide(
     def: QuestDef,
     step: Step | undefined,
   ): Lead | undefined => {
+    // The ball is in sight or close to it, and the arrow shows what to play with.
+    const ball = def.ball && ballOf(state);
     switch (proof.kind) {
+      case 'play':
+        return ball && toPrey(ball.pos, 'ball');
       case 'visit': {
         const { zone, socket } = proof;
         return pois.some(({ id }) => id === socket) && socket !== undefined
@@ -182,6 +196,7 @@ export function createGuide(
       }
       case 'scent':
       case 'crouch': {
+        if (ball) return toPrey(ball.pos, 'ball');
         // The lesson takes place where the mentor waits and where its prey goes around.
         const [mentor] = Object.keys(step?.stations ?? {});
         const cat = mentor === undefined ? undefined : state.npcs[mentor];
@@ -209,6 +224,14 @@ export function createGuide(
       default:
         return undefined;
     }
+  };
+
+  let known: readonly Feature[] = [];
+  /** What the player has to do first, in the quest that comes first. */
+  const firstOf = (state: State) => {
+    const [task] = runningQuests(state.quests, defs);
+    const [objective] = task ? openObjectives(task.quest, task.def) : [];
+    return task && { ...task, objective };
   };
 
   return {
@@ -253,6 +276,50 @@ export function createGuide(
     followed(state) {
       const running = runningQuests(state.quests, defs).map(({ quest }) => quest.id);
       return running.find((id) => id === state.world.pinnedQuest) ?? running[0];
+    },
+    known({ quests }) {
+      const ahead = defs.flatMap(({ id, steps }) => {
+        const quest = quests[id];
+        const isOver = quest?.status === 'ready' || quest?.status === 'completed';
+        const from = quest?.status === 'active' ? quest.stepIndex + 1 : 0;
+        return isOver ? [] : steps.slice(from).flatMap(({ teaches = [] }) => teaches);
+      });
+      const next = FEATURES.filter((feature) => !ahead.includes(feature));
+      if (next.join() !== known.join()) known = next;
+      return known;
+    },
+    practised(state) {
+      const first = firstOf(state);
+      if (!first) return undefined;
+      const { quest, objective } = first;
+      if (quest.status === 'ready') return 'interact';
+      switch (objective?.proof.kind) {
+        case 'play':
+          return objective.proof.isJump ? 'act' : 'move';
+        case 'crouch':
+          return 'sneak';
+        case 'scent':
+          return 'scent';
+        case 'catch':
+          return 'act';
+        case 'choice':
+        case 'talk':
+          return 'interact';
+        default:
+          return undefined;
+      }
+    },
+    isPlaying(state) {
+      const first = firstOf(state);
+      const kind = first?.objective?.proof.kind;
+      return first?.def.ball !== undefined && (kind === 'play' || kind === 'crouch');
+    },
+    isNew(state) {
+      const first = firstOf(state);
+      const [start] = first?.def.ball ?? [];
+      return (
+        start !== undefined && first !== undefined && ballStop(first.quest, first.def) === start
+      );
     },
     looksAlike(before, now) {
       const lookOf = ({ defId, status, stepIndex, objectives }: QuestInstance) => {

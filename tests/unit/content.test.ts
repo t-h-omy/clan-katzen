@@ -110,6 +110,14 @@ const mice =
   (change: Partial<NonNullable<QuestDef['prey']>> = {}) =>
   (_: ContentPack, q: QuestDef): void =>
     void (q.prey = { kind: 'mouse', way: ['lessonMouse1', 'lessonMouse2'], ...change });
+const play =
+  (ball: string[], change: Partial<Step> = {}) =>
+  (p: ContentPack, q: QuestDef): void => {
+    ask({ kind: 'play', isJump: false }, { target: 2, count: 'hits' })(p, q);
+    go(change)(p, q);
+    q.ball = ball;
+  };
+const BALL = ['ball1', 'ball2', 'ball3'];
 const meeting = {
   id: 'talk',
   npc: 'birch',
@@ -128,7 +136,34 @@ describe('CONTENT-01 validator', () => {
     expect(validateContent(pack())).toEqual([]);
   });
 
+  it('accepts a quest that plays with the ball, also if it can end early', () => {
+    const sample = (change: Partial<Step> = {}) => {
+      const changed = pack();
+      const [first] = changed.quests;
+      if (!first) throw new Error('no quest');
+      play(BALL, change)(changed, first);
+      const answer = first.steps[1]?.objectives[0];
+      if (answer) answer.since = 'questStart';
+      return validateContent(changed);
+    };
+    expect(sample()).toEqual([]);
+    expect(sample({ endsWith: 'answer' })).toEqual([]);
+  });
+
   it.each<[string, (p: ContentPack, q: QuestDef) => void, string]>([
+    ['ball without a place to roll to', play(BALL.slice(1)), 'its ball needs 3 places'],
+    ['ball with nobody to play', (_, q) => void (q.ball = BALL), 'its ball needs 0 places'],
+    ['ball nowhere', play(['ball1', 'ball2', 'ball9']), 'unknown socket ball9'],
+    ['ball in two zones', play(['ball1', 'ball2', 'lessonMouse1']), 'its ball leaves the zone'],
+    [
+      'hits of something that is no play',
+      ask({ kind: 'visit', zone: 'camp', socket: 'pile' }, { target: 2, count: 'hits' }),
+      'cannot count hits',
+    ],
+    ['end that nobody knows', play(BALL, { endsWith: 'never' }), 'never cannot end it early'],
+    // It would be counted only once its own step has begun.
+    ['end that comes too late', play(BALL, { endsWith: 'answer' }), 'answer cannot end it early'],
+    ['end by itself', play(BALL, { endsWith: 'pile' }), 'pile cannot end it early'],
     ['unknown giver', (_, q) => void (q.giver = 'nobody'), 'unknown npc nobody'],
     ['missing text', (_, q) => void (q.titleKey = 'nope'), 'missing text nope'],
     ['inherited text key', (_, q) => void (q.titleKey = 'toString'), 'missing text toString'],
@@ -195,7 +230,7 @@ describe('CONTENT-01 validator', () => {
       'time that is never measured',
       (_, q) => {
         const objective = q.steps[0]?.objectives[0];
-        if (objective) objective.proof = { kind: 'move', activeMs: 4000 };
+        if (objective) objective.proof = { kind: 'crouch', activeMs: 4000 };
       },
       'does not measure its time',
     ],

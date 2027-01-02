@@ -14,6 +14,7 @@ import { world } from '../rules.ts';
 import { GAME_VERSION } from '../version.ts';
 import { creationDefaults } from './creation-defaults.ts';
 import { huntDefaults } from './hunt-defaults.ts';
+import { playDefaults } from './play-defaults.ts';
 import { questDefaults } from './quest-defaults.ts';
 import { supplyDefaults } from './supply-defaults.ts';
 
@@ -27,7 +28,7 @@ function gameCodec(): Codec {
     migrations: [],
     // Oldest first. The last ones check everything before they feed the clan.
     readDefaults: (save) => {
-      const steps = [creationDefaults, questDefaults, huntDefaults];
+      const steps = [creationDefaults, questDefaults, huntDefaults, playDefaults];
       const payload = steps.reduce((now, fill) => fill({ ...save, payload: now }), save.payload);
       return supplyDefaults({ ...save, payload }, rules);
     },

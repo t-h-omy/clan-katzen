@@ -9,7 +9,7 @@ Quantities are minimum production requirements, zero files delivered in planning
 | prey | 8 silhouettes × idle/walk/flee/caught × 4 directions × 2–4 frames, ≥256 logical cells. Bird escape distinct. |
 | predator | fox and badger × idle/walk/run/telegraph/strike/retreat/hurt × 4 directions × 3–6 frames, ≥168, plus leap/area variants with matching tells. |
 | tile | grass, soil, sand, leaves, snow, shallow water, deep water, stone, path, marsh each ≥4 variants (≥40), transition edges additionally ≥4, four seasonal palettes. |
-| prop | ≥40 distinct reusable sprites. Allocate 8 trees, 6 shrubs/ferns, 4 roots/rocks, 4 reeds/fungi, 4 nests/pile states, 6 herbs/moss/feather, 4 markers/signs, 4 camp landmarks. Collision and cover metadata per instance. |
+| prop | ≥40 distinct reusable sprites. Allocate 8 trees, 6 shrubs/ferns, 4 roots/rocks, 4 reeds/fungi, 4 nests/pile states, 6 herbs/moss/feather, 4 markers/signs, 4 camp landmarks, one ball of moss in 8 turns for the first lesson. Collision and cover metadata per instance. |
 | ui | ≥32 original vectors. Allocate 4 vitals, 3 clock, 5 weather, 4 roles, 3 quest, 3 marker, 6 actions, 2 inventory, map and achievement. Plus any distinct required hints, contrast masks, 192 and 512 install icons and maskable variant. |
 | illustration | 1 title, 6 personal stills, 1 finale plus seasonal transition compositions. No generated likeness of protected characters. |
 | fx | four scent shapes, two alert levels, attack arc, strip, cone, circle, wind, dust, leaves, snow, rain, fog, friendship, impact, deposit and marker wave. Reuse atlases, ≤150 visible particles. |

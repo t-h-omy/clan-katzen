@@ -7,6 +7,7 @@ import {
 } from '../../scripts/assets/world-checksums.ts';
 import { PREY_KINDS } from '../../src/game/core/state.ts';
 import type { Raster } from '../../src/game/presentation/cat/render.ts';
+import { BALL_FRAMES, ballName, paintBall } from '../../src/game/presentation/world/ball.ts';
 import { paintThing, THING_KINDS } from '../../src/game/presentation/world/things.ts';
 
 const RIM = [24, 35, 29];
@@ -67,6 +68,37 @@ describe('pictures of prey and herbs', () => {
     expect(widthOf('mouse')).toBe(widthOf('mouse', 1));
     expect(widthOf('yarrow')).toBe(widthOf('yarrow', 2));
     expect(widthOf('mouse', 3)).toBe(widthOf('mouse') * 3);
+  });
+});
+
+describe('the picture of the ball of moss', () => {
+  const frames = Array.from({ length: BALL_FRAMES }, (_, at) => paintBall(at));
+
+  it('is another one for each part of a turn, all equally large and with a whole rim', () => {
+    expect(new Set(frames.map(({ raster }) => raster.data.join())).size).toBe(BALL_FRAMES);
+    const sizes = frames.map(({ raster, anchor }) => {
+      const dots = dotsOf(raster);
+      const atEdge = dots.filter(
+        ([x, y]) => x === 0 || y === 0 || x === raster.width - 1 || y === raster.height - 1,
+      );
+      expect(atEdge).toEqual([]);
+      expect(anchor.x).toBe(raster.width / 2);
+      // It rests on the ground. Moss is not perfectly round, so a dot more or less is fine.
+      const colored = dots.filter(([, , ...color]) => color.join() !== RIM.join());
+      const foot = Math.max(...colored.map(([, y]) => y ?? 0)) + 1;
+      expect(Math.abs(foot - anchor.y)).toBeLessThanOrEqual(2);
+      return colored.length;
+    });
+    expect(Math.max(...sizes) / Math.min(...sizes)).toBeLessThan(1.2);
+    expect(paintBall(3).raster.data).toEqual(frames[3]?.raster.data);
+  });
+
+  it('goes around in both directions and begins anew', () => {
+    const names = Array.from({ length: 200 }, (_, at) => ballName(at / 50));
+    expect(new Set(names)).toEqual(new Set(frames.map((_, at) => `ball/${String(at)}`)));
+    expect(ballName(0)).toBe('ball/0');
+    expect([ballName(0.2), ballName(-0.2)]).toEqual(['ball/1', 'ball/7']);
+    expect(ballName(-400.37)).toMatch(/^ball\/[0-7]$/);
   });
 });
 

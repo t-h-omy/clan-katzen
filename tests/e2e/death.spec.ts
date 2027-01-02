@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { calendarAt, tickAt } from '../../src/game/core/clock.ts';
+import { calendarAt, tickAt, TICKS_PER_HOUR } from '../../src/game/core/clock.ts';
 import { atDen } from '../fixtures/den.ts';
 import {
   button,
@@ -13,12 +13,14 @@ import {
 } from './helpers.ts';
 import { test } from './test.ts';
 
-/** Two seconds before hunger takes the last health, at D10 09:57. */
-function starvingSave() {
-  const state = atDen(10, 9 * 60 + 56);
-  state.tick = tickAt(10, 10 * 60) - 40;
+/** So many seconds before hunger takes the last health, at D10 10:00. */
+function starvingSave(seconds = 2) {
+  const state = atDen(10, 9 * 60);
+  const left = seconds * 20;
+  state.tick = tickAt(10, 10 * 60) - left;
   Object.assign(state, calendarAt(state.tick));
-  Object.assign(state.player, { hp: 1, hunger: 0, starvingTicks: 710, safeTicks: 0 });
+  const starvingTicks = TICKS_PER_HOUR - left;
+  Object.assign(state.player, { hp: 1, hunger: 0, starvingTicks, safeTicks: 0 });
   return saveOf(state);
 }
 /** Keeps the save as the earlier generation and makes the latest one unreadable. */
@@ -76,6 +78,13 @@ const endOf = async (page: Page) => {
   await expect(found.death).toBeVisible({ timeout: 20_000 });
   return found;
 };
+/** The game reads its save once more before it starts, so what happens to it has to come later. */
+async function startStarving(page: Page) {
+  await importSave(page, await starvingSave(12));
+  await expect(page.getByText('Platz 1 wurde importiert.')).toBeVisible();
+  await button(page, 'Laden, Platz 1').click();
+  await expect(parts(page).hud).toBeFocused();
+}
 
 test('death never saves and leads back to the last checkpoint or to the menu', async ({ page }) => {
   await importSave(page, await starvingSave());
@@ -166,12 +175,9 @@ test('after death the save of another tab is named before it is loaded', async (
 });
 
 test('after death a damaged save leads to the earlier one', async ({ page }) => {
-  await importSave(page, await starvingSave());
-  await expect(page.getByText('Platz 1 wurde importiert.')).toBeVisible();
-  // The list starts the game it has read before, so the damage shows only after death.
+  await startStarving(page);
   await damageLatest(page);
   const saved = await stored(page);
-  await button(page, 'Laden, Platz 1').click();
 
   const { death, told } = await endOf(page);
   await expect(told).toHaveText(
@@ -191,10 +197,8 @@ test('after death a damaged save leads to the earlier one', async ({ page }) => 
 test('after death a failed read can be repeated and names the save before it loads', async ({
   page,
 }) => {
-  await importSave(page, await starvingSave());
-  await expect(page.getByText('Platz 1 wurde importiert.')).toBeVisible();
+  await startStarving(page);
   await lockStorage(page);
-  await button(page, 'Laden, Platz 1').click();
 
   const { death, told, reload } = await endOf(page);
   await expect(death.getByRole('alert')).toHaveText(
@@ -212,7 +216,7 @@ test('after death a failed read can be repeated and names the save before it loa
     dialog.dataset['first'] = 'yes';
   });
   await reload.click();
-  await expect(told).toContainText('Tag 10, 09:56 Uhr');
+  await expect(told).toContainText('Tag 10, 09:40 Uhr');
   await settled(page);
   await expect(death).toHaveAttribute('data-first', 'yes');
   await expect(death.getByRole('alert')).toBeHidden();

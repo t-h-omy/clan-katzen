@@ -37,6 +37,19 @@ For a new choice record the affected requirement, old and new behavior, alternat
 | Weather of a later day in the forecast | Counts as clear | The forecast must not reveal random numbers. |
 | Key for the bag in key sets stored before | I, or the first free key if the player uses I for something else | No stored choice is overwritten, and no key does two things. |
 
+## Review of K01–K12 · The first minute is played instead of read
+
+| Field | Content |
+|---|---|
+| Requirement | The owner asked on 2027-01-02 that children learn the game within its first minute. |
+| Before | Six pages with about 290 words before the cat could move, then four seconds of walking, a talk of three pages and a full display. |
+| Now | Two presses, then a ball of moss that rolls away when it is hit: three pushes teach running, one second of crouching teaches sneaking, two jumps teach the paw. One control at a time is on the screen. |
+| Alternatives | A text page with all controls, a film, or a separate training level. Children skip pages, nobody learns a grip by watching, and a level of its own would delay the story. |
+| Rationale | Eight-year-olds read about a hundred words a minute, so 80 words leave twelve seconds to play. A ball answers every touch at once and cannot be lost. |
+| Evidence | `tests/e2e/first-minute.spec.ts` counts the words and plays the minute by keys and thumbs, `tests/integration/ball-play.test.ts` measures the play alone. No child has tried it yet. |
+| Migration | Older saves of the first lesson keep what they have done, the play counts as done for everybody who has talked to the leader (`src/app/slots/play-defaults.ts`). |
+| Reviewer and status | Derived from the requirement by the creating agent, open to objection. Implemented 2027-01-02. |
+
 ## K10 · The naming of T01 counts during the first walk
 
 | Field | Content |

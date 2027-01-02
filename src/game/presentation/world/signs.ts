@@ -29,8 +29,13 @@ const SCENT = { prey: 0xffc766, herb: 0xbcea78 } as const;
 export const LEAVES = [0x8fbf5a, 0xd9a441, 0xb5703a] as const;
 /** Time between two calls of a cat. */
 const CALL_MS = 900;
+/** Moss flies off the ball. */
+const MOSS = [0xa7d45a, 0x7fae3c, 0xd6ee9a] as const;
 /** GDD §16.3: how long a catch, a miss, a delivery and a closer friendship can be seen. */
-export const EFFECT_MS = { caught: 500, missed: 300, delivered: 350, bond: 1200 } as const;
+export const EFFECT_MS = {
+  ...{ caught: 500, missed: 300, delivered: 350, bond: 1200 },
+  pushed: 450,
+} as const;
 
 /** Twice: a dark rim first, then the color. */
 function rimmed(color: number, grow: number, draw: (tone: number, more: number) => void): void {
@@ -128,6 +133,75 @@ export function drawBadge(pen: Pen, pos: Vec2, height: number, { nowMs, motion }
     );
     pen.fillCircle(x, y - 11, 3 + more);
   });
+}
+
+/** Both letters as lines that go on from point to point. */
+const YOU: readonly (readonly Vec2[])[] = [
+  [
+    { x: -8.5, y: -5 },
+    { x: -5, y: -5 },
+    { x: -2, y: -2 },
+    { x: -2, y: 2 },
+    { x: -5, y: 5 },
+    { x: -8.5, y: 5 },
+    { x: -8.5, y: -5 },
+  ],
+  [
+    { x: 2, y: -5 },
+    { x: 2, y: 2 },
+    { x: 4, y: 5 },
+    { x: 6.5, y: 5 },
+    { x: 8.5, y: 2 },
+    { x: 8.5, y: -5 },
+  ],
+];
+/** A board with „DU“ above the own cat, until the player has found it. */
+export function drawYou(pen: Pen, pos: Vec2, height: number, { nowMs, motion }: Clock): void {
+  const float = motion ? Math.abs(Math.sin(nowMs / 300)) * 4 : 0;
+  const [x, y] = [pos.x * TILE, pos.y * TILE - height - float];
+  rimmed(AMBER, 2.5, (tone, more) => {
+    pen.fillStyle(tone, 1);
+    const [wide, high] = [13.5 + more, 9 + more];
+    pen.fillPoints(
+      [
+        { x: x - wide, y: y - high },
+        { x: x + wide, y: y - high },
+        { x: x + wide, y: y + high },
+        { x: x + 5 + more, y: y + high },
+        { x, y: y + 15 + more * 1.4 },
+        { x: x - 5 - more, y: y + high },
+        { x: x - wide, y: y + high },
+      ],
+      true,
+    );
+  });
+  pen.fillStyle(INK, 1);
+  pen.lineStyle(2.6, INK, 1);
+  for (const letter of YOU) {
+    letter.forEach((point, index) => {
+      const before = letter[index - 1];
+      pen.fillCircle(x + point.x, y + point.y, 1.3);
+      if (before) pen.lineBetween(x + before.x, y + before.y, x + point.x, y + point.y);
+    });
+  }
+}
+
+/** Two arrowheads on the ground beside the cat, one after the other, where the way goes on. */
+export function drawHeading(pen: Pen, player: Vec2, heading: Vec2, { nowMs, motion }: Clock): void {
+  const angle = angleOf(heading);
+  const middle = { x: player.x * TILE, y: player.y * TILE - 4 };
+  const swell = motion ? (Math.sin(nowMs / 220) + 1) * 2.5 : 2;
+  for (const [step, size] of [
+    [0, 1.25],
+    [1, 1.6],
+  ] as const) {
+    const far = 38 + step * 15 + swell;
+    const at = { x: middle.x + Math.cos(angle) * far, y: middle.y + Math.sin(angle) * far * 0.9 };
+    rimmed(AMBER, 0.55, (tone, more) => {
+      pen.fillStyle(tone, 1);
+      pen.fillPoints(turned(CHEVRON, angle, size + more, at), true);
+    });
+  }
 }
 
 /** How far the cat gets and what it would catch. Lies on the ground. */
@@ -343,6 +417,7 @@ export function drawEffect(
 ): void {
   const share = sinceMs / EFFECT_MS[kind];
   if (kind === 'delivered' || kind === 'bond' || share < 0 || share >= 1) return;
+  const colors = kind === 'pushed' ? MOSS : LEAVES;
   const { x, y } = px(pos);
   if (kind === 'missed') {
     const spread = motion ? share : 0.5;
@@ -377,7 +452,7 @@ export function drawEffect(
       {
         angle: angle + (motion ? share * 3 : 0),
         size: 0.75,
-        color: LEAVES[index % LEAVES.length] ?? AMBER,
+        color: colors[index % colors.length] ?? AMBER,
         alpha,
       },
     );

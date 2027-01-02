@@ -13,6 +13,7 @@ import type {
 import type { Id } from '../core/ids.ts';
 import { idSequence } from '../core/ids.ts';
 import {
+  ballStop,
   boundCats,
   countedObjectives,
   isMet,
@@ -149,10 +150,12 @@ export interface QuestLine {
 }
 
 const PROOFS: readonly Proof['kind'][] = [
-  ...(['move', 'visit', 'talk', 'follow', 'choice'] as const),
+  ...(['play', 'visit', 'talk', 'follow', 'choice'] as const),
   ...(['scent', 'crouch', 'catch', 'deposit', 'offer', 'consume', 'drink', 'sleep'] as const),
 ];
-const COUNTS: readonly Objective['count'][] = ['once', 'portions', 'duration'];
+const COUNTS: readonly Objective['count'][] = ['once', 'portions', 'duration', 'hits'];
+/** Paws push a ball that is this close, in tiles. Running right past it is enough. */
+const NUDGE = 0.9;
 
 /**
  * Quests move on through facts alone. A quest that needs a proof, a way of counting
@@ -197,16 +200,23 @@ export function createQuests(
   /** What a fact adds to an objective. Only the player's own deeds count. */
   const gain = (
     state: State,
-    { id: quest, startedTick = 0 }: QuestInstance,
+    quest: QuestInstance,
+    def: QuestDef,
     { proof, count }: Objective,
     fact: DomainFact,
   ): number => {
+    const { startedTick = 0 } = quest;
     if (proof.kind === 'sleep') return fact.type === 'dayOpened' ? 1 : 0;
     if (fact.actor !== 'player') return 0;
     const portions = (amount: number) => (count === 'portions' ? amount : 1);
     switch (proof.kind) {
-      case 'move':
-        return fact.type === 'moved' ? STEP_MS : 0;
+      case 'play': {
+        // Each way is practised for itself: a jump that lands on it, or paws that run into it.
+        if (proof.isJump) return fact.type === 'ballCaught' ? 1 : 0;
+        if (fact.type !== 'moved' || state.player.action) return 0;
+        const ball = places.get(ballStop(quest, def) ?? '');
+        return ball && isNear(state, ball, NUDGE) ? 1 : 0;
+      }
       case 'crouch': {
         // Only paws on the ground sneak, not a cat in the middle of its jump.
         const { gait, action } = state.player;
@@ -248,7 +258,7 @@ export function createQuests(
         if (fact.type !== 'choiceMade') return 0;
         const { nodeId, choiceId, instanceId } = fact.payload;
         const isAnswer = nodeId === proof.node && choiceId === proof.option;
-        return isAnswer && instanceId === quest ? 1 : 0;
+        return isAnswer && instanceId === quest.id ? 1 : 0;
       }
       default:
         return 0;
@@ -329,11 +339,15 @@ export function createQuests(
     const choices = { ...quest.choices };
     for (const objective of countedObjectives(quest, def)) {
       const { proof } = objective;
-      const amount = gain(state, quest, objective, fact);
+      const amount = gain(state, quest, def, objective, fact);
       if (amount > 0 && proof.kind === 'choice') choices[proof.node] = proof.option;
       add(objective, amount);
     }
     if (Object.keys(objectives).every((id) => objectives[id] === before[id])) return undefined;
+    const [from, to] = [ballStop(quest, def), ballStop({ ...quest, objectives }, def)];
+    if (from !== undefined && to !== undefined && from !== to) {
+      facts.push({ type: 'ballRolled', actor: 'player', payload: { from, to } });
+    }
 
     let { stepIndex, status } = quest;
     let isOver = false;

@@ -17,7 +17,9 @@ import { sliceGame } from '../fixtures/game.ts';
 const renamed: Bindings = {
   ...DEFAULT_BINDINGS,
   up: { code: 'KeyI', label: 'I' },
-  interact: { code: 'KeyX', label: 'X' },
+  sneak: { code: 'KeyV', label: 'V' },
+  act: { code: 'KeyX', label: 'X' },
+  interact: { code: 'Space', label: 'Leertaste' },
 };
 
 /** The first lesson at this step, with these objectives met. */
@@ -56,13 +58,18 @@ describe('where the arrow leads', () => {
 
 describe('what a task says', () => {
   it('names the keys that are set, and none for thumbs', () => {
-    expect(hintOf(lesson(0), DEFAULT_BINDINGS, false)).toBe('Lauf mit W, A, S und D durchs Lager.');
-    expect(hintOf(lesson(0), renamed, false)).toBe('Lauf mit I, A, S und D durchs Lager.');
-    expect(hintOf(lesson(0), renamed, true)).toBe(
-      'Zieh den Stick unten links, um durchs Lager zu laufen.',
-    );
+    const words = (stepIndex: number, bindings: Bindings, touch = false) =>
+      hintOf(lesson(stepIndex), bindings, touch);
+    expect(words(1, DEFAULT_BINDINGS)).toBe('Drück C und schleich dich an!');
+    expect(words(1, renamed)).toBe('Drück V und schleich dich an!');
+    expect(words(1, renamed, true)).toBe('Tipp auf „Schleichen“ und schleich dich an!');
+    // The one key with a name of its own stands in the sentence like any other word.
+    expect(words(2, DEFAULT_BINDINGS)).toBe('Drück die Leertaste und spring auf den Moosball!');
+    expect(words(2, renamed)).toBe('Drück X und spring auf den Moosball!');
+    // The arrow keys always work.
+    expect(words(0, renamed)).toBe(words(0, DEFAULT_BINDINGS));
     // The same words for both where no key is needed.
-    expect(hintOf(lesson(1), renamed, true)).toBe(hintOf(lesson(1), renamed, false));
+    expect(words(3, renamed, true)).toBe(words(3, renamed));
   });
 
   it('has a full sentence for every step of every quest and for its report', () => {
@@ -71,7 +78,7 @@ describe('what a task says', () => {
         const tell = (change: Partial<QuestInstance>) =>
           hintOf({ def, quest: { ...lesson(0).quest, ...change } }, DEFAULT_BINDINGS, touch);
         def.steps.forEach((_, stepIndex) => {
-          expect(tell({ stepIndex })).toMatch(/^[^{}]+\.$/);
+          expect(tell({ stepIndex })).toMatch(/^[^{}]+[.!]$/);
         });
         if (def.report) expect(tell({ status: 'ready' })).toMatch(/^[^{}]+\.$/);
       }
@@ -79,7 +86,7 @@ describe('what a task says', () => {
   });
 
   it('leads to the report once everything is done', () => {
-    const ready = lesson(2, { pile: 1, healerDen: 1, apprenticeDen: 1 }, 'ready');
+    const ready = lesson(4, { pile: 1, healerDen: 1, apprenticeDen: 1 }, 'ready');
     expect(hintOf(ready, DEFAULT_BINDINGS, false)).toMatch(/^Berichte Birkenfeder\./);
     expect(progressOf(ready)).toBeUndefined();
   });
@@ -95,12 +102,13 @@ describe('what a task says', () => {
 });
 
 describe('how far a task has come', () => {
-  it('is a share of the way, nothing for a single deed, or a number of places', () => {
-    expect(progressOf(lesson(0, { walk: 1000 }))).toEqual({ kind: 'share', share: 0.25 });
-    expect(progressOf(lesson(0, { walk: 9000 }))).toEqual({ kind: 'share', share: 1 });
-    expect(progressOf(lesson(1))).toBeUndefined();
-    expect(progressOf(lesson(2))).toEqual({ kind: 'count', done: 0, of: 3 });
-    expect(progressOf(lesson(2, { healerDen: 1, pile: 1 }))).toEqual({
+  it('is a share of the time, nothing for a single deed, or a number of hits or places', () => {
+    expect(progressOf(lesson(1, { stalk: 250 }))).toEqual({ kind: 'share', share: 0.25 });
+    expect(progressOf(lesson(1, { stalk: 9000 }))).toEqual({ kind: 'share', share: 1 });
+    expect(progressOf(lesson(0, { chase: 2 }))).toEqual({ kind: 'count', done: 2, of: 3 });
+    expect(progressOf(lesson(3))).toBeUndefined();
+    expect(progressOf(lesson(4))).toEqual({ kind: 'count', done: 0, of: 3 });
+    expect(progressOf(lesson(4, { healerDen: 1, pile: 1 }))).toEqual({
       kind: 'count',
       done: 2,
       of: 3,
@@ -108,29 +116,31 @@ describe('how far a task has come', () => {
   });
 
   it('is told in the moment something is done', () => {
-    expect(metText(lesson(1), 'walk')).toBe('✓ Laufen');
-    expect(metText(lesson(2), 'name')).toBe('✓ Mit Eschenstern sprechen');
-    expect(metText(lesson(2, { healerDen: 1, pile: 1 }), 'pile').replace('\u00ad', '')).toBe(
+    expect(metText(lesson(2, { stalk: 1000 }), 'stalk')).toBe('✓ Schleichen');
+    expect(metText(lesson(4), 'name')).toBe('✓ Mit Eschenstern sprechen');
+    expect(metText(lesson(4, { healerDen: 1, pile: 1 }), 'pile').replace('\u00ad', '')).toBe(
       '✓ Frischbeutehaufen · 2/3',
     );
-    expect(metText(lesson(2), 'nothing')).toBe('');
+    expect(metText(lesson(4), 'nothing')).toBe('');
   });
 
   it('shows what is done and what is to do now, but nothing that comes later', () => {
     const lines = (task: Task) =>
       objectivesSoFar(task).map(({ objective, isMet }) => [objective.id, isMet]);
-    expect(lines(lesson(0))).toEqual([['walk', false]]);
-    // Even if the answer to the leader came early.
-    expect(lines(lesson(0, { name: 1 }))).toEqual([['walk', false]]);
-    expect(lines(lesson(2, { walk: 4000, name: 1, healerDen: 1 }))).toEqual([
-      ['walk', true],
+    expect(lines(lesson(0))).toEqual([['chase', false]]);
+    const play = { chase: 3, stalk: 1000, pounce: 2 };
+    expect(lines(lesson(4, { ...play, name: 1, healerDen: 1 }))).toEqual([
+      ['chase', true],
+      ['stalk', true],
+      ['pounce', true],
       ['name', true],
       ['pile', false],
       ['healerDen', true],
       ['apprenticeDen', false],
     ]);
-    // Skipped on the way, for example after loading an old save.
-    expect(lines(lesson(2)).map(([id]) => id)).toEqual(['pile', 'healerDen', 'apprenticeDen']);
+    // A cat that went straight to its leader has left the play out.
+    const places = ['pile', 'healerDen', 'apprenticeDen'];
+    expect(lines(lesson(4, { name: 1 })).map(([id]) => id)).toEqual(['name', ...places]);
   });
 });
 
@@ -159,8 +169,9 @@ describe('help', () => {
   });
 
   it('names the keys that are set, and none for thumbs', () => {
-    expect(pageFor(false, renamed)).toContain('drück X.');
-    expect(pageFor(false, renamed)).toContain('Du läufst mit I, A, S und D');
+    expect(pageFor(false)).toContain('drück E.');
+    expect(pageFor(false, renamed)).toContain('drück die Leertaste.');
+    expect(pageFor(false, renamed)).toContain('Zum Laufen drückst du I, A, S und D');
     const touch = pageFor(true, renamed);
     for (const word of ['drück', 'Escape', 'Pfeiltasten', 'Klick', 'klick']) {
       expect(touch).not.toContain(word);

@@ -1,8 +1,11 @@
+import { content } from '../../src/game/content/index.ts';
 import { tickAt } from '../../src/game/core/clock.ts';
-import type { GameState } from '../../src/game/core/state.ts';
+import type { GameState, Vec2 } from '../../src/game/core/state.ts';
+import { createBall } from '../../src/game/systems/ball.ts';
 import { spotAt } from './den.ts';
 import { sliceGame } from './game.ts';
-import { walkingGame } from './walk.ts';
+import { pounce } from './hunt.ts';
+import { until, walkingGame } from './walk.ts';
 
 export type Game = ReturnType<typeof walkingGame>;
 
@@ -28,21 +31,49 @@ export function goTo(game: Game, id: string): void {
 export const visit = (game: Game, place: string): void => {
   game.walkTo(spotAt(place), 0.12);
 };
-/** Eighty moving steps, there and back. */
-export const walkEnough = (game: Game): void => {
-  game.walkTo({ x: 24, y: 28 });
-  game.walkTo({ x: 24, y: 20 });
-};
 
-const STAGES = ['naming', 'home', 'report', 'over'] as const;
+/** The ball of moss with which the first lesson plays. */
+export const findBall = createBall(content);
+const PLAY = ['chase', 'stalk', 'pounce', 'naming'] as const;
+type Play = (typeof PLAY)[number];
+/** Runs into the ball of moss, sneaks after it and jumps at it, up to this step of the lesson. */
+export function playBall(game: Game, upTo: Play = 'naming'): void {
+  const isAt = (step: Play) => () =>
+    (game.now().quests['T01']?.stepIndex ?? 0) >= Math.min(PLAY.indexOf(step), PLAY.indexOf(upTo));
+  const ball = (): Vec2 => {
+    const found = findBall(game.now());
+    if (!found) throw new Error('no ball');
+    return found.pos;
+  };
+  const run = () => {
+    game.walkTo(ball());
+  };
+  until(isAt('stalk'), run, 10);
+  if (isAt(upTo)()) return;
+  game.press({ type: 'SetCrouch', on: true });
+  until(isAt('pounce'), run, 10);
+  game.press({ type: 'SetCrouch', on: false });
+  const leap = () => {
+    const to = ball();
+    game.walkTo(to, 1.5);
+    const { pos } = game.now().player;
+    pounce(game, { x: to.x - pos.x, y: to.y - pos.y });
+  };
+  until(isAt('naming'), leap, 10);
+}
+
+const STAGES = [...PLAY, 'home', 'report', 'over'] as const;
 /**
- * The first lesson, played up to where its leader names the cat, the places are to be seen,
- * the mentor waits for the report, or all is done. The cat stands beside whoever speaks next.
+ * The first lesson, played up to where it asks to run, to sneak or to jump, its leader names
+ * the cat, the places are to be seen, the mentor waits for the report, or all is done. From
+ * the leader on the cat stands beside whoever speaks next.
  */
 export function lessonAt(stage: (typeof STAGES)[number]): GameState {
   const game = walkingGame(sliceGame());
   const goesOn = (to: (typeof STAGES)[number]) => STAGES.indexOf(stage) >= STAGES.indexOf(to);
-  walkEnough(game);
+  const play = PLAY.find((step) => step === stage);
+  playBall(game, play);
+  if (!goesOn('naming')) return game.now();
   goTo(game, 'leader');
   // By now the clan sits in its circle.
   game.wait(60);

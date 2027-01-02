@@ -9,6 +9,7 @@ import type { Pose } from '../../src/game/presentation/cat/pose.ts';
 import { DIRECTIONS, POSE_FRAMES } from '../../src/game/presentation/cat/pose.ts';
 import type { Raster } from '../../src/game/presentation/cat/render.ts';
 import { renderCat, renderPortrait } from '../../src/game/presentation/cat/render.ts';
+import { BALL_FRAMES, paintBall } from '../../src/game/presentation/world/ball.ts';
 import {
   CRITTER_FRAMES,
   CRITTER_KINDS,
@@ -145,6 +146,7 @@ save(
   ]),
   6,
 );
+save('world-ball', [Array.from({ length: BALL_FRAMES }, (_, frame) => paintBall(frame).raster)], 6);
 save(
   'world-critters',
   CRITTER_KINDS.flatMap((kind) =>

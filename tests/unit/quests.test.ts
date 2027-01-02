@@ -3,7 +3,7 @@ import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import type { DomainFact, FactDraft, FactType } from '../../src/game/core/commands.ts';
 import type { Effect, Objective, QuestDef, Step } from '../../src/game/core/content.ts';
-import { openObjectives } from '../../src/game/core/quests.ts';
+import { ballStop, openObjectives } from '../../src/game/core/quests.ts';
 import type { GameState, NpcState, PreyKind, Vec2 } from '../../src/game/core/state.ts';
 import { onlyNew } from '../../src/game/systems/compose.ts';
 import { createQuests, joinLessons, openQuests } from '../../src/game/systems/quests.ts';
@@ -44,6 +44,9 @@ const quest = (id: string, steps: Step[], more: Partial<QuestDef> = {}): QuestDe
 const talkTo = (npc: string) => ({ kind: 'talk', npc }) as const;
 const visit = (socket: string) => ({ kind: 'visit', zone: 'camp', socket }) as const;
 const answer = (option: string) => ({ kind: 'choice', node: 'ask', option }) as const;
+/** So long the cat has to sneak. */
+const sneak = (activeMs: number) =>
+  goal('sneak', { kind: 'crouch', activeMs }, { target: activeMs, count: 'duration' });
 
 /** A game in which only these quests exist. The player stands far from everybody. */
 function gameWith(...defs: QuestDef[]) {
@@ -74,6 +77,9 @@ function gameWith(...defs: QuestDef[]) {
     happen: <K extends FactType>(type: K, payload: PayloadOf<K>, actor?: string) =>
       deliver(fact(type, payload, actor)),
     move: () => deliver(fact('moved', { distance: 0.2 })),
+    lieLow: () => {
+      state = { ...state, player: { ...state.player, gait: 'crouch' } };
+    },
     talk: (npcId: string, actor?: string) =>
       deliver(fact('npcTalked', { npcId, nodeId: 'x' }, actor)),
     standAt: ({ x, y }: Vec2) => {
@@ -125,16 +131,17 @@ describe('QUEST-01 objectives', () => {
   });
 
   it('counts time by the step, ignores a repeated one and ends at its target', () => {
-    const walk = goal('walk', { kind: 'move', activeMs: 120 }, { target: 120, count: 'duration' });
-    const game = gameWith(quest('Q', [step('a', [walk])]));
+    const game = gameWith(quest('Q', [step('a', [sneak(120)])]));
+    expect(game.move()).toBeUndefined();
+    game.lieLow();
     const first = game.fact('moved', { distance: 0.2 });
     game.deliver(first);
     game.deliver(first);
-    expect(game.of('Q').objectives).toEqual({ walk: 50 });
+    expect(game.of('Q').objectives).toEqual({ sneak: 50 });
     game.move();
     expect(game.log).toEqual([]);
     game.move();
-    expect(game.of('Q')).toMatchObject({ status: 'ready', objectives: { walk: 120 } });
+    expect(game.of('Q')).toMatchObject({ status: 'ready', objectives: { sneak: 120 } });
     expect(game.move()).toBeUndefined();
   });
 
@@ -152,8 +159,8 @@ describe('QUEST-01 objectives', () => {
   });
 
   it('forgets facts that every later save covers', () => {
-    const walk = goal('walk', { kind: 'move', activeMs: 500 }, { target: 500, count: 'duration' });
-    const game = gameWith(quest('Q', [step('a', [walk])]));
+    const game = gameWith(quest('Q', [step('a', [sneak(500)])]));
+    game.lieLow();
     game.move();
     game.move();
     expect(game.of('Q').processedEventIds).toHaveLength(2);
@@ -164,20 +171,17 @@ describe('QUEST-01 objectives', () => {
     game.deliver(next);
     expect(game.of('Q')).toMatchObject({
       processedEventIds: [next.eventId],
-      objectives: { walk: 150 },
+      objectives: { sneak: 150 },
     });
   });
 
   it('counts only what the player does', () => {
     const game = gameWith(
       quest('Q', [
-        step('a', [
-          goal('talk', talkTo('reed')),
-          goal('walk', { kind: 'move', activeMs: 50 }, { target: 50, count: 'duration' }),
-          goal('yes', answer('yes')),
-        ]),
+        step('a', [goal('talk', talkTo('reed')), sneak(50), goal('yes', answer('yes'))]),
       ]),
     );
+    game.lieLow();
     for (const actor of ['reed', 'world', 'companion']) {
       expect(game.talk('reed', actor)).toBeUndefined();
       expect(game.happen('moved', { distance: 1 }, actor)).toBeUndefined();
@@ -185,7 +189,7 @@ describe('QUEST-01 objectives', () => {
       expect(game.happen('choiceMade', choice, actor)).toBeUndefined();
     }
     expect(game.talk('fern')).toBeUndefined();
-    expect(game.of('Q').objectives).toEqual({ talk: 0, walk: 0, yes: 0 });
+    expect(game.of('Q').objectives).toEqual({ talk: 0, sneak: 0, yes: 0 });
   });
 
   it('takes an answer only for its own question, option and quest', () => {
@@ -367,6 +371,83 @@ describe('QUEST-01 objectives', () => {
     const goals = [goal('a', talkTo('reed'), 'kind' in change ? {} : change)];
     const def = quest('Q', [step('a', goals)], { rewards: effects });
     expect(() => createQuests({ ...content, quests: [def] }, balance)).toThrow(problem);
+  });
+});
+
+describe('QUEST-02 the ball of moss', () => {
+  const ball = ['ball1', 'ball2', 'ball3', 'ball4'];
+  const at = (id: string): Vec2 => {
+    const place = content.sockets.find((socket) => socket.id === id);
+    if (!place) throw new Error(`no place ${id}`);
+    return { x: place.x, y: place.y };
+  };
+  const play = (id: string, isJump: boolean, target: number) =>
+    goal(id, { kind: 'play', isJump }, { target, count: 'hits' });
+  const def = quest(
+    'Q',
+    [
+      step('run', [play('run', false, 2)], { next: 'jump', endsWith: 'yes' }),
+      step('jump', [play('jump', true, 1)], { next: 'ask', endsWith: 'yes' }),
+      step('ask', [goal('yes', answer('yes'), { since: 'questStart' })]),
+    ],
+    { ball },
+  );
+  const begin = () => gameWith(def);
+  const rolled = ({ log }: ReturnType<typeof gameWith>) =>
+    log.filter(({ type }) => type === 'ballRolled').map(({ payload }) => payload);
+
+  it('rolls on when paws run into it, once for every time', () => {
+    const game = begin();
+    const { x, y } = at('ball1');
+    game.standAt({ x: x + 0.95, y });
+    expect(game.move()).toBeUndefined();
+    game.standAt({ x: x + 0.85, y });
+    // It is the running that counts, not that somebody is there.
+    expect(game.talk('reed')).toBeUndefined();
+    game.move();
+    expect(game.of('Q').objectives).toMatchObject({ run: 1 });
+    expect(rolled(game)).toEqual([{ from: 'ball1', to: 'ball2' }]);
+    expect(ballStop(game.of('Q'), def)).toBe('ball2');
+    // By now it lies somewhere else.
+    expect(game.move()).toBeUndefined();
+    game.standAt(at('ball2'));
+    game.move();
+    expect(game.of('Q')).toMatchObject({ stepIndex: 1, objectives: { run: 2, jump: 0 } });
+  });
+
+  it('is not pushed in the middle of a jump, and a jump counts only in its own lesson', () => {
+    const game = begin();
+    game.standAt(at('ball1'));
+    game.set(({ player }) => {
+      const way = { from: at('ball1'), direction: { x: 1, y: 0 }, length: 1.5 };
+      player.action = { kind: 'pounce', id: 'attack/1', startStep: 0, ...way };
+    });
+    expect(game.move()).toBeUndefined();
+    expect(game.happen('ballCaught', { attackId: 'attack/1' })).toBeUndefined();
+    game.set(({ player }) => delete player.action);
+    game.move();
+    game.standAt(at('ball2'));
+    game.move();
+    // The next lesson asks for a jump, so running into it does nothing.
+    game.standAt(at('ball3'));
+    expect(game.move()).toBeUndefined();
+    game.happen('ballCaught', { attackId: 'attack/2' });
+    expect(game.of('Q')).toMatchObject({ stepIndex: 2, objectives: { jump: 1 } });
+    expect(rolled(game).at(-1)).toEqual({ from: 'ball3', to: 'ball4' });
+    expect(ballStop(game.of('Q'), def)).toBe('ball4');
+  });
+
+  it('is left alone by whoever already has what the play leads to', () => {
+    const game = begin();
+    game.happen('choiceMade', { nodeId: 'ask', choiceId: 'yes', instanceId: 'Q' });
+    expect(game.of('Q')).toMatchObject({
+      status: 'ready',
+      stepIndex: 2,
+      objectives: { run: 0, jump: 0, yes: 1 },
+    });
+    expect(rolled(game)).toEqual([]);
+    game.standAt(at('ball1'));
+    expect(game.move()).toBeUndefined();
   });
 });
 
@@ -870,15 +951,9 @@ describe('QUEST-02 what the lessons of the hunt ask for', () => {
 });
 
 describe('QUEST-01 through the coordinator', () => {
-  const def = quest(
-    'Q',
-    [
-      step('a', [
-        goal('walk', { kind: 'move', activeMs: 200 }, { target: 200, count: 'duration' }),
-      ]),
-    ],
-    { rewards: [{ kind: 'xp', skill: 'hunt', amount: 5 }] },
-  );
+  const def = quest('Q', [step('a', [sneak(200)])], {
+    rewards: [{ kind: 'xp', skill: 'hunt', amount: 5 }],
+  });
   const rules = () => {
     const quests = createQuests({ ...content, quests: [def] }, balance);
     return {
@@ -892,6 +967,7 @@ describe('QUEST-01 through the coordinator', () => {
   const begin = () => {
     const state = sliceGame();
     state.quests = {};
+    state.player.gait = 'crouch';
     return { ...state, ...openQuests(state, [def])?.patch };
   };
 
@@ -902,7 +978,7 @@ describe('QUEST-01 through the coordinator', () => {
     first.step();
     first.step();
     const saved = JSON.parse(JSON.stringify(first.snapshot())) as GameState;
-    expect(saved.quests['Q']?.objectives).toEqual({ walk: 100 });
+    expect(saved.quests['Q']?.objectives).toEqual({ sneak: 100 });
     const second = createSession(saved, rules(), 2);
     for (let count = 0; count < 4; count += 1) second.step();
     expect(second.snapshot()).toEqual(whole.snapshot());

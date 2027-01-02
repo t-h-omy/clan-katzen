@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { content } from '../../src/game/content/index.ts';
 import { TICKS_PER_DAY } from '../../src/game/core/clock.ts';
+import { FEATURES } from '../../src/game/core/content.ts';
 import type { HerbItem, PreyItem } from '../../src/game/core/state.ts';
 import { DEFAULT_BINDINGS } from '../../src/ui/bindings.ts';
 import { BagPanel } from '../../src/ui/game/Bag.tsx';
@@ -51,6 +52,7 @@ interface Scene {
 function playOf({ view = {}, supply = {} }: Scene) {
   const shown = {
     zone: 'camp',
+    known: FEATURES,
     prey: [],
     herbs: [],
     pile: 14,

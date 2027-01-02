@@ -26,12 +26,27 @@ const aims = (state: GameState) => guide.aimsOf(state, 'T01').map(({ objective }
 
 describe('where a quest goes on', () => {
   it('names nothing as long as any way will do', () => {
-    expect(guide.followed(at(0))).toBe('T01');
-    expect(guide.aimsOf(at(0), 'T01')).toEqual([]);
+    const sneaking = lessonStep('T02', 'sneak');
+    expect(guide.followed(sneaking)).toBe('T02');
+    expect(guide.aimsOf(sneaking, 'T02')).toEqual([]);
+  });
+
+  it('leads to the ball of moss, also while the cat only has to sneak', () => {
+    for (const [step, met, ball] of [
+      [0, {}, 'ball1'],
+      [0, { chase: 2 }, 'ball3'],
+      [1, { chase: 3 }, 'ball4'],
+      [2, { chase: 3, pounce: 1 }, 'ball5'],
+    ] as const) {
+      const { zone, ...pos } = pointOf(ball);
+      expect(guide.aimsOf(at(step, met), 'T01')).toMatchObject([
+        { lead: { zone, prey: 'ball', pos } },
+      ]);
+    }
   });
 
   it('leads to the cat that asks, wherever it is right now', () => {
-    const state = at(1);
+    const state = at(3);
     const leader = state.npcs['leader'];
     if (!leader) throw new Error('no leader');
     leader.pos = { zone: 'camp', x: 30.2, y: 20.7 };
@@ -41,14 +56,14 @@ describe('where a quest goes on', () => {
   });
 
   it('leads to the places that are still open, in their order', () => {
-    expect(aims(at(2))).toEqual(['pile', 'healerDen', 'apprenticeDen']);
-    expect(aims(at(2, { healerDen: 1 }))).toEqual(['pile', 'apprenticeDen']);
-    expect(guide.aimsOf(at(2), 'T01')[0]?.lead).toEqual({ zone: 'camp', place: 'pile' });
+    expect(aims(at(4))).toEqual(['pile', 'healerDen', 'apprenticeDen']);
+    expect(aims(at(4, { healerDen: 1 }))).toEqual(['pile', 'apprenticeDen']);
+    expect(guide.aimsOf(at(4), 'T01')[0]?.lead).toEqual({ zone: 'camp', place: 'pile' });
   });
 
   it('leads to the report at the end, and then nowhere', () => {
     const met = { pile: 1, healerDen: 1, apprenticeDen: 1 };
-    expect(guide.aimsOf(at(2, met, 'ready'), 'T01')).toMatchObject([
+    expect(guide.aimsOf(at(4, met, 'ready'), 'T01')).toMatchObject([
       { objective: 'report', lead: { npc: 'birch' } },
     ]);
     const over = sliceGame();
@@ -72,6 +87,58 @@ describe('where a quest goes on', () => {
     expect(both.followed(state)).toBe('S01');
     state.quests['S01'].status = 'completed';
     expect(both.followed(state)).toBe('T01');
+  });
+});
+
+describe('what a player knows by now', () => {
+  const ALL = ['move', 'sneak', 'act', 'interact', 'sprint', 'scent', 'cycle', 'needs', 'clan'];
+
+  it('grows with the lessons, one control after the other', () => {
+    expect(guide.known(at(0))).toEqual(['move']);
+    expect(guide.known(at(1))).toEqual(['move', 'sneak']);
+    expect(guide.known(at(2))).toEqual(['move', 'sneak', 'act']);
+    expect(guide.known(at(3))).toEqual(['move', 'sneak', 'act', 'interact']);
+    const most = ALL.filter((feature) => feature !== 'scent');
+    expect(guide.known(at(4))).toEqual(most);
+    expect(guide.known(at(4, {}, 'ready'))).toEqual(most);
+    expect(guide.known(lessonStep('T02', 'way'))).toEqual(most);
+    for (const step of ['scent', 'hunt']) {
+      expect(guide.known(lessonStep('T02', step))).toEqual(ALL);
+    }
+    const over = sliceGame();
+    finishTraining(over);
+    expect(guide.known(over)).toEqual(ALL);
+  });
+
+  it('is the same list until something new comes', () => {
+    const first = guide.known(at(1));
+    expect(guide.known(at(1, { stalk: 500 }))).toBe(first);
+    expect(guide.known(at(2))).not.toBe(first);
+  });
+
+  it('is practised in the lesson that runs', () => {
+    expect([0, 1, 2, 3, 4].map((step) => guide.practised(at(step)))).toEqual([
+      ...['move', 'sneak', 'act', 'interact'],
+      undefined,
+    ]);
+    expect(guide.practised(at(4, {}, 'ready'))).toBe('interact');
+    const second = ['way', 'scent', 'sneak', 'hunt'].map((step) => lessonStep('T02', step));
+    expect(second.map(guide.practised)).toEqual([undefined, 'scent', 'sneak', 'act']);
+    const over = sliceGame();
+    finishTraining(over);
+    expect(guide.practised(over)).toBeUndefined();
+  });
+
+  it('tells play from the rest of the lesson, and who has not done anything yet', () => {
+    expect([0, 1, 2, 3, 4].map((step) => guide.isPlaying(at(step)))).toEqual([
+      ...[true, true, true],
+      ...[false, false],
+    ]);
+    // There is nothing to play with.
+    expect(guide.isPlaying(lessonStep('T02', 'sneak'))).toBe(false);
+    expect(guide.isNew(at(0))).toBe(true);
+    expect(guide.isNew(at(0, { chase: 1 }))).toBe(false);
+    expect(guide.isNew(lessonStep('T02', 'way'))).toBe(false);
   });
 });
 
@@ -261,11 +328,11 @@ describe('what the screen shows of the quests', () => {
   });
 
   it('moves the bar for running time in twenty steps', () => {
-    const after = (ms: number) => at(0, { walk: ms });
-    expect(alike(after(0), after(150))).toBe(true);
-    expect(alike(after(150), after(200))).toBe(false);
-    expect(alike(after(200), after(350))).toBe(true);
-    expect(alike(after(3950), after(4000))).toBe(false);
+    const after = (ms: number) => at(1, { stalk: ms });
+    expect(alike(after(0), after(49))).toBe(true);
+    expect(alike(after(49), after(50))).toBe(false);
+    expect(alike(after(50), after(99))).toBe(true);
+    expect(alike(after(950), after(1000))).toBe(false);
   });
 });
 

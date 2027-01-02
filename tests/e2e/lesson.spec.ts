@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import type { GameState } from '../../src/game/core/state.ts';
 import { LASTING } from '../../src/ui/game/covers.ts';
 import { caught, sliceGame } from '../fixtures/game.ts';
-import { hunting } from '../fixtures/hunt.ts';
+import { hunting, lessonStep } from '../fixtures/hunt.ts';
 import { homeAt, lessonAt } from '../fixtures/lesson.ts';
 import { beforeDawn } from '../fixtures/loaded.ts';
 import {
@@ -28,6 +28,7 @@ import {
   hudOf,
   middle,
   onOwnCat,
+  playBall,
   reach,
   spotOf,
   start,
@@ -36,25 +37,17 @@ import {
 } from './steering.ts';
 import { test } from './test.ts';
 
+const TO_LEADER = 'Folge dem Pfeil und sprich mit Eschenstern.';
+
 test('the first lesson leads by its arrow from the new cat to the saved report', async ({
   page,
 }) => {
   test.setTimeout(240_000);
   await createCat(page, 'Mond');
   const task = taskOf(page);
-  await expect(task).toContainText('Lauf mit W, A, S und D durchs Lager.');
-  // Back and forth for four seconds of the game, which take longer where drawing is slow.
-  const ways = ['KeyS', 'KeyW'];
-  await expect(async () => {
-    const [way = ''] = ways.splice(0, 1);
-    ways.push(way);
-    await page.keyboard.down(way);
-    await page.waitForTimeout(1000);
-    await page.keyboard.up(way);
-    // The tick stays only for a moment, which a busy machine may miss.
-    expect(await task.textContent()).toMatch(/✓ Laufen|Geh zum Hochstein/);
-  }).toPass({ timeout: 60_000, intervals: [0] });
-  await expect(task).toContainText('Geh zum Hochstein und sprich mit Eschenstern.');
+  await expect(task).toContainText('Lauf mit den Pfeiltasten zum Moosball!');
+  await playBall(page, (deed) => page.keyboard.press(deed === 'sneak' ? 'KeyC' : 'Space'));
+  await expect(task).toContainText(TO_LEADER);
   // Every game earns this one at once, but nothing gets ahead of the ceremony.
   const award = page.getByText('Erfolg: Wächter des Waldes');
   await expect(award).toBeHidden();
@@ -149,7 +142,7 @@ test('a held or hurried key turns no page that nobody has read', async ({ page }
   // Escape is no answer either. The cat asks again from the start.
   await page.keyboard.press('Escape');
   await expect(talk).toBeHidden();
-  await expect(taskOf(page)).toContainText('Geh zum Hochstein und sprich mit Eschenstern.');
+  await expect(taskOf(page)).toContainText(TO_LEADER);
   await settled(page);
   await page.keyboard.press('KeyE');
   await expect(talk).toContainText('1/3');
@@ -271,7 +264,7 @@ test('the questbook, a key and the own mark take turns in leading the arrow', as
   const task = taskOf(page);
   const aim = task.locator('.task-aim');
   await expect(aim).toContainText('Frischbeutehaufen');
-  await expect(task).toContainText('Sieh dir drei Orte im Lager an. 0/3');
+  await expect(task).toContainText('Folge dem Pfeil zu drei Orten im Lager. 0/3');
   await page.keyboard.press('KeyF');
   await expect(page.getByText('Nächstes Ziel: Heilerbau.')).toBeVisible();
   await expect(aim).toContainText('Heilerbau');
@@ -386,7 +379,7 @@ test.describe('with touch', () => {
     await settled(page);
     await leader.getByRole('button', { name: 'Gib mir noch einen Moment.' }).tap();
     await expect(leader).toBeHidden();
-    await expect(taskOf(page)).toContainText('Geh zum Hochstein und sprich mit Eschenstern.');
+    await expect(taskOf(page)).toContainText(TO_LEADER);
 
     await settled(page);
     await button(page, 'Mit Eschenstern sprechen').tap();
@@ -402,7 +395,7 @@ test.describe('with touch', () => {
     await settled(page);
     await mentor.getByRole('button', { name: 'Weiter' }).tap();
     await expect(mentor).toBeHidden();
-    await expect(taskOf(page)).toContainText('Sieh dir drei Orte im Lager an. 0/3');
+    await expect(taskOf(page)).toContainText('Folge dem Pfeil zu drei Orten im Lager. 0/3');
   });
 
   test('a cat without a meal takes a portion, and the clan notices', async ({ page }) => {
@@ -471,7 +464,12 @@ const MESSAGES: readonly {
   { says: 'Frischbeutehaufen, 1', make: withMark },
   { says: 'Nächstes Ziel: Frischbeutehaufen.', make: withMark, key: 'KeyF' },
   { says: 'Nächstes Ziel: Birkenfeder.', make: () => lessonAt('report'), key: 'KeyF' },
-  { says: 'Das geht gleich hier. Sieh dich um.', make: sliceGame, key: 'KeyF' },
+  { says: 'Nächstes Ziel: Moosball.', make: sliceGame, key: 'KeyF' },
+  {
+    says: 'Das geht gleich hier. Sieh dich um.',
+    make: () => lessonStep('T02', 'sneak'),
+    key: 'KeyF',
+  },
   { says: 'Maus gefangen: 1 Portion. Beutel voll.', make: fullBag, tap: /^Springen/ },
   { says: 'Du bist zu müde zum Springen.', make: wornOut, tap: /^Springen/ },
   { says: 'Nicht gespeichert.', make: markedNight, isFull: true },
@@ -506,18 +504,16 @@ test.describe('on every screen', () => {
         await page.goto('./');
         await button(page, 'Fortsetzen').click();
         const task = taskOf(page);
-        await expect(task).toContainText('Geh zum Hochstein und sprich mit Eschenstern.');
-        // The first touch brings the touch controls and in portrait a hint, which may cover
-        // the lowest line of the banner with the largest text.
+        await expect(task).toContainText(TO_LEADER);
+        // The first touch brings the touch controls.
         await page.touchscreen.tap(width / 4, 12);
         await expect(page.locator('.stick')).toBeVisible();
-        if (height > width) await button(page, 'Trotzdem spielen').tap();
-        for (const fold of ['einklappen', 'ausklappen']) {
-          await check(`HUD ${at}`);
-          expect(await overlaps(page), at).toEqual([]);
-          expect(await onOwnCat(page, state), at).toEqual([]);
-          await task.getByRole('button', { name: `Aufgabe ${fold}` }).tap();
-        }
+        const checkHud = async (where: string) => {
+          await check(where);
+          expect(await overlaps(page), where).toEqual([]);
+          expect(await onOwnCat(page, state), where).toEqual([]);
+        };
+        await checkHud(`first HUD ${at}`);
 
         await button(page, 'Mit Eschenstern sprechen').tap();
         const leader = dialog(page, 'Eschenstern');
@@ -526,9 +522,6 @@ test.describe('on every screen', () => {
         expect(await bothSeen(page, state, 'leader', leader), `page ${at}`).toBe(true);
         // The room above belongs to the two cats.
         await expect(task).toBeHidden();
-        await expect(page.locator('.vitals')).toBeVisible({
-          visible: width >= 600 && height > 480,
-        });
         const size = await leader
           .locator('.talk-words')
           .evaluate((words) => Number.parseFloat(getComputedStyle(words).fontSize));
@@ -542,6 +535,16 @@ test.describe('on every screen', () => {
         await check(`name ${at}`);
         expect(await bothSeen(page, state, 'leader', leader), `name ${at}`).toBe(true);
         await page.keyboard.press('Escape');
+
+        // By now there is all of it, and in portrait a hint. That one may cover the lowest line
+        // of the banner with the largest text, and what the cat has earned the cat itself.
+        await settled(page);
+        if (height > width) await button(page, 'Trotzdem spielen').tap();
+        await expect(page.locator('.award')).toBeEmpty({ timeout: 15_000 });
+        for (const fold of ['einklappen', 'ausklappen']) {
+          await checkHud(`HUD ${at}`);
+          await task.getByRole('button', { name: `Aufgabe ${fold}` }).tap();
+        }
 
         await task.getByRole('button', { name: /^Aufgaben öffnen/ }).tap();
         await expect(dialog(page, 'Aufgaben')).toBeVisible();
@@ -559,6 +562,23 @@ test.describe('on every screen', () => {
       }
     });
 
+    test(`a talk hides the values only without room for them at ${String(width)}×${String(height)}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await start(page, lessonAt('report'));
+      await page.keyboard.press('KeyE');
+      await expect(dialog(page, 'Birkenfeder')).toBeVisible();
+      for (const scale of SCALES) {
+        await page.evaluate((share) => {
+          document.documentElement.style.setProperty('--scale', String(share));
+        }, scale / 100);
+        await expect(page.locator('.vitals'), `at ${String(scale)} %`).toBeVisible({
+          visible: width >= 600 && height > 480,
+        });
+      }
+    });
+
     for (const { says, make, key, tap, isFull } of MESSAGES) {
       test(`“${says}” keeps clear of the buttons at ${String(width)}×${String(height)}`, async ({
         page,
@@ -573,7 +593,9 @@ test.describe('on every screen', () => {
         await button(page, 'Fortsetzen').click();
         await expect(hudOf(page)).toBeFocused();
         await page.touchscreen.tap(width / 4, 12);
-        if (height > width) await button(page, 'Trotzdem spielen').tap();
+        // The first lesson can be played upright, and the hint would only be in its way.
+        const isFirst = await page.locator('.hud.first').isVisible();
+        if (height > width && !isFirst) await button(page, 'Trotzdem spielen').tap();
         if (key ?? tap) {
           const arrival = /DonnerClan-Lager|Sandkuhle/;
           await expect(page.locator('.banner', { hasText: arrival })).toBeHidden();

@@ -1,5 +1,6 @@
 import type { ContentPack, Effect, Objective, Proof, QuestDef, Step } from './content.ts';
 import type { Id } from './ids.ts';
+import { stepsFrom } from './quests.ts';
 
 type Pack = Pick<
   ContentPack,
@@ -18,7 +19,8 @@ type Pack = Pick<
 
 /** What each way of counting fits to. Everything else counts once. */
 const COUNTED: Readonly<Partial<Record<Objective['count'], readonly Proof['kind'][]>>> = {
-  duration: ['move', 'crouch'],
+  duration: ['crouch'],
+  hits: ['play'],
   portions: ['catch', 'deposit', 'consume'],
   distinctTarget: ['mark'],
 };
@@ -70,7 +72,6 @@ export function validateQuests(pack: Pack, report: (path: string, message: strin
 
   const checkProof = (path: string, proof: Proof, { guide }: Step) => {
     switch (proof.kind) {
-      case 'move':
       case 'crouch':
         positive(path, proof.activeMs);
         break;
@@ -115,6 +116,7 @@ export function validateQuests(pack: Pack, report: (path: string, message: strin
         }
         break;
       }
+      case 'play':
       case 'choice':
       case 'scent':
       case 'consume':
@@ -183,9 +185,16 @@ export function validateQuests(pack: Pack, report: (path: string, message: strin
         reference(at, 'socket', socket);
       }
       for (const effect of step.success) checkEffect(at, effect);
-      const { next } = step;
+      const { next, endsWith } = step;
       if (next !== undefined && !steps.some((other) => other.id === next)) {
         report(at, `unknown step ${next}`);
+      }
+      const end = stepsFrom({ steps }, steps.indexOf(step))
+        .slice(1)
+        .flatMap((later) => later.objectives)
+        .find((objective) => objective.id === endsWith);
+      if (endsWith !== undefined && (end?.target !== 1 || end.since !== 'questStart')) {
+        report(at, `${endsWith} cannot end it early`);
       }
     }
 
@@ -222,6 +231,19 @@ export function validateQuests(pack: Pack, report: (path: string, message: strin
     if (!isNeeded) report(path, 'nobody needs its prey');
   };
 
+  /** The ball has a place for every hit and one where it stays, all in one zone. */
+  const checkBall = ({ ball = [], steps }: QuestDef, path: string) => {
+    reference(path, 'socket', ...ball);
+    const homes = pack.sockets.filter(({ id }) => ball.includes(id)).map(({ zone }) => zone);
+    if (new Set(homes).size > 1) report(path, 'its ball leaves the zone');
+    const hits = steps
+      .flatMap(({ objectives }) => objectives)
+      .filter(({ proof }) => proof.kind === 'play')
+      .map(({ target }) => target);
+    const needed = hits.length === 0 ? 0 : hits.reduce((sum, target) => sum + target, 1);
+    if (ball.length !== needed) report(path, `its ball needs ${needed} places`);
+  };
+
   for (const quest of pack.quests) {
     const path = `quest:${quest.id}`;
     text(path, quest.titleKey);
@@ -237,6 +259,7 @@ export function validateQuests(pack: Pack, report: (path: string, message: strin
     for (const effect of quest.rewards) checkEffect(path, effect);
     checkSteps(quest, path);
     checkPrey(quest, path);
+    checkBall(quest, path);
     for (const id of quest.isAhead ? [] : quest.requires) {
       if (pack.quests.some((other) => other.id === id && other.isAhead)) {
         report(path, `${id} cannot be finished yet`);

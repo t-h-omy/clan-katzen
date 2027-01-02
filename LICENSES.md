@@ -25,32 +25,32 @@ One row per asset or generated family, required before import by the [asset mani
 
 | Field | Value |
 |---|---|
-| Revision | 4: light of the day, moonlight on the own cat, prints, falling leaves, and ground and wood beside each map added. Since 2027-01-02 the same floor comes in pieces, and signs are drawn from triangles alone |
+| Revision | 5: a ball of moss in eight pictures, the board with „DU“, the arrow on the ground and flying moss added. Before it the same floor in pieces, and signs from triangles alone |
 | Creator | Drawn by code written for this project by Claude, commissioned by @t-h-omy |
-| Source | `src/game/presentation/world/{noise,ground,sketch,props,things,critters,signs,light,moon,glow,footfall,body,brush}.ts`, no imported pictures or third-party material |
-| Created | Ground and scenery 2026-12-29, prey and herbs 2026-12-31, living mouse, signs and light 2027-01-01 |
+| Source | `src/game/presentation/world/{noise,ground,sketch,props,things,critters,ball,signs,light,moon,glow,footfall,body,brush}.ts`, no imported pictures or third-party material |
+| Created | Ground and scenery 2026-12-29, prey and herbs 2026-12-31, living mouse, signs and light 2027-01-01, ball of moss 2027-01-02 |
 | License | None granted yet. The repository has no license, the owner decides |
 | Redistribution and derivatives | Original work for this repository. Release needs the owner's clearance |
-| Transformations | Rendered at runtime from code. Review sheets `world-props`, `world-things` and `world-critters`: `node scripts/assets/contact-sheets.ts` |
+| Transformations | Rendered at runtime from code. Review sheets `world-props`, `world-things`, `world-critters` and `world-ball`: `node scripts/assets/contact-sheets.ts` |
 | Attribution | None required |
 | Review | Self-review by the creating agent on 2027-01-01. Owner review open |
 | Approval scope | Development only, no publication |
-| Source checksum | `b8d779295b8dc232aae1084cdc7bb06a1945e361e8f868a8daff3e48e3a52227` |
-| Output checksum | `e03baded8e9895979cbbe30a0368e6eef8b0c083df741f78bc47b0f9fe759be8` |
+| Source checksum | `08dd8ad3117aa0baf52076ed51c1e362698d8c37e7d05cc20ab3bf0c9fa53dfa` |
+| Output checksum | `bdb12a9448a5645f0228386705a7ea0784893359c467910c44321f2569735ec4` |
 
-`node scripts/assets/world-checksums.ts` prints both checksums and those of the icons and the screens. The output covers a floor with all grounds, every piece of scenery in all variants, prey and herbs fresh and old, and every picture of living prey. Signs such as the arc of a jump, scent, wind and marks are drawn anew for every frame, and so are prints, leaves, fireflies and the light of the day. The moonlight is a line that follows from the picture of the cat. Only the source stands for them.
+`node scripts/assets/world-checksums.ts` prints both checksums and those of the icons and the screens. The output covers a floor with all grounds, every piece of scenery in all variants, prey and herbs fresh and old, every picture of living prey, and each turn of the ball of moss. Signs such as the arc of a jump, scent, wind, the board with „DU“ and marks are drawn anew for every frame, and so are prints, leaves, fireflies and the light of the day. The moonlight is a line that follows from the picture of the cat. Only the source stands for them.
 
 ## ICONS: symbols of the game screen
 
 | Field | Value |
 |---|---|
-| Revision | 5: a dice for a random name and a random cat added |
+| Revision | 6: a hand that shows how to pull the stick added. Before it a dice for a random name and a random cat |
 | Creator | Written as vector paths for this project by Claude, commissioned by @t-h-omy |
 | Source | `src/ui/game/icons.tsx`, no icon set or third-party material |
 | Created | 2026-12-29, extended 2026-12-31, 2027-01-01 and 2027-01-02 |
 | License, rights and scope | As for the world pictures |
 | Review | Self-review by the creating agent on 2027-01-02. Owner review open |
-| Source checksum | `47f693559dc7d64bb569266edc12f12dab85a259610c3cc298acd5bf349d09ae` |
+| Source checksum | `14cc6d70910a55d137405730b7ae32f54b33362a84fe52a6f7ce18cbdeba14cb` |
 
 ## SCREENS: title picture and maps
 

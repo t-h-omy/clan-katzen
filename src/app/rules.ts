@@ -6,6 +6,7 @@ import { createFollowing } from '../game/ai/follow.ts';
 import { createPrey } from '../game/ai/prey.ts';
 import { calendarTasks, createBoundary, createClock } from '../game/systems/calendar.ts';
 import { createAchievements } from '../game/systems/achievements.ts';
+import { createBall } from '../game/systems/ball.ts';
 import { createBonds } from '../game/systems/bonds.ts';
 import { createCollecting } from '../game/systems/collecting.ts';
 import { firstOf, inOrder, onlyNew } from '../game/systems/compose.ts';
@@ -46,7 +47,8 @@ export const campLife = createCampLife(content, world, balance, {
   station: quests.station,
 });
 const lessonPrey = createLessonPrey(content);
-export const hunting = createHunt(world, balance, content.prey, lessonPrey.isPractice);
+export const ballOf = createBall(content);
+export const hunting = createHunt(world, balance, content.prey, lessonPrey.isPractice, ballOf);
 export const scent = createScent(balance, collecting.spots);
 export const drinking = createDrinking(
   balance,

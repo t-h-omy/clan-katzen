@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DETAILS, GROUNDS } from '../../src/game/core/terrain.ts';
 import { DIRECTIONS } from '../../src/game/presentation/cat/pose.ts';
+import { BALL_FRAMES, paintBall } from '../../src/game/presentation/world/ball.ts';
 import {
   CRITTER_FRAMES,
   CRITTER_KINDS,
@@ -18,7 +19,7 @@ import { sourceChecksum } from './cat-checksums.ts';
 
 const SIZE = 12;
 const SOURCES = [
-  ...['noise', 'ground', 'sketch', 'props', 'things', 'critters', 'signs'],
+  ...['noise', 'ground', 'sketch', 'props', 'things', 'ball', 'critters', 'signs'],
   // Light, leaves, prints and the giving body are drawn anew for every frame as well.
   ...['light', 'moon', 'glow', 'footfall', 'body', 'brush'],
 ];
@@ -41,6 +42,9 @@ export function worldChecksums(): { source: string; output: string } {
   }
   for (const kind of THING_KINDS) {
     for (const isOld of [false, true]) output.update(paintThing(kind, { isOld }).raster.data);
+  }
+  for (let frame = 0; frame < BALL_FRAMES; frame += 1) {
+    output.update(paintBall(frame).raster.data);
   }
   for (const kind of CRITTER_KINDS) {
     for (const [pose, frames] of Object.entries(CRITTER_FRAMES)) {

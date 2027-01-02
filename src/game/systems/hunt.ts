@@ -13,6 +13,8 @@ import { isLineClear } from '../world/path.ts';
 import { shortOf } from '../world/portals.ts';
 import { sweepCircle, throughCircle } from '../world/sweep.ts';
 import type { World } from '../world/world.ts';
+import type { FindBall } from './ball.ts';
+import { BALL } from './ball.ts';
 import { inOrder } from './compose.ts';
 import { freeSpot, MAX_ON_GROUND } from './ground.ts';
 import { gainXp } from './progression.ts';
@@ -30,7 +32,7 @@ export interface Aim {
   direction: Vec2;
   /** As far as walls and passages allow. */
   length: number;
-  /** The animal that it would catch where it stands now. */
+  /** The animal that it would catch where it stands now, or the ball of moss. */
   target: Id | undefined;
   /** The only prey in sight stands on the land of another clan. */
   isForeign: boolean;
@@ -68,13 +70,16 @@ function turned(from: Vec2, to: Vec2, { cos, sin }: Turn): Vec2 {
 /**
  * The hunting jump of GDD §6.3. It hits what its body reaches before any wall, without
  * chance. An animal and the piece it becomes change in one step, and its experience
- * comes with it. `isPractice` tells whether a miss belongs to the first hunt.
+ * comes with it. `isPractice` tells whether a miss belongs to the first hunt. The ball of
+ * moss is hit like prey. Nobody has to take aim at it, and as long as it is to be hit no
+ * jump costs anything.
  */
 export function createHunt(
   world: World,
   balance: Balance,
   species: readonly PreyDef[],
   isPractice: (state: State) => boolean,
+  ballOf: FindBall = () => undefined,
 ): Hunting {
   const { hunt, needs, movement, food, assists, progress, spawns } = balance;
   const { pounce } = hunt;
@@ -91,10 +96,15 @@ export function createHunt(
     const grid = world.grids[pos.zone];
     return grid.foreign[tileAt(grid, pos)] !== 1;
   };
-  /** Way along the jump until it touches the animal. Undefined if it passes by. */
-  const contact = (from: Vec2, direction: Vec2, animal: PreyActor, since = 0) => {
-    const span = throughCircle(from, direction, animal.pos, pounce.width / 2);
+  /** Way along the jump until it touches what is there. Undefined if it passes by. */
+  const contact = (from: Vec2, direction: Vec2, there: Vec2, since = 0) => {
+    const span = throughCircle(from, direction, there, pounce.width / 2);
     return span && span[1] >= since ? Math.max(since, span[0]) : undefined;
+  };
+  /** The ball of moss while a jump at it counts. */
+  const ballIn = (state: State): Vec2 | undefined => {
+    const ball = ballOf(state);
+    return ball?.isQuarry && ball.pos.zone === state.player.pos.zone ? ball.pos : undefined;
   };
 
   const aim: Hunting['aim'] = (state, held) => {
@@ -125,31 +135,45 @@ export function createHunt(
       .sort((a, b) => a.distance - b.distance || (a.animal.id < b.animal.id ? -1 : 1));
     const prey = seen.find(({ animal }) => isOwnLand(animal));
     const help = !settings.aimAssist ? none : settings.huntAssist ? wide : usual;
-    const direction = prey ? turned(wanted, prey.to, help) : wanted;
+    /** A cat turns to the ball by itself, unless the player holds another way. */
+    const toBall = (ball: Vec2 | undefined): Vec2 | undefined => {
+      const way = ball && { x: ball.x - pos.x, y: ball.y - pos.y };
+      const distance = way ? lengthOf(way) : 0;
+      if (!way || distance > reach * TEMPTED || !isLineClear(grid, pos, ball, 0)) return undefined;
+      const to = distance > 0 ? unit(way, distance) : wanted;
+      const isAway = strength >= movement.deadzone && to.x * wanted.x + to.y * wanted.y < 0;
+      return isAway ? undefined : to;
+    };
+    const ball = prey ? undefined : ballIn(state);
+    const play = toBall(ball);
+    const direction = prey ? turned(wanted, prey.to, help) : (play ?? wanted);
 
     let length = sweepCircle(
       grid,
       pos,
       direction,
-      prey ? reach : pounce.freeRange,
+      prey || play ? reach : pounce.freeRange,
       movement.radius,
     );
     for (const portal of world.portals) {
       if (portal.zone === pos.zone) length = shortOf(portal, grid, pos, direction, length);
     }
-    const touch = prey && contact(pos, direction, prey.animal);
+    const mark = prey ? prey.animal.pos : ball;
+    const touch = mark && contact(pos, direction, mark);
     return {
       direction,
       length: quantize(length),
-      target: touch !== undefined && touch < length ? prey?.animal.id : undefined,
-      isForeign: !prey && seen.length > 0,
+      target: touch !== undefined && touch < length ? (prey?.animal.id ?? BALL) : undefined,
+      isForeign: !prey && !play && seen.length > 0,
     };
   };
 
-  const refusal: Hunting['refusal'] = ({ player: { action, energy, stamina } }) => {
+  const costOf = (state: State) => (ballIn(state) ? 0 : needs.pounceCost);
+  const refusal: Hunting['refusal'] = (state) => {
+    const { action, energy, stamina } = state.player;
     if (action) return 'busy';
     if (energy <= 0) return 'exhausted';
-    return stamina < needs.pounceCost ? 'tired' : undefined;
+    return stamina < costOf(state) ? 'tired' : undefined;
   };
 
   const start: Phase = (state, { commands }) => {
@@ -174,7 +198,7 @@ export function createHunt(
           ...player,
           action,
           facing: direction,
-          stamina: quantize(player.stamina - needs.pounceCost),
+          stamina: quantize(player.stamina - costOf(state)),
           regenAtStep: ids.activeStep + steps(needs.regenDelayMs),
         },
       },
@@ -254,19 +278,24 @@ export function createHunt(
     const hits = prey
       .filter((animal) => hasRoom && isOwnLand(animal) && !isInAir(animal))
       .flatMap((animal) => {
-        const way = contact(from, direction, animal, before);
+        const way = contact(from, direction, animal.pos, before);
         return way !== undefined && way < after ? [{ animal, way }] : [];
       })
       .sort((a, b) => a.way - b.way || (a.animal.id < b.animal.id ? -1 : 1));
     const [hit] = hits;
-    const way = hit ? quantize(hit.way) : after;
-    const outcome = hit ? 'caught' : isDown ? 'missed' : undefined;
+    const ball = hit ? undefined : ballIn(state);
+    const play = ball && contact(from, direction, ball, before);
+    const isPlay = play !== undefined && play < after;
+    const end = hit ? hit.way : isPlay ? play : undefined;
+    const way = end === undefined ? after : quantize(end);
+    const outcome = end !== undefined ? 'caught' : isDown ? 'missed' : undefined;
     const facts: FactDraft[] =
       way > before
         ? [{ type: 'moved', actor: 'player', payload: { distance: quantize(way - before) } }]
         : [];
-    if (outcome === 'missed') {
-      facts.push({ type: 'missed', actor: 'player', payload: { attackId: action.id } });
+    if (outcome === 'missed' || isPlay) {
+      const type = isPlay ? 'ballCaught' : 'missed';
+      facts.push({ type, actor: 'player', payload: { attackId: action.id } });
     }
     const misses = tutorial.misses + (outcome === 'missed' && isPractice(state) ? 1 : 0);
     return inOrder<undefined>(
@@ -275,7 +304,11 @@ export function createHunt(
           player: {
             ...player,
             pos: { zone: player.pos.zone, ...at(from, direction, way) },
-            action: { ...action, ...(outcome && { outcome }), ...(hit && { length: way }) },
+            action: {
+              ...action,
+              ...(outcome && { outcome }),
+              ...(end !== undefined && { length: way }),
+            },
           },
           ...(misses > tutorial.misses && { tutorial: { ...tutorial, misses } }),
         },

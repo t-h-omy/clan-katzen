@@ -2,9 +2,11 @@ import type { ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { TextKey } from '../../game/content/de.ts';
 import { text } from '../../game/content/de.ts';
+import type { Feature } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
 import type { Bindings } from '../bindings.ts';
 import { Clock } from './Clock.tsx';
+import { FirstTask, KeyHint } from './FirstLesson.tsx';
 import { Icon } from './icons.tsx';
 import { Minimap } from './Minimap.tsx';
 import { leadName, leadOf, placeOf, zoneName } from './places.ts';
@@ -117,6 +119,9 @@ export function Hud({
   const turn = useTurn(warning ?? view.blocked ?? found ?? note ?? news ?? arrived);
   const { atlas } = play;
   const { goal, award } = view;
+  const has = (feature: Feature) => view.known.includes(feature);
+  // Until the cat has its name there is only the lesson: no clock, no map, no news of the clan.
+  const isFirst = !has('clan');
   useCovers(root, play, isCovered);
   // Some buttons go away with what they did and take the focus along. Before a panel opens,
   // so that the panel gives the focus back to the game.
@@ -133,23 +138,24 @@ export function Hud({
       .join(' ');
   } else if (view.blocked) banner = text('hud.blocked', { zone: zoneName(view.blocked) });
   // A discovery is told only once, so the answer to a press waits for it.
-  else if (found) banner = text('hud.found', { place: placeOf(atlas, found).name });
+  else if (found && !isFirst) banner = text('hud.found', { place: placeOf(atlas, found).name });
   else if (note) banner = noteText(note, play);
-  else if (news) banner = newsText(news);
-  else if (arrived) banner = zoneName(arrived);
+  else if (news && !isFirst) banner = newsText(news);
+  else if (arrived && !isFirst) banner = zoneName(arrived);
 
   const { place, far } = leadOf(atlas, view);
   const goalText = place + far;
   const { save } = view;
+  const isSaving = save === 'pending' || save === 'saving';
   const saveText =
-    save === 'pending' || save === 'saving' || save === 'unsaved'
+    save === 'unsaved' || (isSaving && !isFirst)
       ? text(`pause.${save}`)
-      : saved && text('pause.saved');
+      : saved && !isFirst && text('pause.saved');
   const disk = saveText && <Icon name="save" />;
 
   return (
     <main
-      className="hud"
+      className={isFirst ? 'hud first' : 'hud'}
       ref={root}
       tabIndex={-1}
       aria-label={vitals.name}
@@ -171,35 +177,41 @@ export function Hud({
       />
 
       <section className="hud-side">
-        <Clock
-          day={vitals.day}
-          season={vitals.season}
-          minuteOfDay={vitals.minuteOfDay}
-          weather={vitals.weather}
-          isHeld={view.isHeld}
-          wind={view.wind}
-        />
+        {!isFirst && (
+          <Clock
+            day={vitals.day}
+            season={vitals.season}
+            minuteOfDay={vitals.minuteOfDay}
+            weather={vitals.weather}
+            isHeld={view.isHeld}
+            wind={view.wind}
+          />
+        )}
         <div className="hud-buttons">
-          <button
-            type="button"
-            className={minimap ? 'to-map with-minimap' : 'to-map'}
-            aria-label={text('hud.map')}
-            onClick={() => {
-              play.open('map');
-            }}
-          >
-            {minimap && <Minimap atlas={atlas} view={view} />}
-            <Icon name="map" />
-          </button>
-          <button
-            type="button"
-            aria-label={text('hud.openBag')}
-            onClick={() => {
-              play.open('bag');
-            }}
-          >
-            <Icon name="bag" />
-          </button>
+          {!isFirst && (
+            <>
+              <button
+                type="button"
+                className={minimap ? 'to-map with-minimap' : 'to-map'}
+                aria-label={text('hud.map')}
+                onClick={() => {
+                  play.open('map');
+                }}
+              >
+                {minimap && <Minimap atlas={atlas} view={view} />}
+                <Icon name="map" />
+              </button>
+              <button
+                type="button"
+                aria-label={text('hud.openBag')}
+                onClick={() => {
+                  play.open('bag');
+                }}
+              >
+                <Icon name="bag" />
+              </button>
+            </>
+          )}
           <button
             type="button"
             aria-label={text('hud.pause')}
@@ -213,13 +225,17 @@ export function Hud({
       </section>
 
       <div className="hud-messages">
-        <TaskBanner
-          play={play}
-          view={view}
-          bindings={bindings}
-          isFolded={isTaskFolded}
-          onFold={onFoldTask}
-        />
+        {isFirst ? (
+          <FirstTask play={play} view={view} bindings={bindings} />
+        ) : (
+          <TaskBanner
+            play={play}
+            view={view}
+            bindings={bindings}
+            isFolded={isTaskFolded}
+            onFold={onFoldTask}
+          />
+        )}
         {goal && (
           <button
             type="button"
@@ -259,7 +275,18 @@ export function Hud({
 
       <div className="hud-bottom">
         <Prompts play={play} view={view} bindings={bindings} />
-        {view.touch && !view.panel && !view.away && <TouchControls play={play} view={view} />}
+        {!view.panel && !view.away && (
+          <>
+            <KeyHint view={view} bindings={bindings} />
+            {view.touch && (
+              <TouchControls
+                play={play}
+                view={view}
+                pull={view.wanted === 'move' ? view.bearing : undefined}
+              />
+            )}
+          </>
+        )}
       </div>
     </main>
   );

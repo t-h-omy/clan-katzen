@@ -61,7 +61,8 @@ export function stepsFrom({ steps }: Pick<QuestDef, 'steps'>, index: number): St
 export const isMet = ({ id, target }: Objective, progress: Progress): boolean =>
   (progress[id] ?? 0) >= target;
 
-export const isStepDone = ({ mode, objectives }: Step, progress: Progress): boolean => {
+export const isStepDone = ({ mode, objectives, endsWith }: Step, progress: Progress): boolean => {
+  if (endsWith !== undefined && (progress[endsWith] ?? 0) > 0) return true;
   const needed = objectives.filter(({ isOptional }) => !isOptional);
   return mode === 'any'
     ? needed.some((objective) => isMet(objective, progress))
@@ -90,6 +91,17 @@ export function countedObjectives(
       return mode !== 'ordered' || earlier.every((goal) => isMet(goal, progress));
     }),
   );
+}
+
+/** Where the ball of a quest lies after all hits so far. */
+export function ballStop(
+  { objectives: progress }: QuestInstance,
+  { ball, steps }: Pick<QuestDef, 'ball' | 'steps'>,
+): Id | undefined {
+  const hits = steps
+    .flatMap(({ objectives }) => objectives)
+    .map(({ id, proof }) => (proof.kind === 'play' ? (progress[id] ?? 0) : 0));
+  return ball?.[hits.reduce((sum, count) => sum + count, 0)];
 }
 
 /** What the player can do for the quest now, in the order in which it is shown. */

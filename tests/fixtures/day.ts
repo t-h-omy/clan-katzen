@@ -4,7 +4,7 @@ import type { GameState, QuestInstance } from '../../src/game/core/state.ts';
 import { sliceGame } from './game.ts';
 import { hunt, pointOf } from './hunt.ts';
 import type { Game } from './lesson.ts';
-import { ACCEPT, goTo, PLACES, visit, walkEnough } from './lesson.ts';
+import { ACCEPT, goTo, PLACES, playBall, visit } from './lesson.ts';
 import { walkingGame } from './walk.ts';
 
 /** GDD §6.7 names those who eat first. */
@@ -44,7 +44,7 @@ export function guestOf({ schedule }: Readonly<GameState>): Id {
 /** The first day, one leg after the other, played as the lessons ask for it. */
 export const LEGS = {
   first(game: Game) {
-    walkEnough(game);
+    playBall(game);
     goTo(game, 'leader');
     decide(game, ACCEPT);
     for (const place of PLACES) visit(game, place);

@@ -79,7 +79,8 @@ test('steps, the nose and a panel are heard, each with its own sound', async ({ 
     expect(stepsIn(sounds)).toBeGreaterThan(1);
     expect(stepsIn(walked)).toBeGreaterThan(4);
   }).toPass();
-  for (const step of walked) expect(step).toMatch(/^(soil|grass|stone)\.walk$|^(met|award)$/);
+  // The ball of moss lies close by and rustles when a paw hits it.
+  for (const step of walked) expect(step).toMatch(/^(soil|grass|stone)\.walk$|^(met|rustle)$/);
   await settled(page);
   await told(ear);
 

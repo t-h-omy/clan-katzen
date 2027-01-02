@@ -75,13 +75,13 @@ test('the second lesson leads to a real catch, after three misses with a word of
   await start(page, before('way').now());
   const task = taskOf(page);
   await expect(task).toContainText('Folge Birkenfeder in die Sandkuhle.');
-  await followArrow(page, hintOf(page, 'Wittere mit Q und folge dem Pfeil zur Maus.'));
+  await followArrow(page, hintOf(page, 'Drück Q und folge dem Pfeil zur Maus.'));
   // There is nothing to smell here yet, but the nose goes on while the cat walks.
   await page.keyboard.press('KeyQ');
   await expect(page.getByText('Hier riechst du nichts.')).toBeVisible();
   await followArrow(page, metOf(page, '✓ Wittern'));
   await page.keyboard.press('KeyC');
-  await expect(task).toContainText('Schleich mit C ein Stück durch den Sand.');
+  await expect(task).toContainText('Drück C und lauf ein Stück durch den Sand.');
   // Forty steps of the game, there and back.
   const ways = ['KeyA', 'KeyD'];
   await expect(async () => {
@@ -90,7 +90,7 @@ test('the second lesson leads to a real catch, after three misses with a word of
     await page.keyboard.down(way);
     await page.waitForTimeout(700);
     await page.keyboard.up(way);
-    expect(await task.textContent()).toContain('und spring mit Leertaste');
+    expect(await task.textContent()).toContain('drück die Leertaste und spring!');
   }).toPass({ timeout: 60_000, intervals: [0] });
 
   const mentor = mentorOf(page);
@@ -490,7 +490,7 @@ test.describe('with touch', () => {
     // No words for what the lit paw already says.
     await expect(jump(page)).toBeHidden();
     await expect(paw).toHaveClass(/lit/);
-    await expect(paw).toHaveText('10');
+    await expect(paw.locator('.cost')).toHaveText('10');
     await expect(paw).toHaveAccessibleName('Springen: Maus, 10 Ausdauer');
     await nose.tap();
     await expect(nose).toHaveAttribute('aria-pressed', 'true');

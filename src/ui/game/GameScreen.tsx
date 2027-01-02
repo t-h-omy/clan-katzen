@@ -56,7 +56,8 @@ export function GameScreen({
       isTaskFolded={preferences.taskFolded}
       onFoldTask={foldTask}
     >
-      {view.touch && !portraitSeen && (
+      {/* Not in the first minute, which has something else to show. */}
+      {view.touch && !portraitSeen && view.known.includes('clan') && (
         <div className="turn-hint notice">
           <p>{text('hud.portrait')}</p>
           <button

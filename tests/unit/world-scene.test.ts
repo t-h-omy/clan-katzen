@@ -39,9 +39,10 @@ const cat = (changes: Partial<SceneCat> = {}): SceneCat => ({
 const calm: SceneFrame = {
   ...{ nowMs: 0, zone: camp, next: undefined },
   ...{ minuteOfDay: 720, season: 'newleaf', isResting: false },
-  ...{ feast: undefined, cats: [cat()], things: [], prey: [], aim: undefined },
+  ...{ feast: undefined, cats: [cat()], things: [], prey: [], ball: undefined, aim: undefined },
   ...{ smells: undefined, wind: undefined, effects: [], zoom: 1, motion: true, outline: false },
   ...{ target: undefined, waypoint: undefined, focus: undefined, covers: undefined },
+  ...{ heading: undefined, isNew: false },
 };
 const effect = (kind: SceneEffect['kind'], changes: Partial<SceneEffect> = {}): SceneEffect => ({
   ...{ id: 1, kind, startMs: 0, pos: { x: place.x + 1, y: place.y } },
@@ -616,6 +617,41 @@ describe('the own cat', () => {
   });
 });
 
+describe('the ball of moss', () => {
+  const balls = () => images('props').filter(({ frame }) => frame.startsWith('ball/'));
+  const at = (x: number, rolled = 0) => ({
+    ball: { pos: { x, y: place.y + 1 }, rolled, isSought: false },
+  });
+
+  it('is one picture that turns while it rolls, and lies among all else in its depth', () => {
+    show();
+    expect(balls()).toEqual([]);
+    const turns = Array.from({ length: 24 }, (_, step) => {
+      show(at(place.x + 1 + step / 12, step / 12));
+      const [ball, ...more] = balls();
+      expect(more).toEqual([]);
+      expect(ball).toMatchObject({ isVisible: true, depth: (place.y + 1) * TILE });
+      return ball?.frame;
+    });
+    expect(new Set(turns).size).toBe(8);
+    const [ball] = balls();
+    expect(Math.abs((ball?.x ?? 0) - (place.x + 1 + 23 / 12) * TILE)).toBeLessThan(24);
+  });
+
+  it('is gone without its lesson and comes back as the same picture', () => {
+    show(at(place.x));
+    show();
+    expect(balls().map(({ isVisible }) => isVisible)).toEqual([false]);
+    show(at(place.x));
+    expect(balls().map(({ isVisible }) => isVisible)).toEqual([true]);
+  });
+
+  it('lies in the light of the hour like all that lives', () => {
+    show({ ...at(place.x), minuteOfDay: 0 });
+    expect(balls()[0]?.tint).toBe(NIGHT.life);
+  });
+});
+
 describe('what has just happened', () => {
   /** Whether something is drawn so many pixels above this place. */
   const isDrawnAt = (name: Parameters<typeof layer>[0], { x, y }: Vec2, height: number) =>
@@ -623,6 +659,24 @@ describe('what has just happened', () => {
       const points = Array.isArray(first) ? (first as Vec2[]) : [{ x: first, y: second } as Vec2];
       return points.some((at) => Math.hypot(at.x - x * TILE, at.y - (y * TILE - height)) < 20);
     });
+
+  it('leads a beginner: a board, an arrow on the ground and a sign above the ball', () => {
+    const pos = { x: place.x + 3, y: place.y };
+    const ball = { pos, rolled: 0, isSought: false };
+    const isHelped = () => [
+      isDrawnAt('badge', place, 58),
+      layer('marks').length > 0,
+      isDrawnAt('badge', pos, 32),
+    ];
+    show({ ball });
+    expect(isHelped()).toEqual([false, false, false]);
+    show({ ball, isNew: true });
+    expect(isHelped()).toEqual([true, false, false]);
+    show({ ball, heading: { x: 1, y: 0 } });
+    expect(isHelped()).toEqual([false, true, false]);
+    show({ ball: { ...ball, isSought: true } });
+    expect(isHelped()).toEqual([false, false, true]);
+  });
 
   it('can be seen where it was', () => {
     const pos = { x: place.x + 3, y: place.y };

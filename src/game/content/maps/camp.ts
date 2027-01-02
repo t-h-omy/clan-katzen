@@ -87,6 +87,9 @@ map.sockets('gate', 'gate', [12, 23]);
 map.sockets('gate', 'gateApron', [5, 24]);
 map.sockets('waypoint', 'gateWatch', [13, 20]);
 map.sockets('quest', 'kitSafe', [16, 28], [18, 29]);
+// From where the game begins to the leader. Each place lies in sight of the one before it, on
+// an upright phone as well, and no other cat stands in the way.
+map.sockets('ball', 'ball', [27, 20], [24, 18], [27, 17], [23, 17], [24, 15], [25, 11]);
 // Out of reach of the pile and the dens, so that a cat never hides what a place offers.
 map.sockets('waypoint', 'postLeader', [27, 10]);
 map.sockets('waypoint', 'postHealer', [13, 17]);

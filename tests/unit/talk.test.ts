@@ -236,7 +236,7 @@ describe('what a cat says', () => {
     const lesson = state.quests['T01'];
     if (!lesson) throw new Error('no lesson');
     expect(talks.offer(state, 'birch')?.isDue).toBe(false);
-    Object.assign(lesson, { stepIndex: 2, choices: { 'T01.naming': 'accept' } });
+    Object.assign(lesson, { stepIndex: 4, choices: { 'T01.naming': 'accept' } });
     expect(talks.offer(state, 'birch')).toMatchObject({ node: { id: 'T01.guide' }, isDue: false });
     lesson.status = 'ready';
     expect(talks.offer(state, 'birch')).toMatchObject({ node: { id: 'T01.report' }, isDue: true });

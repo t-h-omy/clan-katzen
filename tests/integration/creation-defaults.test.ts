@@ -2,6 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { gameRules, withSupply } from '../../src/app/rules.ts';
 import { huntDefaults } from '../../src/app/slots/hunt-defaults.ts';
+import { playDefaults } from '../../src/app/slots/play-defaults.ts';
 import { questDefaults } from '../../src/app/slots/quest-defaults.ts';
 import { openDurableStore, openGuestStore } from '../../src/app/slots/storage.ts';
 import { content } from '../../src/game/content/index.ts';
@@ -107,6 +108,74 @@ describe('earlier schema 1 creation saves', () => {
       expect(await load(changed)).toMatchObject({ problem: 'invalidState' });
     }
     expect(await store.inspect('1')).toMatchObject({ status: 'empty' });
+  });
+});
+
+describe('first lessons from before the ball of moss', () => {
+  const load = async (file: Uint8Array<ArrayBuffer>) => {
+    const store = openGuestStore();
+    const result = await store.importFile('1', 0, file, { overwrite: false, migrate: false });
+    return result.ok ? result.envelope.payload : result;
+  };
+  /** Four seconds of walking stood where the play stands by now, as the first of three steps. */
+  const oldLesson = async (now: GameState, walk: unknown, stepIndex: number) =>
+    resign(await save(now), ({ quests: { T01 } }) => {
+      if (!T01) throw new Error('no lesson');
+      for (const id of ['chase', 'stalk', 'pounce']) Reflect.deleteProperty(T01.objectives, id);
+      Object.assign(T01, { stepIndex, objectives: { ...T01.objectives, walk } });
+    });
+
+  it.each([0, 50, 3950])('play from the start after %i ms of walking', async (walk) => {
+    const old = sliceGame();
+    expect(await load(await oldLesson(old, walk, 0))).toEqual(old);
+  });
+
+  it('go on with the leader once the walk is over', async () => {
+    const old = lessonAt('naming');
+    expect(old.quests['T01']).toMatchObject({ stepIndex: 3 });
+    expect(await load(await oldLesson(old, 4000, 1))).toEqual(old);
+  });
+
+  it.each(['home', 'report', 'over'] as const)('stay where they are at: %s', async (stage) => {
+    const old = lessonAt(stage);
+    const loaded = await load(await oldLesson(old, 4000, 2));
+    expect(loaded).toEqual(old);
+    expect(await load(await save(loaded as GameState))).toEqual(old);
+  });
+
+  it('do not ask a cat to play that already has its name', async () => {
+    // It was named on the way, and its walk was still too short.
+    const old = lessonAt('home');
+    expect(await load(await oldLesson(old, 1200, 0))).toEqual(old);
+  });
+
+  it('are refused if they are damaged or already have a ball', async () => {
+    const old = lessonAt('naming');
+    for (const walk of [-50, 4001, '4000', null]) {
+      expect(await load(await oldLesson(old, walk, 1))).toMatchObject({ problem: 'invalidState' });
+    }
+    for (const change of [
+      (objectives: Record<string, unknown>) => (objectives['chase'] = 3),
+      (objectives: Record<string, unknown>) => (objectives['name'] = 'yes'),
+    ]) {
+      const bytes = await resign(await oldLesson(old, 4000, 1), ({ quests: { T01 } }) => {
+        change(T01?.objectives ?? {});
+      });
+      expect(await load(bytes)).toMatchObject({ problem: 'invalidState' });
+    }
+  });
+
+  it('change in no other version of the game', async () => {
+    const bytes = await oldLesson(sliceGame(), 0, 0);
+    const old = JSON.parse(new TextDecoder().decode(bytes)) as RawEnvelope;
+    expect(playDefaults(old)).not.toBe(old.payload);
+    for (const other of [{ schemaVersion: 2 }, { gameVersion: '0.2.0' }]) {
+      expect(playDefaults({ ...old, ...other })).toBe(old.payload);
+    }
+    for (const quests of [undefined, null, {}, { T01: null }, { T01: { objectives: 4 } }]) {
+      const payload = { ...old.payload, quests: quests as never };
+      expect(playDefaults({ ...old, payload })).toBe(payload);
+    }
   });
 });
 

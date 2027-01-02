@@ -1111,3 +1111,11 @@ Dieses Dokument spezifiziert das Spiel, nicht bereits ausgeführten Code. Alle B
 ## Genehmigte Änderungen nach v1.1
 
 **O2 · Tutorial (freigegeben am 29.12.2026, betrifft §§3, 6 und 12).** Nach einem Bericht darf die Spielfigur wach bis zum Abend warten. Eine bereits versorgte Katze bestätigt das Futterangebot, ohne eine zweite Portion zu verbrauchen. Verlorene Lerngegenstände bleiben ersetzbar, auch bei angehaltener Uhr. Solange die Uhr steht, entsteht keine überschüssige Beute. Essen bei voller Sättigung ist nach ausdrücklicher Bestätigung möglich, um Platz zu schaffen. Begründung und Alternativen stehen im [Anforderungsreview](GDD_REVIEW.md).
+
+**Drei Vorgaben des Auftraggebers (2. Januar 2027, betreffen §§4.1, 12.1, 15.2 und 19.5).** Kinder lernen das Spiel innerhalb der ersten Minute. Das Spiel stürzt nicht ab. Auf einem Android-Gerät der Mittelklasse läuft es stabil mit 60 Bildern pro Sekunde, statt mit mindestens 30 wie in §19.5.
+
+Bei der Umsetzung daraus abgeleitet, Einspruch ist jederzeit möglich:
+
+- **T01 beginnt mit einem Spiel statt mit vier Sekunden Bewegung.** Vor der Katze liegt ein Moosball. Sie stößt ihn dreimal an, schleicht ihm eine Sekunde lang nach und springt zweimal auf ihn. Danach geht es weiter wie bisher: Eschenstern, drei Orte, Birkenfeder. Ein Sprung auf den Ball kostet keine Ausdauer, und kein Fehlversuch zählt.
+- **Jede Bedienung kommt mit ihrer Lektion.** Bis zur Namensgebung zeigt der Bildschirm nur die Aufgabe, den Weg zur Pause und das, was gerade gelernt wird, dazu eine Hand oder die Tasten selbst. Uhr, Karte, Beutel, Werte und die übrigen Knöpfe folgen, sobald eine Lektion sie braucht. Tasten, die jemand schon kennt, wirken von Anfang an.
+- **Vom Titel ins erste Spiel genügen zwei Drücke.** Die Katze hat schon ein Aussehen und einen Namen. Beides lässt sich auf derselben Seite ändern, alles Weitere aus §4.1 steht hinter „Mehr einstellen“. Ein freier Platz wird ohne Frage genommen.

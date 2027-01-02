@@ -59,6 +59,14 @@ export interface ScenePrey {
   /** 1 once it has noticed something, 2 right before and while it runs away. */
   notice: 0 | 1 | 2;
 }
+/** The ball of moss that the first lesson plays with. */
+export interface SceneBall {
+  pos: Vec2;
+  /** Tiles that it has rolled, to the left below zero. */
+  rolled: number;
+  /** The player has to go there. */
+  isSought: boolean;
+}
 /** Where a jump of the player would catch something. */
 export interface SceneAim {
   /** Unit vector from the player. */
@@ -86,7 +94,7 @@ export interface SceneEffect {
   glide?: { kind: PreyKind; to: Vec2 };
   /** The friend, where a friendship has become closer. */
   cat?: string;
-  kind: 'caught' | 'missed' | 'delivered' | 'bond';
+  kind: 'caught' | 'missed' | 'delivered' | 'bond' | 'pushed';
 }
 /** Everything visible at one moment. Positions are already interpolated. */
 export interface SceneFrame {
@@ -105,6 +113,7 @@ export interface SceneFrame {
   cats: readonly SceneCat[];
   things: readonly SceneThing[];
   prey: readonly ScenePrey[];
+  ball: SceneBall | undefined;
   /** Only while something would be caught. */
   aim: SceneAim | undefined;
   /** Undefined unless the player follows the nose. */
@@ -120,6 +129,10 @@ export interface SceneFrame {
   /** What would answer to the interaction. */
   target: Vec2 | undefined;
   waypoint: Vec2 | undefined;
+  /** Unit vector to something out of sight, for somebody who still learns to find it. */
+  heading: Vec2 | undefined;
+  /** The player has never moved and does not know which cat is theirs. */
+  isNew: boolean;
   /**
    * Those who talk with each other, and the share of the screen that lies above their words.
    * There the camera shows them, although the player may stand elsewhere.

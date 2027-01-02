@@ -205,7 +205,8 @@ export function createSoundView({
       if (id <= lastEffect) continue;
       lastEffect = id;
       const delayMs = Math.max(0, startMs - scene.nowMs);
-      if (kind !== 'delivered') cues.push({ cue: kind, delayMs });
+      if (kind === 'pushed') cues.push({ cue: 'rustle', delayMs, pitch: 1.3 });
+      else if (kind !== 'delivered') cues.push({ cue: kind, delayMs });
       else {
         landsMs = delayMs + GLIDE_MS;
         cues.push({ cue: 'rustle', delayMs: landsMs, gain: 0.6 });

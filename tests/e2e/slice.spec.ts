@@ -28,6 +28,7 @@ import {
   keysOn,
   metOf,
   pawOf,
+  playBall,
   reach,
   savedGame,
   saveNow,
@@ -153,10 +154,8 @@ async function picture(page: Page, when: string) {
 
 async function firstLesson(day: Day) {
   const { page, hands, name } = day;
-  const task = taskOf(page);
-  await expect(task).toContainText('durchs Lager');
-  // Eighty steps of the game, there and back.
-  await pace(day, [4, 0], /✓ Laufen|Geh zum Hochstein/);
+  await playBall(page, hands.act, hands.head);
+  await picture(page, '0 ball of moss');
   await reach(page, /Mit Eschenstern sprechen/, hands.head);
   await hands.use(/Mit Eschenstern sprechen/);
   const leader = dialog(page, 'Eschenstern');
@@ -204,7 +203,7 @@ async function firstHunt(day: Day) {
   await expect(page.locator('.scents')).toContainText('Beute');
   await picture(page, '2 scent');
   await hands.act('sneak');
-  await pace(day, [6, 2], /✓ Schleichen|und spring|auf die Pfote/);
+  await pace(day, [6, 2], /✓ Schleichen|Schleich zur Maus/);
 
   const mentor = dialog(page, 'Birkenfeder');
   await expect(async () => {

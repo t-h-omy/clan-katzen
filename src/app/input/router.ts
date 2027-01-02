@@ -95,6 +95,11 @@ export class InputRouter {
     this.#sent = undefined;
   }
 
+  /** Ends what a press has switched on. A key that is held down goes on. */
+  relax(action: Holdable): void {
+    this.#latched.delete(action);
+  }
+
   #requested(action: Holdable): boolean {
     if (this.#modes()[action] === 'toggle') return this.#latched.has(action);
     return [...this.#held.values()].includes(action);

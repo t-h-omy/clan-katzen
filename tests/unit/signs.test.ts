@@ -8,10 +8,12 @@ import {
   drawBond,
   drawCall,
   drawEffect,
+  drawHeading,
   drawNotice,
   drawScent,
   drawTarget,
   drawWind,
+  drawYou,
   EFFECT_MS,
 } from '../../src/game/presentation/world/signs.ts';
 import { TILE } from '../../src/game/presentation/world/ground.ts';
@@ -55,6 +57,12 @@ describe('signs in the world', () => {
       (pen, clock) => {
         drawCall(pen, player, 40, { ...clock, lateMs: 0 });
       },
+      (pen, clock) => {
+        drawYou(pen, player, 58, clock);
+      },
+      (pen, clock) => {
+        drawHeading(pen, player, { x: 0, y: -1 }, clock);
+      },
     ];
     signs.forEach((sign, index) => {
       const at = (nowMs: number, motion: boolean) =>
@@ -79,6 +87,86 @@ describe('signs in the world', () => {
     const streaks = only(wind, 'lineBetween').length / 2;
     expect(streaks).toBeGreaterThan(20);
     expect(streaks + only(scents, 'fillCircle').length / 2).toBeLessThanOrEqual(150);
+  });
+});
+
+describe('help for somebody who has just begun', () => {
+  const [x, y] = [player.x * TILE, player.y * TILE];
+  const pointsOf = (strokes: ReturnType<typeof drawn>) =>
+    only(strokes, 'fillPoints').map(({ args }) => args[0] as Vec2[]);
+
+  it('is a board above the own cat that points down to it', () => {
+    const strokes = drawn((pen) => {
+      drawYou(pen, player, 58, calm);
+    });
+    for (const points of pointsOf(strokes)) {
+      const low = points.reduce((most, point) => (point.y > most.y ? point : most));
+      expect(low.x).toBe(x);
+      expect(low.y).toBeLessThan(y - 30);
+      expect(points.every((point) => Math.abs(point.x - x) < 20)).toBe(true);
+    }
+    // Dark letters on a bright board, both on it.
+    const letters = only(strokes, 'lineBetween').flatMap(({ args }) => {
+      const [fromX, fromY, toX, toY] = args as [number, number, number, number];
+      return [
+        { x: fromX, y: fromY },
+        { x: toX, y: toY },
+      ];
+    });
+    const sides = letters.map((point) => Math.sign(point.x - x));
+    expect(new Set(sides)).toEqual(new Set([-1, 1]));
+    const [, board = []] = pointsOf(strokes);
+    const edge = Math.max(...board.map((point) => point.x));
+    expect(Math.max(...letters.map((point) => point.x))).toBeLessThan(edge - 2);
+    const tones = only(strokes, 'fillStyle').map(({ args }) => Number(args[0]) >> 16);
+    expect(tones[1]).toBeGreaterThan(200);
+    expect(Math.max(tones[0] ?? 255, tones[2] ?? 255)).toBeLessThan(60);
+  });
+
+  it('is an arrow on the ground that points to where the way goes on', () => {
+    for (const heading of [
+      { x: 1, y: 0 },
+      { x: 0, y: -1 },
+      { x: -Math.SQRT1_2, y: Math.SQRT1_2 },
+    ]) {
+      const heads = pointsOf(
+        drawn((pen) => {
+          drawHeading(pen, player, heading, calm);
+        }),
+      );
+      expect(heads).toHaveLength(4);
+      for (const points of heads) {
+        const along = points.map((point) => (point.x - x) * heading.x + (point.y - y) * heading.y);
+        const beside = points.map((point) => (point.x - x) * heading.y - (point.y - y) * heading.x);
+        // In front of the cat, where nothing of it can cover the arrow.
+        expect(Math.min(...along)).toBeGreaterThan(22);
+        expect(Math.max(...along)).toBeLessThan(2.5 * TILE);
+        // Its tip is the point farthest away, in the middle of it.
+        const tip = along.indexOf(Math.max(...along));
+        const middle = (Math.min(...beside) + Math.max(...beside)) / 2;
+        expect(Math.abs((beside[tip] ?? 99) - middle)).toBeLessThan(1);
+      }
+    }
+  });
+
+  it('lets moss fly where the ball was pushed, in other colors than leaves', () => {
+    const colorsOf = (kind: 'caught' | 'pushed') =>
+      new Set(
+        only(
+          drawn((pen) => {
+            drawEffect(
+              pen,
+              { id: 1, startMs: 0, kind, pos: player },
+              { sinceMs: 60, motion: true },
+            );
+          }),
+          'fillStyle',
+        ).map(({ args }) => Number(args[0])),
+      );
+    const [leaves, moss] = [colorsOf('caught'), colorsOf('pushed')];
+    expect(moss.size).toBeGreaterThan(2);
+    // Only the rim is the same.
+    expect([...moss].filter((color) => leaves.has(color)).length).toBeLessThanOrEqual(1);
   });
 });
 

@@ -82,6 +82,10 @@ export interface Payloads {
   smelled: { source: Id };
   preyCaught: { preyId: Id; itemId: Id; kind: PreyKind; portions: number };
   missed: { attackId: Id };
+  /** A jump has ended on the ball of moss. */
+  ballCaught: { attackId: Id };
+  /** Paws have sent it from one of its places to the next one. */
+  ballRolled: { from: Id; to: Id };
   /** `origin` is the first ID of the catch, which every split and transfer keeps. */
   preyDeposited: Transfer & { caughtAtTick: number; origin: Id };
   preyDropped: Transfer;

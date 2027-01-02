@@ -9,13 +9,15 @@ import { COMPASS } from '../../src/game/core/compass.ts';
 import type { GameState, PreyMode, Vec2 } from '../../src/game/core/state.ts';
 import { EFFECT_MS } from '../../src/game/presentation/world/signs.ts';
 import { factOf } from '../fixtures/facts.ts';
-import { caught } from '../fixtures/game.ts';
+import { caught, sliceGame } from '../fixtures/game.ts';
 import { lessonStep, mouseAt, pointOf, pounce } from '../fixtures/hunt.ts';
+import { findBall, lessonAt } from '../fixtures/lesson.ts';
 import { until, walkingGame } from '../fixtures/walk.ts';
 
 const start = pointOf('lessonStart');
+const world = { hunting, scent, content, balance, ballOf: findBall };
 const viewOf = (held: Vec2 = { x: 0, y: 0 }, points = 8): HuntView =>
-  createHuntView({ hunting, scent, content, balance, held: () => held, points: () => points });
+  createHuntView({ ...world, held: () => held, points: () => points });
 /** The last step of the lesson, with a mouse so far in the west, where the cat looks. */
 function hunt(distance: number, changes: Parameters<typeof mouseAt>[1] = {}): GameState {
   const state = lessonStep('T02', 'hunt');
@@ -158,10 +160,8 @@ describe('what the nose tells', () => {
     const herb = { ...mouse, id: 'marigold1', kind: 'herb' as const };
     const among = (...smells: (typeof herb | typeof mouse)[]) =>
       createHuntView({
-        hunting,
+        ...world,
         scent: { ...scent, smells: () => smells },
-        content,
-        balance,
         held: () => ({ x: 0, y: 0 }),
         points: () => 8,
       });
@@ -198,6 +198,86 @@ describe('a jump', () => {
     expect(phasesOf(6)).toEqual({ seen, air: 4, caught: 0 });
     expect(phasesOf(2)).toEqual({ seen, air: 3, caught: 1 });
     expect(phasesOf(1)).toEqual({ seen, air: 2, caught: 1 });
+  });
+});
+
+describe('the ball of moss', () => {
+  const placeOf = (id: string) => {
+    const { x, y } = pointOf(id);
+    return { x, y };
+  };
+  /** Runs or jumps at it, until it has rolled on once more. */
+  const play = (state: GameState, send: (game: ReturnType<typeof walkingGame>) => void) => {
+    const game = walkingGame(state);
+    const view = viewOf();
+    let was = game.now();
+    send(game);
+    const hasRolled = () => game.of('ballRolled').length > 0;
+    until(hasRolled, () => {
+      was = game.now();
+      game.step();
+    });
+    view.hear(game.facts, game.now(), was);
+    return (nowMs: number) => view.show(moment(game.now(), { nowMs }));
+  };
+
+  it('rolls from its place to the next one, fast at first and then slower', () => {
+    const fresh = viewOf().show(moment(sliceGame()));
+    expect(fresh.ball).toEqual({ pos: placeOf('ball1'), rolled: 0 });
+    const at = play(sliceGame(), (game) => game.steer({ x: 1, y: 0 }));
+    const [from, to] = [placeOf('ball1'), placeOf('ball2')];
+    expect(at(1000).ball?.pos).toEqual(from);
+    const way = Math.hypot(to.x - from.x, to.y - from.y);
+    const shares = [0, 325, 650, 5000].map((ms) => {
+      const { ball } = at(1000 + STEP_MS + ms);
+      const share = Math.abs(ball?.rolled ?? 0) / way;
+      expect(ball?.pos.x).toBeCloseTo(from.x + (to.x - from.x) * share, 6);
+      expect(ball?.pos.y).toBeCloseTo(from.y + (to.y - from.y) * share, 6);
+      return share;
+    });
+    expect(shares.map((share) => Math.round(share * 100))).toEqual([0, 75, 100, 100]);
+    // It turns to the side to which it rolls.
+    expect(Math.sign(at(9000).ball?.rolled ?? 0)).toBe(Math.sign(to.x - from.x));
+  });
+
+  it('loses some moss when it is pushed, and is a catch after a jump', () => {
+    const effectsOf = (at: ReturnType<typeof play>) =>
+      at(1000).effects.map(({ kind, pos: { x, y } }) => [kind, { x, y }]);
+    const pushed = play(sliceGame(), (game) => game.steer({ x: 1, y: 0 }));
+    expect(effectsOf(pushed)).toEqual([['pushed', placeOf('ball1')]]);
+    const ready = lessonAt('pounce');
+    const { x, y } = placeOf('ball4');
+    ready.player.pos = { ...ready.player.pos, x: x - 1.5, y };
+    const caughtIt = play(ready, (game) =>
+      game.press({ type: 'AttackOrPounce', direction: { x: 0, y: 0 } }),
+    );
+    expect(effectsOf(caughtIt)).toEqual([['caught', placeOf('ball4')]]);
+  });
+
+  it('is aimed at once a jump would reach it', () => {
+    const state = lessonAt('pounce');
+    const { x, y } = placeOf('ball4');
+    const standAt = (distance: number): GameState => ({
+      ...state,
+      player: { ...state.player, pos: { zone: 'camp', x: x - distance, y } },
+    });
+    const view = viewOf();
+    expect(view.quarry(standAt(1.5))).toBe('ball');
+    expect(view.show(moment(standAt(1.5))).aim).toMatchObject({
+      direction: { x: 1, y: 0 },
+      target: { x, y },
+    });
+    expect(view.quarry(standAt(4))).toBeUndefined();
+    expect(view.show(moment(standAt(4))).aim).toBeUndefined();
+  });
+
+  it('is not there in another zone and after its lesson', () => {
+    const state = sliceGame();
+    const { ball } = viewOf().show(moment(state));
+    expect(ball).toBeDefined();
+    const away = { ...state, player: { ...state.player, pos: pointOf('lessonStart') } };
+    expect(viewOf().show(moment(away)).ball).toBeUndefined();
+    expect(viewOf().show(moment(lessonStep('T02', 'way', 'pile'))).ball).toBeUndefined();
   });
 });
 

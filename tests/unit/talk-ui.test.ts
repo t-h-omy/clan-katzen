@@ -56,7 +56,7 @@ function lesson(stepIndex: number, met: Record<string, number> = {}, status = 'a
 const base = {
   touch: false,
   rank: 'apprentice',
-  quests: lesson(2),
+  quests: lesson(4),
   followed: 'T01',
   aim: 'pile',
   lead: { zone: 'camp', place: 'pile' },
@@ -125,7 +125,7 @@ const done = (view: Partial<PlayView>) =>
   render(
     createElement(DonePanel, {
       play,
-      view: { ...base, quests: lesson(2, {}, 'completed'), ...view },
+      view: { ...base, quests: lesson(4, {}, 'completed'), ...view },
       talk: end,
       onLeave: () => undefined,
     }),
@@ -282,13 +282,13 @@ describe('after the report', () => {
 
 describe('the banner', () => {
   it('says what to do, how far it is done and where to go', () => {
-    const html = banner({ quests: lesson(2, { healerDen: 1 }) });
+    const html = banner({ quests: lesson(4, { healerDen: 1 }) });
     expect(plain(html)).toContain(
-      'Deine Schülerernennung Sieh dir drei Orte im Lager an. 1/3 Frischbeutehaufen, 7 Felder',
+      'Deine Schülerernennung Folge dem Pfeil zu drei Orten im Lager. 1/3 Frischbeutehaufen, 7 Felder',
     );
     // What changes with every step is not read out.
     expect(plain(/role="status"[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(
-      'Sieh dir drei Orte im Lager an.',
+      'Folge dem Pfeil zu drei Orten im Lager.',
     );
   });
 
@@ -299,7 +299,7 @@ describe('the banner', () => {
     expect(folded).not.toContain('task-hint');
     expect(folded).toMatch(/task-aim.*Frischbeutehaufen.*0\/3/);
     expect(buttonsOf(folded)[1]).toBe('Aufgabe ausklappen');
-    const walk = banner({ quests: lesson(0), lead: undefined, aim: undefined }, true);
+    const walk = banner({ quests: lesson(1), lead: undefined, aim: undefined }, true);
     expect(walk).toMatch(/task-title.*Deine Schülerernennung/);
     expect(walk).toContain('class="bar"');
   });
@@ -317,7 +317,7 @@ describe('the banner', () => {
   it('shows for a moment what has just been done', () => {
     isNewsOn = true;
     const progress = { quest: 'T01', objective: 'pile' };
-    const html = banner({ quests: lesson(2, { pile: 1 }), progress });
+    const html = banner({ quests: lesson(4, { pile: 1 }), progress });
     expect(html).toMatch(/class="task-met">✓ Frischbeutehaufen · 1\/3</);
     expect(html).not.toContain('task-aim');
     expect(plain(/role="status"[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(
@@ -328,7 +328,7 @@ describe('the banner', () => {
   it('shows the end of the last lesson as well, although no task comes after it', () => {
     isNewsOn = true;
     const progress = { quest: 'T01', objective: 'pile' };
-    const over = { quests: lesson(2, { pile: 1 }, 'completed'), followed: undefined };
+    const over = { quests: lesson(4, { pile: 1 }, 'completed'), followed: undefined };
     const html = banner({ ...over, lead: undefined, aim: undefined, progress });
     expect(html).toContain('class="task-met">✓ Frischbeutehaufen');
     expect(html).not.toContain('task-title');
@@ -338,14 +338,17 @@ describe('the banner', () => {
   });
 
   it('is there for a clock that stands, and otherwise only with a task', () => {
-    const over = { quests: lesson(2, {}, 'completed'), followed: undefined, lead: undefined };
+    const over = { quests: lesson(4, {}, 'completed'), followed: undefined, lead: undefined };
     expect(banner(over)).toBe('');
     expect(plain(banner({ isHeld: true }))).toContain('Deine Ausbildung wartet auf dich.');
     expect(plain(banner({ ...over, isHeld: true }))).toContain('Deine Ausbildung wartet auf dich.');
   });
 
   it('lets that note go first for a moment, where only one of both has room', () => {
-    const [note, hint] = ['Deine Ausbildung wartet auf dich.', 'Sieh dir drei Orte im Lager an.'];
+    const [note, hint] = [
+      'Deine Ausbildung wartet auf dich.',
+      'Folge dem Pfeil zu drei Orten im Lager.',
+    ];
     const spoken = (html: string) => plain(/role="status"[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '');
     isNewsOn = true;
     const first = banner({ isHeld: true });
@@ -357,7 +360,7 @@ describe('the banner', () => {
     expect(later).toContain(`class="task-held">${note}`);
     expect(spoken(later)).toBe(hint);
     // Without a task nothing else would stand there.
-    const over = { quests: lesson(2, {}, 'completed'), followed: undefined, lead: undefined };
+    const over = { quests: lesson(4, {}, 'completed'), followed: undefined, lead: undefined };
     expect(banner({ ...over, isHeld: true })).toContain(`class="task-held first">${note}`);
     expect(banner()).not.toContain('task-held');
   });
@@ -365,11 +368,15 @@ describe('the banner', () => {
 
 describe('the questbook', () => {
   it('lists what is done, what is open, and shows the way to it', () => {
-    const html = book({ quests: lesson(2, { walk: 4000, name: 1, healerDen: 1 }) });
+    const html = book({
+      quests: lesson(4, { chase: 3, stalk: 1000, pounce: 2, name: 1, healerDen: 1 }),
+    });
     const text = plain(html);
     expect(text).toContain('Deine Schülerernennung Von Eschenstern');
-    expect(text).toContain('Sieh dir drei Orte im Lager an. 1/3');
-    expect(text).toContain('✓ Laufen, erledigt');
+    expect(text).toContain('Folge dem Pfeil zu drei Orten im Lager. 1/3');
+    for (const done of ['Laufen', 'Schleichen', 'Springen']) {
+      expect(text).toContain(`✓ ${done}, erledigt`);
+    }
     expect(text).toContain('✓ Heilerbau, erledigt');
     expect(text).toContain('○ Schülerbau, noch offen');
     expect(buttonsOf(html)).toEqual([
@@ -387,7 +394,7 @@ describe('the questbook', () => {
   });
 
   it('leads to the report like to any other aim', () => {
-    const quests = lesson(2, { pile: 1, healerDen: 1, apprenticeDen: 1 }, 'ready');
+    const quests = lesson(4, { pile: 1, healerDen: 1, apprenticeDen: 1 }, 'ready');
     const html = render(
       createElement(QuestBook, {
         play: { ...play, aims: () => ['report'] },
@@ -400,7 +407,7 @@ describe('the questbook', () => {
 
   it('keeps what is over, with the achievements and their day', () => {
     const html = book({
-      quests: lesson(2, {}, 'completed'),
+      quests: lesson(4, {}, 'completed'),
       followed: undefined,
       achievements: [
         { id: 'A05', day: 1 },

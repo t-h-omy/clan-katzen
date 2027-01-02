@@ -64,7 +64,9 @@ function PouncePrompt({ play, view, label }: { play: Play; view: Seen; label: st
       <kbd>{label}</kbd>
       {jumpLock
         ? text(`note.${jumpLock}`, { cost })
-        : text('hud.pounce', { thing: thingName(quarry), cost })}
+        : quarry === 'ball'
+          ? text('hud.pounceBall')
+          : text('hud.pounce', { thing: thingName(quarry), cost })}
     </button>
   );
 }

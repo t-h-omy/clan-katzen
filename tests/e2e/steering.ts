@@ -99,6 +99,41 @@ export async function reach(page: Page, name: RegExp, head?: Head) {
   }).toPass({ timeout: 90_000 });
 }
 
+/**
+ * The first minute of a new cat: it runs into the ball of moss, sneaks up to it and jumps at it,
+ * up to where its leader waits.
+ */
+export async function playBall(
+  page: Page,
+  act: (deed: 'sneak' | 'jump') => Promise<void>,
+  head?: Head,
+) {
+  const task = taskOf(page);
+  const { steer, stop } = byArrow(page, head);
+  const upTo = async (words: string) => {
+    await expect(async () => {
+      await steer();
+      expect(await task.textContent()).toContain(words);
+    }).toPass({ timeout: 60_000, intervals: [40] });
+    await stop();
+  };
+  await expect(task).toContainText('lauf', { ignoreCase: true });
+  await upTo('und schleich dich an!');
+  await act('sneak');
+  await upTo(' den Moosball!');
+  const isInReach = button(page, /Moosball anspringen/).or(page.locator('.cluster .act.lit'));
+  await expect(async () => {
+    await steer();
+    if (await isInReach.isVisible()) {
+      await stop();
+      await act('jump');
+      await page.waitForTimeout(700);
+    }
+    expect(await task.textContent()).toContain('sprich mit Eschenstern.');
+  }).toPass({ timeout: 60_000, intervals: [40] });
+  await stop();
+}
+
 /** Starts at the den. The goal lies straight in the north and shows how far away it is. */
 export async function startWalk(page: Page, by: 'click' | 'tap' = 'click', state = atDen(9, 1260)) {
   state.world.discoveries.push('warriorDen');

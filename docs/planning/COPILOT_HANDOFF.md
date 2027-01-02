@@ -529,6 +529,14 @@ Kurzer Start (fertig)
 - Ohne Spielstand steht „Neues Spiel“ groß und zuerst. Genommen wird der erste freie Platz. Gibt es keinen, fragt die Platzwahl wie bisher.
 - Geprüft mit 23 Browserfällen des Editors, darunter vier neuen, mit Start, Fehlerseite und erster Lektion (zusammen 104) und dem ganzen ersten Tag mit der Tastatur.
 
+Spielerische erste Minute (fertig)
+
+- T01 beginnt mit einem Moosball: dreimal anstoßen, eine Sekunde anschleichen, zweimal anspringen, dann wie bisher Eschenstern, drei Orte, Birkenfeder. Regeln in `src/game/systems/ball.ts`, `hunt.ts` und `quests.ts`, Plätze in `content/maps/camp.ts`, Bild in `presentation/world/ball.ts`. Wer gleich zu Eschenstern läuft, überspringt das Spiel (`Step.endsWith`).
+- Jeder Schritt nennt, was er lehrt (`Step.teaches`). `PlayView.known` sagt der Anzeige, was schon dran war, `wanted`, was gerade gefragt ist. `FirstLesson.tsx` zeigt Aufgabe und Tasten, `TouchControls.tsx` nur bekannte Knöpfe, mit Hand am Stick, Ring und Name.
+- Alte Stände der ersten Lektion ergänzt `src/app/slots/play-defaults.ts`.
+- Ein Kind, das hundert Wörter in der Minute liest, hat rund 25 Sekunden nach „Los geht’s!“ gelaufen, geschlichen und gesprungen, im Querformat, im Hochformat und mit Tasten. Das hat ein Skript gespielt, kein Kind.
+- Geprüft mit 1.822 Unit- und Integrationstests und Chrome: Der Gesamtlauf mit 277 Fällen fand einen echten Mangel, das Schild „Springen“ über einem Nachbarknopf, und 23 Erwartungen an die alte Lektion. Nach der Korrektur bestanden diese 24 und ihre Nachbarn, zusammen 172 Fälle. Die drei ganzen ersten Tage bestanden im Gesamtlauf.
+
 Neue Bühne (fertig, Befunde des Prüfers für Bild, Ton und WebGL)
 
 - `src/game/presentation/stage.ts` setzt die Zeichenfläche selbst auf die Seite und gibt ihr ihre Größe (`room.ts`, `Phaser.Scale.NONE`, `parent: null`). Phaser merkte sich beim Drehen des Geräts in drei von vier Fällen die alte Größe und blieb ohne Platz ganz stehen.
@@ -548,4 +556,4 @@ Befunde des Prüfers für Regeln und Spielstände (fertig)
 - Die Kosten zu allen Ausgängen sind vorab bekannt (`costsTo`). Der einzige regelmäßig langsame Schritt, morgens um 8:48 Uhr mit 2 bis 7 ms, entfällt.
 - Eine Datei mit Hunderttausenden unbekannter Felder heißt jetzt „beschädigt“ statt „Speicher nicht erreichbar“.
 
-Als Nächstes: eine spielerische erste Minute mit einem Moosball in T01, die Befunde des Prüfers für Oberfläche und Eingabe, dann alle Tests, Messungen und eine neue Gegenlese.
+Als Nächstes: die Befunde des Prüfers für Oberfläche und Eingabe (Zurück-Taste, übersetzte Seite, Zoom, sehr niedrige Bildschirme), dann alle Tests, Messungen und eine neue Gegenlese.

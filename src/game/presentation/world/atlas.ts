@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Vec2 } from '../../core/state.ts';
 import { DIRECTIONS } from '../cat/pose.ts';
 import type { Raster } from '../cat/render.ts';
+import { BALL_FRAMES, paintBall } from './ball.ts';
 import type { CritterPose } from './critters.ts';
 import { CRITTER_FRAMES, CRITTER_KINDS, critterName, paintCritter } from './critters.ts';
 import { paintProp, PROP_KINDS, VARIANTS } from './props.ts';
@@ -34,6 +35,10 @@ const PAINTERS: readonly (() => Picture)[] = [
       ...paintThing(kind, { isOld }),
     })),
   ),
+  ...Array.from({ length: BALL_FRAMES }, (_, at) => () => ({
+    name: `ball/${String(at)}`,
+    ...paintBall(at),
+  })),
   ...CRITTER_KINDS.flatMap((kind) =>
     (Object.keys(CRITTER_FRAMES) as CritterPose[]).flatMap((pose) =>
       DIRECTIONS.flatMap((direction) =>

@@ -1,6 +1,6 @@
 import type { TextKey } from '../../game/content/de.ts';
 import type { ModalCommand, RestMode } from '../../game/core/commands.ts';
-import type { ContentPack } from '../../game/core/content.ts';
+import type { ContentPack, Feature } from '../../game/core/content.ts';
 import type { Id } from '../../game/core/ids.ts';
 import type { HudView } from '../../game/core/session.ts';
 import type { Cover } from '../../game/core/stage.ts';
@@ -46,12 +46,15 @@ export type Atlas = Pick<
 export type Goal = MapTarget;
 /** Where the arrow leads: to the player's own mark, or else to the next aim of the quest. */
 export interface Lead extends Goal {
-  /** A cat instead of a place, or prey to catch or to pick up again. */
+  /** A cat instead of a place, or prey to catch or to pick up again, or the ball of moss. */
   npc?: Id;
-  prey?: PreyKind;
+  prey?: Quarry;
   /** Where that is. */
   pos?: Vec2;
 }
+
+/** What a cat jumps at. */
+export type Quarry = PreyKind | 'ball';
 
 export interface TalkOption {
   id: Id;
@@ -258,8 +261,12 @@ export interface PlayView {
   distance: number;
   sprint: boolean;
   sneak: boolean;
+  /** What the display shows by now. The first lessons bring one thing after the other. */
+  known: readonly Feature[];
+  /** What the lesson asks for right now, until it is in use. */
+  wanted: Feature | undefined;
   /** What a jump would catch now. */
-  quarry: PreyKind | undefined;
+  quarry: Quarry | undefined;
   /** Why the cat cannot jump. */
   jumpLock: 'tired' | 'exhausted' | undefined;
   scent: 'off' | 'on' | 'rest';
