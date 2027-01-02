@@ -57,6 +57,7 @@ function Row<T extends string>({
  */
 export function QuickStep({
   draft,
+  target,
   guest,
   roll,
   saving,
@@ -100,6 +101,9 @@ export function QuickStep({
       }
     >
       <SaveTrouble problem={problem} onChooseSlot={onChooseSlot} />
+      {target.status !== 'empty' && (
+        <p className="note">{text('creator.replaces', { slot: target.slotId })}</p>
+      )}
       <div className="quick-grid">
         <div className="quick-cat">
           <PreviewStage look={look} view={view} />

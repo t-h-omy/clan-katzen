@@ -71,8 +71,8 @@ function turned(from: Vec2, to: Vec2, { cos, sin }: Turn): Vec2 {
  * The hunting jump of GDD §6.3. It hits what its body reaches before any wall, without
  * chance. An animal and the piece it becomes change in one step, and its experience
  * comes with it. `isPractice` tells whether a miss belongs to the first hunt. The ball of
- * moss is hit like prey. Nobody has to take aim at it, and as long as it is to be hit no
- * jump costs anything.
+ * moss is hit like prey. Nobody has to take aim at it, and it also tells whether a jump is
+ * still free.
  */
 export function createHunt(
   world: World,
@@ -101,10 +101,15 @@ export function createHunt(
     const span = throughCircle(from, direction, there, pounce.width / 2);
     return span && span[1] >= since ? Math.max(since, span[0]) : undefined;
   };
-  /** The ball of moss while a jump at it counts. */
-  const ballIn = (state: State): Vec2 | undefined => {
+  /** The ball of moss, if it lies in this zone. */
+  const ballIn = (state: State) => {
     const ball = ballOf(state);
-    return ball?.isQuarry && ball.pos.zone === state.player.pos.zone ? ball.pos : undefined;
+    return ball?.pos.zone === state.player.pos.zone ? ball : undefined;
+  };
+  /** While a jump at it counts. */
+  const toyIn = (state: State): Vec2 | undefined => {
+    const ball = ballIn(state);
+    return ball?.isQuarry ? ball.pos : undefined;
   };
 
   const aim: Hunting['aim'] = (state, held) => {
@@ -144,7 +149,7 @@ export function createHunt(
       const isAway = strength >= movement.deadzone && to.x * wanted.x + to.y * wanted.y < 0;
       return isAway ? undefined : to;
     };
-    const ball = prey ? undefined : ballIn(state);
+    const ball = prey ? undefined : toyIn(state);
     const play = toBall(ball);
     const direction = prey ? turned(wanted, prey.to, help) : (play ?? wanted);
 
@@ -168,7 +173,7 @@ export function createHunt(
     };
   };
 
-  const costOf = (state: State) => (ballIn(state) ? 0 : needs.pounceCost);
+  const costOf = (state: State) => (ballIn(state)?.isFree ? 0 : needs.pounceCost);
   const refusal: Hunting['refusal'] = (state) => {
     const { action, energy, stamina } = state.player;
     if (action) return 'busy';
@@ -283,7 +288,7 @@ export function createHunt(
       })
       .sort((a, b) => a.way - b.way || (a.animal.id < b.animal.id ? -1 : 1));
     const [hit] = hits;
-    const ball = hit ? undefined : ballIn(state);
+    const ball = hit ? undefined : toyIn(state);
     const play = ball && contact(from, direction, ball, before);
     const isPlay = play !== undefined && play < after;
     const end = hit ? hit.way : isPlay ? play : undefined;

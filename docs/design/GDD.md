@@ -1116,6 +1116,6 @@ Dieses Dokument spezifiziert das Spiel, nicht bereits ausgeführten Code. Alle B
 
 Bei der Umsetzung daraus abgeleitet, Einspruch ist jederzeit möglich:
 
-- **T01 beginnt mit einem Spiel statt mit vier Sekunden Bewegung.** Vor der Katze liegt ein Moosball. Sie stößt ihn dreimal an, schleicht ihm eine Sekunde lang nach und springt zweimal auf ihn. Danach geht es weiter wie bisher: Eschenstern, drei Orte, Birkenfeder. Ein Sprung auf den Ball kostet keine Ausdauer, und kein Fehlversuch zählt.
+- **T01 beginnt mit einem Spiel statt mit vier Sekunden Bewegung.** Vor der Katze liegt ein Moosball. Sie stößt ihn dreimal an, schleicht ihm eine Sekunde lang nach und springt zweimal auf ihn. Danach geht es weiter wie bisher: Eschenstern, drei Orte, Birkenfeder. Kein Fehlversuch zählt, und wo der Ball liegt, kostet kein Sprung Ausdauer, bis die Lektion die Werte zeigt. Danach gilt das nur noch, solange der Ball das Ziel ist.
 - **Jede Bedienung kommt mit ihrer Lektion.** Bis zur Namensgebung zeigt der Bildschirm nur die Aufgabe, den Weg zur Pause und das, was gerade gelernt wird, dazu eine Hand oder die Tasten selbst. Uhr, Karte, Beutel, Werte und die übrigen Knöpfe folgen, sobald eine Lektion sie braucht. Tasten, die jemand schon kennt, wirken von Anfang an.
 - **Vom Titel ins erste Spiel genügen zwei Drücke.** Die Katze hat schon ein Aussehen und einen Namen. Beides lässt sich auf derselben Seite ändern, alles Weitere aus §4.1 steht hinter „Mehr einstellen“. Ein freier Platz wird ohne Frage genommen.

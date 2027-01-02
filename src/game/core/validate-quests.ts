@@ -163,11 +163,12 @@ export function validateQuests(pack: Pack, report: (path: string, message: strin
       if (!Object.values(binds).includes(cat)) report(at, `${cat} is not bound`);
     };
     for (const step of steps) {
-      const { id, hintKey, touchHintKey, objectives, mode, guide, stations = {} } = step;
-      const { companions = [] } = step;
+      const { id, objectives, mode, guide, stations = {}, companions = [] } = step;
       const at = `${path}/${id}`;
-      text(at, hintKey);
-      text(at, touchHintKey);
+      text(at, step.hintKey);
+      text(at, step.touchHintKey);
+      text(at, step.holdHintKey);
+      text(at, step.touchHoldHintKey);
       if (!objectives.some(({ isOptional }) => !isOptional)) report(at, 'no objectives');
       if (mode !== 'all' && objectives.some(({ isOptional }) => isOptional)) {
         report(at, 'optional only where everything counts');

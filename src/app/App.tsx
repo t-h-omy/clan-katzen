@@ -45,6 +45,10 @@ const stepOf = (route: Route): Step | undefined => STEPS.find((step) => route ==
 
 /** A slider that has not moved for so long, and that nobody holds, has found its place. */
 const HEARD_MS = 150;
+/** A last save gets so long before the page tells that the picture is broken. */
+const KEEP_MS = 2000;
+/** So much of every picture of the title goes into what a game will need. */
+const AHEAD_MS = 4;
 
 /** Where a route leads right now. A reload keeps neither draft nor running game. */
 function resolveRoute(
@@ -87,15 +91,15 @@ export function App({
   const [draft, setDraft] = useState(offered);
   const [target, setTarget] = useState<SlotCard>();
   const [game, setGame] = useState<RunningPlay>();
-  /** What has stopped the last game, and whether the picture itself is broken. */
-  const [stumble, setStumble] = useState<{ detail: string; isPicture: boolean }>();
+  /** What has stopped the last game. */
+  const [stumble, setStumble] = useState<{ detail: string }>();
   const activeSlot = useRef<SlotId>(undefined);
   const [cameFrom, setCameFrom] = useState<MenuTarget>();
   const [cancelling, setCancelling] = useState(false);
   const [saving, setSaving] = useState(false);
-  /** An answer of the storage is still to come. */
-  const [isReading, setReading] = useState(false);
-  const isSlow = useLasting(isReading);
+  /** So many answers of the storage are still to come. */
+  const [reading, setReading] = useState(0);
+  const isSlow = useLasting(reading > 0);
   const [problem, setProblem] = useState<Problem>();
   const wanted = useSyncExternalStore(visits.subscribe, visits.route);
   const now = {
@@ -105,17 +109,17 @@ export function App({
     game: game !== undefined,
   };
   /** What the frame loop and the listeners read. */
-  const live = useRef({ game, bindings: preferences.bindings, now });
+  const live = useRef({ game, picture, stumble, bindings: preferences.bindings, now });
   useEffect(() => {
-    live.current = { game, bindings: preferences.bindings, now };
+    live.current = { game, picture, stumble, bindings: preferences.bindings, now };
   });
   /** Ends a game in the middle of whatever it was doing. Nobody knows what it would do next. */
-  const halt = useCallback((error: unknown, isPicture = false) => {
+  const halt = useCallback((error: unknown) => {
     live.current.game?.dispose();
     live.current = { ...live.current, game: undefined };
     setGame(undefined);
-    setStumble({ detail: wordsOf(error), isPicture });
-    if (!isPicture) reportError(error);
+    setStumble({ detail: wordsOf(error) });
+    reportError(error);
   }, []);
   const mountRef = useRef<Mount>(undefined);
   /** The first press happens before the game exists. */
@@ -184,6 +188,8 @@ export function App({
     const parent = stageRef.current;
     if (!parent) return;
     let active = true;
+    /** Nobody waits any more for a picture to come back. */
+    let isGone = false;
     let isHeard = true;
     /** Without sound the game still goes on. */
     const hear = (work: () => void) => {
@@ -197,15 +203,18 @@ export function App({
     };
     const mount = host.mount(parent, {
       onFrame: (now) => {
-        const { game: running } = live.current;
+        // What nobody can see does not go on either.
+        const running = live.current.picture === 'failed' ? undefined : live.current.game;
         let scene: SceneFrame | undefined;
         try {
           scene = running?.frame(now);
         } catch (error) {
           halt(error);
         }
-        mount.stage?.draw(scene);
+        const startMs = performance.now();
         if (!running) prepareNext();
+        // Both at once would take longer than one picture lasts, so the stage takes the rest.
+        mount.stage?.draw(scene, AHEAD_MS - (performance.now() - startMs));
         hear(() => {
           sound.show(running?.heard() ?? MENU_SOUND);
         });
@@ -219,12 +228,20 @@ export function App({
       onError: reportError,
       // As if the player had left for a moment.
       onLost: () => live.current.game?.leave(),
-      onBack: () => live.current.game?.comeBack(),
+      onBack: () => {
+        isGone = false;
+        setPicture('shown');
+        live.current.game?.comeBack();
+      },
       onGone: (error) => {
-        // Only the picture is broken. Where the rules allow it, not a single step is lost.
-        const kept = live.current.game?.save() ?? Promise.resolve();
-        void kept.finally(() => {
-          halt(error, true);
+        isGone = true;
+        // Where the rules allow it, not a single step is lost. But nobody has to look at nothing
+        // for long because the storage does not answer.
+        const late = new Promise((resolve) => setTimeout(resolve, KEEP_MS));
+        void Promise.race([live.current.game?.save(), late]).finally(() => {
+          if (!active || !isGone) return;
+          setPicture('failed');
+          setPictureFault(wordsOf(error));
         });
       },
     });
@@ -260,8 +277,10 @@ export function App({
   useEffect(() => {
     game?.configure(options);
   }, [game, options]);
-  useEffect(() => (game ? listen(game, () => live.current.bindings) : undefined), [game]);
-  useEffect(() => (game ? holdZoom() : undefined), [game]);
+  /** Without a picture the keys belong to the page that tells so. */
+  const played = picture === 'failed' ? undefined : game;
+  useEffect(() => (played ? listen(played, () => live.current.bindings) : undefined), [played]);
+  useEffect(() => (played ? holdZoom() : undefined), [played]);
   const art = useMemo(
     () => createCatArt(frames, { animated: !reduced, outline }),
     [frames, reduced, outline],
@@ -277,10 +296,17 @@ export function App({
         isPlaying: () => live.current.game !== undefined,
         resolve: (to) => resolveRoute(to, live.current.now),
         onBack: () => {
-          if (live.current.game) stepBack(live.current.game);
+          const { game: running, stumble: shown } = live.current;
+          if (running) stepBack(running);
+          else if (shown) {
+            // As its own button does.
+            setStumble(undefined);
+            goHome();
+          } else return false;
+          return true;
         },
       }),
-    [visits],
+    [visits, goHome],
   );
 
   // Another tab may have changed the places since the last look.
@@ -325,13 +351,13 @@ export function App({
   };
   /** What is in this place right now. Another tab may have played on since it was listed. */
   const read = async (slotId: SlotId) => {
-    setReading(true);
+    setReading((count) => count + 1);
     try {
       return await store?.inspect(slotId);
     } catch {
       return undefined;
     } finally {
-      setReading(false);
+      setReading((count) => count - 1);
     }
   };
   /** Loads only the save that the death screen has named. */
@@ -344,30 +370,37 @@ export function App({
     play(slot, revision, found.envelope.payload);
     return true;
   };
+  /** Of several presses only the last one counts. An older one may still hang on the storage. */
+  const presses = useRef(0);
+  const askToLoad = () => {
+    const press = (presses.current += 1);
+    return () => press === presses.current;
+  };
   /** After an error: the same game again from where it has been saved last. */
   const recover = async () => {
     const slot = activeSlot.current;
+    const isLast = askToLoad();
     const found = slot && (await read(slot));
+    // Whoever has gone to the menu in the meantime no longer wants this.
+    if (!isLast() || live.current.stumble !== stumble) return;
     setStumble(undefined);
     if (slot && found?.status === 'ready') play(slot, found.revision, found.envelope.payload);
     else go('slots');
   };
-  const loading = useRef(false);
   const loadSlot = async ({ slotId, status }: SlotCard) => {
-    if (loading.current) return;
-    loading.current = true;
+    const isLast = askToLoad();
     const from = visits.route();
-    const found = await read(slotId);
-    loading.current = false;
     // Whoever has gone on to something else in the meantime no longer wants this.
-    if (live.current.game || visits.route() !== from) return;
+    const isWanted = () => isLast() && !live.current.game && visits.route() === from;
+    const found = await read(slotId);
+    if (!isWanted()) return;
     if (found && 'envelope' in found && found.status === status) {
       play(slotId, found.revision, found.envelope.payload);
       return;
     }
     // Only a look at the list can tell what has become of it.
     await refresh();
-    go('slots');
+    if (isWanted()) go('slots');
   };
 
   const dropDraft = () => {
@@ -393,6 +426,7 @@ export function App({
   const begin = async () => {
     if (!store || !target || saving) return;
     setSaving(true);
+    const from = visits.route();
     try {
       const replaces = target.status !== 'empty';
       const state = firstState(draft);
@@ -402,7 +436,9 @@ export function App({
         return;
       }
       dropDraft();
-      play(target.slotId, result.revision, result.envelope.payload);
+      // Whoever has gone back in the meantime finds the new game in the menu.
+      if (visits.route() === from) play(target.slotId, result.revision, result.envelope.payload);
+      else await refresh();
     } catch (error) {
       halt(error);
     } finally {
@@ -443,8 +479,8 @@ export function App({
   };
 
   let screen;
-  if (stumble?.isPicture) screen = <FreshStart detail={stumble.detail} />;
-  else if (game && picture === 'failed') screen = <FreshStart detail={pictureFault} />;
+  // Until then the menu and the saves do without it.
+  if (game && picture === 'failed') screen = <FreshStart detail={pictureFault} />;
   else if (stumble) {
     screen = (
       <Stumble detail={stumble.detail}>
@@ -457,6 +493,7 @@ export function App({
             type="button"
             onClick={() => {
               setStumble(undefined);
+              goHome();
             }}
           >
             {text('death.leave')}

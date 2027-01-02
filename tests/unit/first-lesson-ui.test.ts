@@ -134,6 +134,17 @@ describe('the screen of the first lesson', () => {
     expect(html).toMatch(/icon arrow"[^>]*><path [^>]*transform="rotate\(135 12 12\)"/);
     expect(spoken(html)).toContain('Moosball');
   });
+
+  it('leaves the arrow to an own mark from the map, beside the name of that place', () => {
+    const goal = { zone: 'camp', place: 'pile' } as const;
+    const html = hud('chase', { goal, lead: goal, wanted: 'move', touch: true });
+    const [, task = ''] = /<section class="task first"[^>]*>(.*?)<\/section>/.exec(html) ?? [];
+    expect(task).toContain('Moosball');
+    expect(task).not.toContain('icon arrow');
+    expect(task).not.toContain('haufen');
+    expect(html).not.toContain('class="hand"');
+    expect(html).toMatch(/class="goal"[^>]*><svg class="icon arrow"/);
+  });
 });
 
 describe('the keys of the first lesson', () => {

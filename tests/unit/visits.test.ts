@@ -82,7 +82,7 @@ function browser(hash = '#/') {
 function app(hash?: string) {
   const tab = browser(hash);
   const visits = createVisits(tab.page);
-  const now = { isPlaying: false, hasDraft: false, backs: 0 };
+  const now = { isPlaying: false, hasDraft: false, isCovered: false, backs: 0 };
   const resolve = (route: Route): Route => {
     if (now.isPlaying) return 'game';
     if (route === 'game' || (route.startsWith('new/') && !now.hasDraft)) return 'menu';
@@ -92,7 +92,12 @@ function app(hash?: string) {
     isPlaying: () => now.isPlaying,
     resolve,
     onBack: () => {
-      now.backs += 1;
+      if (now.isPlaying) now.backs += 1;
+      else if (now.isCovered) {
+        now.isCovered = false;
+        visits.goHome();
+      } else return false;
+      return true;
     },
   };
   const stop = visits.watch(host);
@@ -128,6 +133,8 @@ describe('the way back through the screens', () => {
     const { tab, visits, create } = app();
     const seen: Route[] = [];
     visits.subscribe(() => seen.push(visits.route()));
+    // Nobody learns of a change that is none.
+    visits.swap('menu');
     create();
     visits.go('new/fur');
     visits.swap('new/name');
@@ -162,6 +169,36 @@ describe('the way back through the screens', () => {
     expect(tab.hash()).toBe('#/');
   });
 
+  it('never comes back to a page from before the last way home', () => {
+    const { tab, visits, play, leave } = app('#/slots');
+    const seen: Route[] = [];
+    visits.subscribe(() => seen.push(visits.route()));
+    play();
+    leave();
+    tab.back();
+    expect(seen).toEqual(['game', 'menu']);
+    expect(tab.hasLeft()).toBe(true);
+    // A tab without anything before this page stays on it, and its address tells what it shows.
+    expect(tab.hash()).toBe('#/');
+  });
+
+  it('first closes what lies over the menu, and that alone', () => {
+    const { tab, visits, now, play } = app();
+    visits.go('slots');
+    play();
+    // An error has ended the game. Its page lies over the menu and has no address of its own.
+    Object.assign(now, { isPlaying: false, isCovered: true });
+    visits.swap('menu');
+    tab.back();
+    expect(now.isCovered).toBe(false);
+    expect(visits.route()).toBe('menu');
+    expect(tab.hash()).toBe('#/');
+    expect(tab.hasLeft()).toBe(false);
+    tab.back();
+    expect(tab.hasLeft()).toBe(true);
+    expect(now.backs).toBe(0);
+  });
+
   it('comes home from the saves to the menu', () => {
     const { tab, visits, play, leave } = app();
     play();
@@ -187,7 +224,7 @@ describe('the way back through the screens', () => {
     const { tab, visits } = app('#/slots');
     visits.go('settings');
     const again = createVisits(tab.page);
-    again.watch({ isPlaying: () => false, resolve: (route) => route, onBack: () => undefined });
+    again.watch({ isPlaying: () => false, resolve: (route) => route, onBack: () => false });
     expect(again.route()).toBe('settings');
     tab.back();
     expect(again.route()).toBe('slots');
@@ -223,6 +260,22 @@ describe('the way back while a game runs', () => {
     expect(tab.length()).toBeLessThan(8);
   });
 
+  it.each(['pointerup', 'keydown'] as const)('is enough with %s alone', (type) => {
+    const { tab, now, play } = app();
+    play();
+    for (let round = 1; round <= 10; round += 1) {
+      tab.press(type);
+      tab.back();
+      expect(now.backs).toBe(round);
+    }
+    expect(tab.hasLeft()).toBe(false);
+    // The way forward is no way back.
+    tab.press(type);
+    tab.back();
+    tab.forward();
+    expect(now.backs).toBe(11);
+  });
+
   it('takes in several presses in a row', () => {
     const { tab, now, play } = app();
     play();
@@ -246,6 +299,15 @@ describe('the way back while a game runs', () => {
     tab.press();
     expect(tab.hash()).toBe('#/game');
     expect(tab.length()).toBeGreaterThan(before);
+  });
+
+  it('shows nothing else, whatever address somebody types', () => {
+    const { tab, visits, now, play } = app();
+    play();
+    tab.press();
+    tab.type('#/credits');
+    expect(visits.route()).toBe('game');
+    expect(now.backs).toBe(0);
   });
 
   it('is an ordinary way again after the game, and the game leaves no trace', () => {

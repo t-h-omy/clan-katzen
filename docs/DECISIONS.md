@@ -46,7 +46,7 @@ For a new choice record the affected requirement, old and new behavior, alternat
 | Before | Six pages with about 290 words before the cat could move, then four seconds of walking, a talk of three pages and a full display. |
 | Now | Two presses, then a ball of moss that rolls away when it is hit: three pushes teach running, one second of crouching teaches sneaking, two jumps teach the paw. One control at a time is on the screen. |
 | Alternatives | A text page with all controls, a film, or a separate training level. Children skip pages, nobody learns a grip by watching, and a level of its own would delay the story. |
-| Rationale | Eight-year-olds read about a hundred words a minute, so 80 words leave twelve seconds to play. A ball answers every touch at once and cannot be lost. |
+| Rationale | Eight-year-olds read about a hundred words a minute. At most 63 words up to the last jump leave more than twenty seconds to play. A ball answers every touch at once and cannot be lost. |
 | Evidence | `tests/e2e/first-minute.spec.ts` counts the words and plays the minute by keys and thumbs, `tests/integration/ball-play.test.ts` measures the play alone. No child has tried it yet. |
 | Migration | Older saves of the first lesson keep what they have done, the play counts as done for everybody who has talked to the leader (`src/app/slots/play-defaults.ts`). |
 | Reviewer and status | Derived from the requirement by the creating agent, open to objection. Implemented 2027-01-02. |
@@ -64,6 +64,20 @@ For a new choice record the affected requirement, old and new behavior, alternat
 | Migration | None. |
 | Reviewer and status | Found by a separate review agent, built by the creating agent. Implemented 2027-01-02. |
 
+## Review of K01–K12 · The arrow leads around what is in the way
+
+| Field | Content |
+|---|---|
+| Requirement | The owner asked on 2027-01-02 that children learn the game within its first minute. GDD §3.2 asks for an arrow to the next zone. |
+| Before | The arrow pointed at the goal as the crow flies. Simulated children who stray and follow it literally stood at a rock or a fence for at least five seconds in 25 of 181 first lessons, one of them for more than four minutes. |
+| Now | The arrows beside the cat and in the task, and the distance, follow a way that a cat can walk: around rocks, trees, thorns and closed land, and around water where that is quicker. In 519 such lessons nobody gets stuck any more. |
+| Alternatives | A line on the ground or a companion that walks ahead. Both show more than a child has to see at once, and a companion comes with the second lesson. |
+| Rationale | Nobody who is eight asks whether an arrow means the direction or the way. |
+| Consequences | In a maze of rocks the arrow may point away from the goal for a moment. The triangle above a cat and the ring on the map still show where it is. |
+| Evidence | `tests/unit/guide.test.ts`, `tests/integration/play.test.ts`. From 305 places in the camp to 15 goals and in the other eight zones to 43 goals following the arrow always arrives. It takes 5 to 14 µs. |
+| Migration | None, nothing of it is saved. |
+| Reviewer and status | Found by a separate review agent, built by the creating agent. Implemented 2027-01-02. |
+
 ## Review of K01–K12 · Smaller technical choices
 
 | Gap | Choice | Reason |
@@ -73,13 +87,19 @@ For a new choice record the affected requirement, old and new behavior, alternat
 | Who paints the floor of a zone | A worker, or the page if there is none. Its pieces go straight to the graphics card. | It was the longest stop of all. |
 | Plants, rocks and fences | Drawn in rows from one picture that holds all small things | Hundreds of single objects cost more time than everything else in the picture. |
 | Size of the picture | The stage sets it itself, Phaser only draws | In three of four turns of a phone Phaser kept the old size, and without room it stopped for good. |
-| A graphics card that does not start or goes away | Two tries with it, one without it. If it goes away during play, the game waits for five seconds, then it saves where the rules allow it and offers a fresh start. | Phones take it away from pages in the background. |
+| A graphics card that does not start or goes away | Two tries with it, one without it. If it goes away during play, the game stands still and cannot be resumed until it is back. After five seconds it saves where the rules allow it, for at most two seconds, and a page offers a fresh start. The game stays behind that page and comes back by itself if the card does. | Phones take it away from pages in the background, some for longer than five seconds. Nobody can play what nobody sees. |
 | An error in the middle of a game | The game ends with a page that loads the last save or leads to the menu. An error of the sound only ends the sound. | Nobody knows what a broken game would do next, least of all to a save. |
 | A fresh start of the page | Always leads to the menu first | Otherwise a page that fails would be opened again and again. |
 | Translation by the browser | Refused for the whole page, and every piece of text has an element of its own | The words are German by design, and a translator that moves pieces of text made React fail while it took them away. |
 | Two fingers | Enlarge the menu, never a running game | In the game they belong to stick and buttons. Whoever came in enlarged saw a part of it and found no way out. |
 | Windows smaller than those of GDD §15.5 | Below 360 px of height shorter values and smaller letters, below about 450 × 360 px the whole display shrinks | On a divided screen buttons lay outside the window. The sizes of the GDD stay as they are. |
-| A storage that does not answer | After one second a note says so, after ten the try counts as failed | Before, the game stood still for up to ten seconds without a word. |
+| A storage that does not answer | After one second a note says so, after ten the try counts as failed and the next one opens a new connection. If nobody confirms a save, a look into its place tells whether it has arrived. | Before, the game stood still for up to ten seconds without a word, and a connection that was dead without telling so stayed dead until the page was loaded anew. |
+| Several presses while a save is still loading | Only the last one counts | Before, the first one blocked all others for as long as it hung, even “Fortsetzen” in the menu after an error. |
+| Another tab has saved the same game | No “Erneut versuchen” any more, only “Notexport” and “Hauptmenü” | Every further try fails as well, because the other tab is ahead. |
+| Own marks and unknown places | Only once the lesson has shown the map | A tap on the heap of prey set a mark in the first minute, and the arrow then led there. |
+| What a jump costs at first | Nothing where the ball lies, until the lesson shows the values | Whoever jumped for fun read “Du brauchst 10 Ausdauer.” before there was anything to see of it. |
+| Words for sneaking | Whoever has to hold the key or the button reads “Halte … gedrückt” | The setting is there for children who need it, and “Tipp auf …” was wrong for them. |
+| The note about the data of the browser | Begins with “Für Eltern:” | GDD §18.2 asks for it at the first start. It is no reading for a child that wants to play. |
 | How evenly a phone draws | `?bildrate` at the end of the address shows it in a corner | Nobody here has a phone to measure with. Nothing of it is stored or sent. |
 
 ## K10 · The naming of T01 counts during the first walk

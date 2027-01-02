@@ -1,6 +1,6 @@
 # Prüfbericht zu Masterprompt 02
 
-**Ergebnis.** Der erste Tag ist spielbar, von der neuen Katze bis zum erneut geladenen zweiten Morgen, mit eigener Grafik, Musik und eigenen Geräuschen. K01 bis K12 sind umgesetzt. **Abgenommen ist K12 noch nicht:** Dafür muss eine Person, die die Bedienung nicht kennt, den Tag allein schaffen. Außerdem fehlen WebKit, die Browser der CI, echte Geräte, ein Screenreader und jemand, der sich die Klänge anhört.
+**Ergebnis.** Der erste Tag ist spielbar, von der neuen Katze bis zum erneut geladenen zweiten Morgen, mit eigener Grafik, Musik und eigenen Geräuschen. K01 bis K12 sind umgesetzt und seit dem 2. Januar 2027 auf drei Vorgaben hin überarbeitet: in der ersten Minute erlernbar, keine Abstürze, stabile 60 Bilder auf einem Android der Mittelklasse. Was dafür belegt ist, steht in der [Durchsicht](#durchsicht-auf-die-drei-vorgaben-2-januar-2027). **Abgenommen ist K12 noch nicht:** Dafür muss eine Person, die die Bedienung nicht kennt, den Tag allein schaffen. Außerdem fehlen WebKit, die Browser der CI, echte Geräte, ein Screenreader und jemand, der sich die Klänge anhört.
 
 [Auftrag](MASTERPROMPT_02.md) · [Abnahmekriterien](VERTICAL_SLICE.md) · [Übergabe mit allen Einzelheiten](COPILOT_HANDOFF.md) · [Fortschritt](../IMPLEMENTATION_STATUS.md) · [Entscheidungen](../DECISIONS.md) · [Bericht zu Masterprompt 01](REVIEW_REPORT.md)
 
@@ -16,13 +16,14 @@ npm run preview        # http://localhost:4173/
 
 Diese Wege funktionieren:
 
-- Katze gestalten, benennen und in einem von drei Plätzen anlegen, Stände exportieren und importieren.
-- **Lektion 1:** durchs Lager laufen, von Eschenstern den Namen bekommen, drei Orte ansehen, Birkenfeder berichten.
+- Mit „Neues Spiel“ und „Los geht’s!“ sofort losspielen. Die Katze hat schon ein Aussehen und einen Namen. Beides lässt sich vorher ändern, hinter „Mehr einstellen“ auch alles andere.
+- Stände auf drei Plätzen anlegen, exportieren und importieren.
+- **Lektion 1:** mit einem Moosball laufen, schleichen und springen lernen, von Eschenstern den Namen bekommen, drei Orte ansehen, Birkenfeder berichten.
 - **Lektion 2:** Birkenfeder in die Sandkuhle folgen, wittern, schleichen, springen, die erste Maus fangen. Nach drei Fehlversuchen hilft sie.
 - **Lektion 3:** Beute auf den Haufen legen, einer Katze Futter anbieten, selbst fressen, erzählen, bis zum Abend warten und bis zum Morgen schlafen.
 - Am zweiten Morgen den Tagesbericht lesen, zum Titel gehen, neu laden und genau dort weitermachen.
 
-Gespielt wird mit Tastatur, mit Tastatur und Fingern oder nur mit Fingern. Mit Tasten genügen W, A, S, D zum Laufen, E zum Handeln, Q zum Wittern, C zum Schleichen und die Leertaste zum Springen. Alles andere erklärt das Spiel selbst.
+Gespielt wird mit Tastatur, mit Tastatur und Fingern oder nur mit Fingern. Mit Tasten genügen W, A, S, D oder die Pfeiltasten zum Laufen, E zum Handeln, Q zum Wittern, C zum Schleichen und die Leertaste zum Springen. Alles andere erklärt das Spiel selbst.
 
 ## Spielprobe
 
@@ -32,12 +33,72 @@ Zu notieren sind:
 
 | Was | Ziel |
 |---|---|
+| Läuft, schleicht und springt sie in der ersten Minute, ohne zu fragen? | ja |
 | Kommt sie ohne Hilfe bis zum zweiten Morgen? | ja |
 | Sprünge bis zur ersten Maus | höchstens drei (GDD §17.3) |
 | Wo bleibt sie stehen oder sucht? | – |
 | Überliest sie Hinweise, und welche? | – |
 | Klingen Musik und Geräusche angenehm, ist etwas zu laut? | – |
 | Hat sie geschlichen, und hat es sich gelohnt? | siehe Entscheidungen |
+
+## Durchsicht auf die drei Vorgaben (2. Januar 2027)
+
+Seit dem 2. Januar 2027 gelten drei Vorgaben dauerhaft ([GDD](../design/GDD.md), am Ende): Kinder lernen das Spiel in der ersten Minute, es stürzt nicht ab, und ein Android-Handy der Mittelklasse hält stabil 60 Bilder je Sekunde. Dafür wurde alles aus K01 bis K12 noch einmal geprüft und überarbeitet, in den Commits nach `20b3773`. Die Kapitel nach diesem beschreiben den Stand davor, wo nichts anderes steht.
+
+| Vorgabe | Vorher | Jetzt | Was hier niemand prüfen kann |
+|---|---|---|---|
+| In der ersten Minute erlernbar | Sechs Seiten mit rund 290 Wörtern, bevor die Katze lief | Zwei Drücke, dann ein Spiel mit einem Moosball. Bis zum letzten Sprung sind 56 bis 60 Wörter zu lesen. Ein Skript, das so langsam liest wie ein Kind mit acht Jahren (hundert Wörter je Minute), ist nach 44 bis 48 Sekunden gelaufen, geschlichen und gesprungen, gezählt ab dem fertigen Titelbild. | Echte Kinder |
+| Keine Abstürze | Ein Übersetzer im Browser oder eine gekappte Grafikkarte genügten für eine leere oder stehende Seite | In den Prüfungen unten ist keiner mehr bekannt. Tritt doch einer auf, führt eine Seite zum letzten Speicherpunkt oder ins Menü. | Echte Geräte, Safari, die Zurück-Geste von Android |
+| Stabile 60 Bilder | Bei der Jagd hätten auf einem halb so schnellen Prozessor 2 von 1.616 Bildern zu lange gebraucht, auf einem dreimal langsameren 21 | Auf einem halb so schnellen keines, auf einem dreimal langsameren höchstens 2 von 1.604 | Ein echtes Handy der Mittelklasse, auch wie warm es wird |
+
+### Wie das Tempo gemessen ist
+
+Gezählt wird die reine Rechenzeit, die jedes einzelne Bild auf der Seite braucht. Daraus folgt, wie viele Bilder auf einem langsameren Prozessor länger als 16,7 ms dauern würden. Je Szene zwölf Sekunden bei 800 × 360 mit dreifacher Punktdichte, mit zwei Daumen gesteuert, 2. Januar 2027.
+
+| Szene | Bilder | typisch | längstes | zu lang bei halber Geschwindigkeit | bei einem Drittel | bei einem Viertel | bei einem Sechstel |
+|---|---|---|---|---|---|---|---|
+| Lager am Tag mit allen Katzen | 1.549 | 0,7 ms | 3,0 ms | 0 | 0 | 0 | 2 |
+| Lager bei Nacht | 1.542 | 0,7 ms | 3,2 ms | 0 | 0 | 0 | 3 |
+| Jagd mit Wittern und Springen | 1.604 | 0,7 ms | 6,5 ms | 0 | 2 | 4 | 17 |
+| Dauernder Gebietswechsel | 1.605 | 0,7 ms | 5,0 ms | 0 | 0 | 2 | 3 |
+
+Zum Vergleich: Der Prozessor dieses Rechners (i7-9750HF) erreicht im Geekbench 6 mit einem Kern etwa 1.350 Punkte, ein Galaxy A55 rund 1.100. Beide Zahlen stammen aus Suchergebnissen, für das Handy aus einer einzelnen Messung, und die Seiten selbst ließen sich nicht abrufen. Demnach läge ein halb so schneller Prozessor schon unter der Mittelklasse. Das bleibt eine Schätzung und ersetzt keine Messung am Gerät: Grafikchip, Wärme und Energiesparen kennt sie nicht.
+
+### Am eigenen Handy nachmessen
+
+```sh
+npm run build
+npm run preview -- --host   # nennt unter „Network“ die Adresse für das Heimnetz
+```
+
+1. Handy ins selbe WLAN, Energiesparmodus aus, die Adresse in Chrome öffnen und `?bildrate` anhängen, zum Beispiel `http://192.168.0.10:4173/?bildrate`. Windows fragt beim ersten Mal, ob Node im privaten Netz erreichbar sein darf.
+2. Spielen. Am Rand stehen die Bilder der letzten Sekunde und darunter, wie viele in der letzten Minute zu spät kamen.
+3. Erwartet sind 60 Bilder (auf Bildschirmen mit 90 Hz auch 90) und höchstens einzelne späte, meist beim Wechsel in ein anderes Gebiet, wenn das Bild ohnehin dunkel ist.
+
+### Was geprüft wurde
+
+| Prüfung | Ergebnis |
+|---|---|
+| `npm run lint`, `format:check`, `typecheck`, `validate` | bestanden, keine Warnungen |
+| `npm test` | 1.865 von 1.865 |
+| Browsertests in Chrome unter `/clan-katzen/`, mit dem Entwicklungsserver | 328 von 329, dazu die 3 mit dem Entwicklungsserver. Der eine Fall lag am Test: Er las die Uhr einen Augenblick vor dem Bildausfall ab. Er liest sie jetzt danach und bestand unter Last dreimal hintereinander. |
+| Dieselben unter `/` | 329 von 329 |
+| Browsertests in Firefox 162 | 327 von 329. Die zwei übrigen prüfen Eigenheiten von Chromium, in der CI lässt Firefox sie aus. Nach den letzten Korrekturen an Speicher und kleinen Fenstern liefen die betroffenen Dateien noch einmal: 64 von 64. |
+| Chrome ohne Grafikkarte | 327 von 328. Der eine Fall lag am Test: Auf dem voll ausgelasteten Rechner war ein Tastendruck kürzer als ein Bild. Er hält die Taste jetzt länger und besteht. |
+| Chrome mit breiter Schrift (Verdana), alles mit viel Text | 204 von 207. Im Fenster von 320 × 480 berührt der Name eines Knopfs den Laufkreis, und mit großer Schrift ragen die Knöpfe bis zu 8 Punkte über den rechten Rand. Sie bleiben bedienbar. In allen geprüften Fenstern ab 340 Punkten Breite passt alles. |
+| Absichtlich eingebaute Fehler an den Stellen, die sich geändert haben | 92, 77 davon bemerken die Tests. Die übrigen 15 ändern heute nichts, was im Spiel zu merken wäre, zum Beispiel einen zweiten Versuch, der genauso scheitert. |
+| `npm run test:e2e` mit den festgelegten Browsern, CI, WebKit | nicht gelaufen, wie im Kapitel [Prüfungen](#prüfungen) beschrieben |
+
+### Reviews
+
+Drei getrennte Review-Agenten prüften zweimal nacheinander den jeweiligen Stand, jeder mit eigenem Auftrag, ein weiterer am Ende die letzten Korrekturen. Keiner fand einen verlorenen Spielstand. Eine Person hat nicht geprüft.
+
+| Review | Was geprüft wurde | Wichtigste Befunde, alle behoben |
+|---|---|---|
+| Regeln und Spielstände | 1.624 zufällig gespielte erste Tage, 131 Läufe nur in der ersten Lektion, 641 weitere Spieltage, rund 500 alte Spielstände, rund 12.000 beschädigte Dateien, 2.891 Wege | Am Rand eines Durchgangs blieb man hängen und las, das offene Gebiet sei gesperrt. Der Pfeil führte in gesperrte Gebiete und gegen Felsen. Ein Tipp auf den Haufen stellte in der ersten Minute ein falsches Ziel. |
+| Bild und Ton | Drehen, geteilter Bildschirm, verlorene Grafikkarte, misslungener Start, 120-Hz-Bildschirme, Speicher der Grafikkarte, jedes lange Bild mit Ursache | Nach dem Drehen blieb das Bild in drei von vier Fällen falsch groß. Ohne Platz blieb es für immer stehen. Nach dem Verlust der Grafikkarte ließ sich blind weiterspielen. |
+| Oberfläche, Eingabe, erste Minute | 80 Zufallsläufe mit 15.423 Aktionen, 585 Ansichten, 519 erste Lektionen mit umherirrenden Kindern, Übersetzer, Zurück-Taste, zwei Tabs, stummer Speicher | Ein Übersetzer ließ die Seite abstürzen. Das dritte Zurück verließ das Spiel ohne Frage. Im Querformat lagen Knöpfe unter dem Rand. 14 % der umherirrenden Kinder blieben mindestens fünf Sekunden an einem Hindernis hängen. |
+| Letzte Korrekturen | Alle Änderungen seit der zweiten Gegenlese: 14.302 Wege hinter dem Pfeil her durch alle neun Gebiete, sechs Abläufe mit verlorener Grafikkarte, zwei Tabs, die Zurück-Taste, gestörter Speicher | Zwei, beide nur bei gestörtem Speicher: Blieb die Bestätigung eines Speicherns aus, half nur noch Neuladen. Und „Fortsetzen“ tat nichts, solange ein früheres Laden hing. |
 
 ## Stand
 
@@ -66,7 +127,8 @@ Zu notieren sind:
 | K09 Beute, Haufen, Kräuter | `e697ee3`, `12897a8`, `c7a9282`, `2d61578` | FOOD-01 bis FOOD-04, BAL-01 für Futter über 20 Läufe mit je 80 Tagen | Entscheidung zum Vorrat am Abend |
 | K10 Erste Lektion und Lager | `0e0e3e3` | QUEST-01, QUEST-02 für T01, 16 Katzen mit Tageslauf | – |
 | K11 Jagd und erster Tag | `8752656` | HUNT-01, HUNT-02, QUEST-02 für T02 und T03, vollständige Daten für T04 | Entscheidung, ob Schleichen nötig sein soll |
-| K12 Klang, Licht, Abnahme | `ef603f6` und der Commit mit dieser Fassung des Berichts | SLICE-01, ART-01, CC-05, SAVE-03 | Spielprobe durch eine Person, Hören der Klänge |
+| K12 Klang, Licht, Abnahme | `ef603f6`, `20b3773` | SLICE-01, ART-01, CC-05, SAVE-03 | Spielprobe durch eine Person, Hören der Klänge |
+| Durchsicht von K01 bis K12 | `72e7168`, `1880f1c`, `826ddd6`, `51bb1ed`, `3c483a4` und der Commit mit dieser Fassung des Berichts | Die drei Vorgaben, soweit sie sich hier prüfen lassen | Kinder, ein Handy der Mittelklasse, Safari |
 
 ## Abnahmefälle
 

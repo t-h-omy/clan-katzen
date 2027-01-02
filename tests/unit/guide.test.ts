@@ -4,7 +4,11 @@ import { createGuide } from '../../src/app/guide.ts';
 import { balance } from '../../src/game/balance/config.ts';
 import { content } from '../../src/game/content/index.ts';
 import type { QuestDef } from '../../src/game/core/content.ts';
-import type { GameState, Position, PreyActor } from '../../src/game/core/state.ts';
+import type { GameState, Position, PreyActor, Vec2, ZoneId } from '../../src/game/core/state.ts';
+import { fits, tileAt } from '../../src/game/world/grid.ts';
+import { costsFrom, findPath, isLineClear } from '../../src/game/world/path.ts';
+import { exitOf } from '../../src/game/world/portals.ts';
+import { slide } from '../../src/game/world/slide.ts';
 import { standsAt } from '../../src/game/world/validate-maps.ts';
 import { PRIORITY } from '../fixtures/day.ts';
 import { caught, finishTraining, sliceGame } from '../fixtures/game.ts';
@@ -386,5 +390,150 @@ describe('the way there', () => {
       guide.wayTo(state, { zone: 'camp', npc: 'birch', pos: { x: 0.5, y: 0.5 } }),
     ).toBeUndefined();
     expect(guide.wayTo(state, { zone: 'camp', npc: 'birch' })).toBeUndefined();
+  });
+});
+
+describe('the arrow on the way there', () => {
+  const { radius, walk } = balance.movement;
+  const beside = (place: string): Position => {
+    const poi = content.pois.find(({ id }) => id === place);
+    const [spot] = poi ? standsAt(world, poi, reach) : [];
+    if (!poi || !spot) throw new Error(`nothing beside ${place}`);
+    return { zone: poi.zone, ...spot };
+  };
+  /** Somebody who knows only eight directions and always takes the one of the arrow. */
+  const arrives = (zone: ZoneId, from: Vec2, to: Vec2): boolean => {
+    const step = walk / 20;
+    let pos = from;
+    for (let left = 1200; left > 0; left -= 1) {
+      if (Math.hypot(to.x - pos.x, to.y - pos.y) <= 1.2) return true;
+      const { next } = guide.courseTo({ zone, ...pos }, to);
+      const eighth = Math.round(Math.atan2(next.y - pos.y, next.x - pos.x) / (Math.PI / 4));
+      const way = {
+        x: Math.cos((eighth * Math.PI) / 4) * step,
+        y: Math.sin((eighth * Math.PI) / 4) * step,
+      };
+      pos = slide(world.grids[zone], pos, way, radius);
+    }
+    return false;
+  };
+
+  it('leads straight to a spot with nothing in between', () => {
+    const spot = { x: 30.5, y: 20.5 };
+    expect(guide.courseTo({ zone: 'camp', x: 26.5, y: 17.5 }, spot)).toEqual({
+      next: spot,
+      tiles: 5,
+    });
+  });
+
+  it('leads around everything from wherever somebody has strayed', () => {
+    const ways: [ZoneId, Vec2][] = [
+      ...['pile', 'healerDen', 'apprenticeDen', 'nursery'].map((id): [ZoneId, Vec2] => [
+        'camp',
+        beside(id),
+      ]),
+      ...world.portals
+        .filter(({ id }) => ['camp-sand', 'sand-camp', 'pine-camp'].includes(id))
+        .map((portal): [ZoneId, Vec2] => [portal.zone, exitOf(portal, world.grids[portal.zone])]),
+    ];
+    for (const [zone, to] of ways) {
+      const grid = world.grids[zone];
+      const costs = costsFrom(grid, to);
+      let count = 0;
+      for (let tile = 3; tile < costs.length; tile += 37) {
+        const from = { x: (tile % grid.width) + 0.5, y: Math.floor(tile / grid.width) + 0.5 };
+        if (costs[tile] === Infinity || !fits(grid, from, radius)) continue;
+        count += 1;
+        expect(arrives(zone, from, to), `${zone} ${from.x},${from.y}`).toBe(true);
+      }
+      expect(count, zone).toBeGreaterThan(15);
+    }
+  });
+
+  it.each([
+    { what: 'thorns', zone: 'oak', from: { x: 63.5, y: 11.5 } },
+    { what: 'water', zone: 'river', from: { x: 51.5, y: 14.5 } },
+  ] as const)('avoids $what, but leads straight out of it', ({ zone, from }) => {
+    const grid = world.grids[zone];
+    const to = { x: from.x, y: from.y + 9 };
+    expect(isLineClear(grid, from, to, radius)).toBe(true);
+    const { next, tiles } = guide.courseTo({ zone, ...from }, to);
+    expect(next).not.toEqual(to);
+    expect(tiles).toBeGreaterThan(9);
+    const isRough = (pos: Vec2) => {
+      const tile = tileAt(grid, pos);
+      return grid.thorns[tile] === 1 || grid.shallow[tile] === 1;
+    };
+    const rough = Array.from({ length: 9 }, (_, step) => ({ x: from.x, y: from.y + step }));
+    const inside = rough.find(isRough);
+    if (!inside) throw new Error('nothing to avoid');
+    expect(guide.courseTo({ zone, ...inside }, to).next).toEqual(to);
+    for (let step = 0; step <= 20; step += 1) {
+      const [x, y] = [next.x - from.x, next.y - from.y].map((way) => (way * step) / 20);
+      expect(isRough({ x: from.x + (x ?? 0), y: from.y + (y ?? 0) })).toBe(false);
+    }
+  });
+
+  it('points as far ahead as a cat can run straight, and counts from there', () => {
+    const grid = world.grids.camp;
+    const spot = { x: 27.5, y: 4.5 };
+    const sees = (from: Vec2, point: Vec2) => isLineClear(grid, from, point, radius * 0.8);
+    let passed = 0;
+    for (const { x, y } of [
+      { x: 3.5, y: 2.5 },
+      { x: 7.5, y: 3.5 },
+      { x: 18.5, y: 27.5 },
+      { x: 40.5, y: 9.5 },
+    ]) {
+      // The way stays the same while the cat crosses a tile, but more of it comes into sight.
+      const [before, now] = [
+        { x: x - 0.35, y },
+        { x: x + 0.35, y },
+      ];
+      guide.courseTo({ zone: 'camp', ...before }, spot);
+      const points = findPath(grid, before, spot, radius)?.points ?? [];
+      const { next, tiles } = guide.courseTo({ zone: 'camp', ...now }, spot);
+      const at = points.findIndex((point) => point.x === next.x && point.y === next.y);
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(points.slice(at + 1).filter((point) => sees(now, point))).toEqual([]);
+      passed += at;
+      const legs = [now, ...points.slice(at)];
+      const length = legs.slice(1).reduce((sum, point, index) => {
+        const last = legs[index] ?? now;
+        return sum + Math.hypot(point.x - last.x, point.y - last.y);
+      }, 0);
+      expect(tiles).toBeCloseTo(length, 5);
+    }
+    expect(passed).toBeGreaterThan(0);
+  });
+
+  it('never takes one way for another', () => {
+    const [from, to] = [
+      { x: 13.5, y: 4.5 },
+      { x: 25.5, y: 16.5 },
+    ];
+    const asked: [Position, Vec2][] = [
+      [{ zone: 'camp', ...from }, to],
+      // The same tiles in another zone, another goal and another place to start from.
+      [{ zone: 'oak', ...from }, to],
+      [
+        { zone: 'oak', ...from },
+        { x: 31.5, y: 10.5 },
+      ],
+      [
+        { zone: 'oak', x: 4.5, y: 4.5 },
+        { x: 31.5, y: 10.5 },
+      ],
+    ];
+    const ways = asked.map(([start, goal]) => guide.courseTo(start, goal));
+    expect(ways).toEqual(
+      asked.map(([start, goal]) => createGuide(world, content, balance).courseTo(start, goal)),
+    );
+    expect(new Set(ways.map(({ tiles }) => tiles)).size).toBe(asked.length);
+  });
+
+  it('points at the spot itself if no way leads there', () => {
+    const wall = { x: 0.5, y: 0.5 };
+    expect(guide.courseTo({ zone: 'camp', x: 26.5, y: 17.5 }, wall).next).toEqual(wall);
   });
 });

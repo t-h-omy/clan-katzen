@@ -470,6 +470,8 @@ describe('running game', () => {
     /** Stands in the middle of the camp, more than six tiles from both dens and the rock. */
     const inCamp = async (...discoveries: string[]) => {
       const state = sliceGame();
+      // Before the first lesson has shown the map, nothing farther away counts.
+      finishTraining(state);
       state.world.discoveries = discoveries;
       const { play, files } = await setup(state);
       play.frame(0);
@@ -650,6 +652,7 @@ describe('running game', () => {
     const training = content.pois.find(({ id }) => id === 'training');
     if (!portal || !training) throw new Error('camp passage or training ground missing');
     const state = sliceGame();
+    finishTraining(state);
     state.player.pos = { zone: 'sand', ...seatsOf(portal, world.grids.sand)[0] };
     state.world.zones.sand.visited = true;
     const { play } = await setup(state);

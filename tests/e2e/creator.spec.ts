@@ -6,7 +6,10 @@ import {
   createCat,
   expectGame,
   fillDisk,
+  fits,
+  goBack,
   heading,
+  holdStorage,
   importSave,
   misfits,
   openCreator,
@@ -105,7 +108,7 @@ test('on the short way a name is refused at once, and a dice helps', async ({ pa
   await button(page, 'Name würfeln').click();
   await expect(nameOf(page)).not.toHaveValue(offered);
   for (const [bad, reason] of [
-    ['', 'Die Vorsilbe braucht 2 bis 16 Buchstaben.'],
+    ['', 'Der Name braucht 2 bis 16 Buchstaben.'],
     ['Hasel', 'So heißt schon eine Katze im Wald.'],
   ] as const) {
     await nameOf(page).fill(bad);
@@ -138,7 +141,15 @@ test('a new game takes the first free place and asks only if there is none', asy
   await settled(page);
   await button(page, 'Ersetzen, Platz 3').click();
   await settled(page);
+  await expect(page.getByRole('dialog')).toContainText('wenn du das neue Spiel startest');
   await page.getByRole('dialog').getByRole('button', { name: 'Ersetzen' }).click();
+  await expect(page.getByText('Ersetzt den bisherigen Spielstand auf Platz 3.')).toBeVisible();
+  const { width, height } = page.viewportSize() ?? { width: 1280, height: 720 };
+  for (const size of SIZES) {
+    await page.setViewportSize({ width: size[0], height: size[1] });
+    await fits(page, `the cat that replaces one at ${size.join('×')}`);
+  }
+  await page.setViewportSize({ width, height });
   await nameOf(page).fill('Nebel');
   // A full disk changes nothing, and the draft waits for the next try.
   const before = await stored(page);
@@ -154,6 +165,24 @@ test('a new game takes the first free place and asks only if there is none', asy
   await settled(page);
   await button(page, 'Erneut versuchen').click();
   await expectGame(page, 'Nebelpfote');
+});
+
+test('whoever goes back while a new game is saved finds it in the menu', async ({ page }) => {
+  await openQuick(page);
+  await nameOf(page).fill('Mond');
+  const letGo = await holdStorage(page);
+  await settled(page);
+  await button(page, 'Los geht’s!').click();
+  await settled(page);
+  await goBack(page);
+  await expect(heading(page, 'Clan-Katzen')).toBeVisible();
+  await letGo();
+  const more = button(page, 'Fortsetzen');
+  await expect(more).toBeEnabled();
+  await page.waitForTimeout(1000);
+  await expect(more).toBeVisible();
+  await more.click();
+  await expectGame(page, 'Mondpfote');
 });
 
 test('a new cat is saved once, survives a reload and can be continued', async ({ page }) => {
@@ -405,7 +434,7 @@ test.describe('touch', () => {
     const name = page.getByLabel('Vorsilbe');
     for (const [taken, reason] of [
       ['Regen', 'So heißt schon eine Katze im Wald.'],
-      ['', 'Die Vorsilbe braucht 2 bis 16 Buchstaben.'],
+      ['', 'Der Name braucht 2 bis 16 Buchstaben.'],
     ] as const) {
       await name.fill(taken);
       await settled(page);

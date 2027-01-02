@@ -6,6 +6,7 @@ import { clockText } from '../time.ts';
 import { DayReport, reportTitle } from './DayReport.tsx';
 import { Panel } from './Panel.tsx';
 import type { Play, PlayView, RestAnswer, RestChoices as Choices, WakeReport } from './port.ts';
+import { canRetry, reasonOf } from './saving.tsx';
 import { aheadOf, titleOf } from './tasks.ts';
 
 /** Shortest first, so a tired cat loses no more of its day than needed. */
@@ -137,8 +138,11 @@ export function WakePanel({ play, view, wake }: { play: Play; view: PlayView; wa
   const close = () => {
     play.close('rest');
   };
-  const retry = () =>
-    text('wake.retry', { retry: text('common.retry'), emergency: text('pause.emergency') });
+  const emergency = text('pause.emergency');
+  const wayOut = () =>
+    canRetry(view)
+      ? text('wake.retry', { retry: text('common.retry'), emergency })
+      : text('wake.rescue', { emergency });
   return (
     <Panel
       title={text(TITLES[wake.mode])}
@@ -169,7 +173,7 @@ export function WakePanel({ play, view, wake }: { play: Play; view: PlayView; wa
         <p role="alert" className="problem">
           {save === 'unsaved' &&
             problem &&
-            [text('pause.unsaved'), text(`problem.${problem}`), retry()].join(' ')}
+            [text('pause.unsaved'), reasonOf(problem), wayOut()].join(' ')}
         </p>
       )}
       {wake.lesson !== undefined && <LessonDone play={play} view={view} lesson={wake.lesson} />}

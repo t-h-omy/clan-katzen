@@ -63,6 +63,7 @@ test('the menu goes on with what another tab has saved since', async ({ page, co
   await other.getByRole('dialog').getByRole('button', { name: 'Ersetzen' }).click();
   await expect(other.getByText('Platz 1 wurde importiert.')).toBeVisible();
 
+  await page.bringToFront();
   await settled(page);
   await button(page, 'Fortsetzen').click();
   await expect(hudOf(page)).toBeFocused();

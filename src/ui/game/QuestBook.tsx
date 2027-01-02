@@ -62,7 +62,7 @@ function Quest({
       <h4>{titleOf(def)}</h4>
       <p className="note">{text('quests.from', { name: catOf(play.atlas, def.giver).name })}</p>
       <p>
-        {hintOf(task, bindings, view.touch)}
+        {hintOf(task, bindings, view)}
         {measure?.kind === 'count' && (
           <span className="task-count">{` ${String(measure.done)}/${String(measure.of)}`}</span>
         )}

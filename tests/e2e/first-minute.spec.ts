@@ -21,10 +21,10 @@ import { test } from './test.ts';
 
 /**
  * Whoever is eight years old reads about a hundred words in a minute. Every word on the way to
- * running, sneaking and jumping then takes 48 seconds, also those that nobody has to read.
- * Twelve are left for playing. That is more than twice as long as `ball-play.test.ts` needs.
+ * running, sneaking and jumping then takes 38 seconds, also those that nobody has to read.
+ * Twenty are left for playing. That is more than three times what `ball-play.test.ts` needs.
  */
-const MOST_WORDS = 80;
+const MOST_WORDS = 63;
 
 /** Everything that can be read now, line by line. Labels for screen readers do not count. */
 const linesOn = (page: Page) =>
@@ -34,8 +34,9 @@ const linesOn = (page: Page) =>
     while (walk.nextNode()) {
       const line = walk.currentNode.textContent?.trim() ?? '';
       const part = walk.currentNode.parentElement;
-      if (!line || !part?.checkVisibility() || part.closest('kbd, .spoken, script, style'))
-        continue;
+      // The note about the saves says by itself that it is for parents.
+      const skipped = 'kbd, .spoken, script, style, .notice.calm';
+      if (!line || !part?.checkVisibility() || part.closest(skipped)) continue;
       // Boxes of one pixel are only read aloud.
       if (part.getBoundingClientRect().width > 1) lines.push(line);
     }

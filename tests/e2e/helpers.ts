@@ -13,6 +13,18 @@ export const settled = (page: Page) => page.waitForTimeout(500);
 export const settledAwake = (page: Page) => page.waitForTimeout(1900);
 /** The mentor comes unasked, perhaps in the middle of a press, and waits longer. */
 export const settledUnasked = (page: Page) => page.waitForTimeout(1300);
+/** One step back in the browser that stays on this page. Firefox does not tell the test about all. */
+export const goBack = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((arrive) => {
+        const look = () => {
+          arrive();
+        };
+        window.addEventListener('popstate', look, { once: true });
+        window.history.back();
+      }),
+  );
 /**
  * Presses while the panel ignores presses. A slow machine gets ten times as long for it. Not
  * at once, since the second half of a double press never reaches the panel at all.
@@ -79,6 +91,34 @@ export const fillDisk = (page: Page) =>
       return put.apply(this, args);
     };
   });
+/** Something writes for so long that everybody else has to wait until the returned call. */
+export async function holdStorage(page: Page) {
+  await page.evaluate(async () => {
+    const scope = window as unknown as { free: boolean };
+    scope.free = false;
+    const [info] = await indexedDB.databases();
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(info?.name ?? '');
+      request.onsuccess = () => {
+        resolve(request.result);
+      };
+      request.onerror = () => {
+        reject(new Error('open failed'));
+      };
+    });
+    const [name = ''] = db.objectStoreNames;
+    const store = db.transaction([...db.objectStoreNames], 'readwrite').objectStore(name);
+    const again = () => {
+      if (scope.free) db.close();
+      else store.count().onsuccess = again;
+    };
+    again();
+  });
+  return () =>
+    page.evaluate(() => {
+      (window as unknown as { free: boolean }).free = true;
+    });
+}
 
 /** A running game as a file to import. */
 export async function saveOf(payload: GameState) {

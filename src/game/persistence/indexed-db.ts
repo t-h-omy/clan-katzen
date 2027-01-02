@@ -6,12 +6,20 @@ export const DATABASE = 'clan-katzen';
 const SLOTS = 'slots';
 const POINTERS = 'pointers';
 const LAST_SLOT = 'lastSlot';
+/** A dead connection does not even tell that it has given up. It gets so long to do so. */
+const SILENT_MS = 2000;
 
 function problemOf(error: unknown): StorageProblem {
   const name = error instanceof DOMException ? error.name : '';
   if (name === 'QuotaExceededError') return 'quota';
   return name === 'AbortError' ? 'aborted' : 'unavailable';
 }
+
+/** Whether a place holds this very save. Another tab could have written the same revision. */
+const holds = (found: SlotRecord | undefined, { revision, current }: SlotRecord): boolean =>
+  found?.revision === revision &&
+  found.current?.length === current?.length &&
+  (found.current?.every((byte, index) => byte === current?.[index]) ?? true);
 
 export interface IndexedDbOptions {
   factory: IDBFactory;
@@ -70,8 +78,8 @@ export function indexedDbBackend({ factory, timeoutMs = 10_000 }: IndexedDbOptio
   };
 
   /**
-   * A phone may cut the connection of a page in the background without telling it. Only then,
-   * or if nothing works at all, a database is unavailable, and a new connection may help.
+   * A phone may cut the connection of a page in the background without telling it. Then the
+   * next use fails, or nothing answers any more. In both cases a new connection may help.
    */
   const reconnect = () => {
     void connection?.then(
@@ -88,6 +96,7 @@ export function indexedDbBackend({ factory, timeoutMs = 10_000 }: IndexedDbOptio
     return new Promise((resolve, reject) => {
       // A read waits behind the write lock of another tab.
       const timer = setTimeout(() => {
+        reconnect();
         reject(new StorageError('blocked'));
       }, timeoutMs);
       try {
@@ -116,25 +125,34 @@ export function indexedDbBackend({ factory, timeoutMs = 10_000 }: IndexedDbOptio
     }
   };
 
+  /** Resolves with nothing if nobody tells whether it has been written. */
   const write = (
     database: IDBDatabase,
     expectedRevision: number,
     next: SlotRecord,
     lastSlot: SlotId | null,
   ) =>
-    new Promise<SwapResult>((resolve) => {
+    new Promise<SwapResult | undefined>((resolve) => {
       const transaction = database.transaction([SLOTS, POINTERS], 'readwrite');
       let problem: StorageProblem | undefined;
       const giveUp = (reason: StorageProblem) => {
         problem ??= reason;
         transaction.abort();
       };
-      const timer = setTimeout(() => {
+      let timer = setTimeout(() => {
         try {
           giveUp('blocked');
         } catch {
-          // Already committing. The complete or abort event decides.
+          // Already committing. The complete or abort event decides, if one comes at all.
+          timer = setTimeout(() => {
+            resolve(undefined);
+          }, timeoutMs);
+          return;
         }
+        // From now on nothing can be written any more, whether it tells or not.
+        timer = setTimeout(() => {
+          resolve({ ok: false, problem: 'blocked' });
+        }, SILENT_MS);
       }, timeoutMs);
       transaction.oncomplete = () => {
         clearTimeout(timer);
@@ -169,16 +187,23 @@ export function indexedDbBackend({ factory, timeoutMs = 10_000 }: IndexedDbOptio
     async swap(expectedRevision, next, lastSlot) {
       const attempt = async (): Promise<SwapResult> => {
         try {
-          return await write(await connect(), expectedRevision, next, lastSlot);
+          const result = await write(await connect(), expectedRevision, next, lastSlot);
+          if (result) return result;
+          // The place itself knows whether the save has arrived.
+          reconnect();
+          const found = await read<SlotRecord>(SLOTS, next.slotId);
+          return holds(found, next) ? { ok: true } : { ok: false, problem: 'blocked' };
         } catch (error) {
           const problem = error instanceof StorageError ? error.problem : problemOf(error);
           return { ok: false, problem };
         }
       };
       const first = await attempt();
-      if (first.ok || first.problem !== 'unavailable') return first;
-      // Nothing has been written, or the revision would tell.
+      if (first.ok || first.problem === 'conflict' || first.problem === 'quota') return first;
       reconnect();
+      // Whoever has already waited for so long decides about the next try.
+      if (first.problem === 'blocked') return first;
+      // Nothing has been written, or the revision would tell.
       return attempt();
     },
   };

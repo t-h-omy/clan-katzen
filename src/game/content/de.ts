@@ -48,9 +48,9 @@ export const de = {
   'rate.now': '{count} Bilder in der Sekunde',
   'rate.minute': 'Letzte Minute: {late} zu spät, längste Pause {ms} ms',
 
-  'storage.introTitle': 'Deine Spielstände',
+  'storage.introTitle': 'Für Eltern:',
   'storage.intro':
-    'Dein Spiel liegt nur auf diesem Gerät. Löschst du die Browserdaten, ist es weg. Sichere es unter „Spielstände“.',
+    'Das Spiel liegt nur auf diesem Gerät. Wer die Browserdaten löscht, löscht es mit. Sichern geht unter „Spielstände“.',
   'storage.deniedTitle': 'Kein dauerhafter Speicher',
   'storage.denied':
     'Dieser Browser lässt das Speichern nicht zu, oft wegen eines privaten Fensters. Als Gast kannst du trotzdem spielen. Der Spielstand verschwindet beim Schließen der Seite, wenn du ihn nicht vorher exportierst.',
@@ -88,7 +88,7 @@ export const de = {
   'slots.removeText': 'Der Spielstand und seine Sicherungen werden endgültig gelöscht.',
   'slots.replaceTitle': 'Platz {slot} ersetzen?',
   'slots.replaceText':
-    'Das neue Spiel tritt an die Stelle dieses Spielstands. Ersetzt wird erst, wenn du die Ausbildung beginnst.',
+    'Das neue Spiel tritt an die Stelle dieses Spielstands. Ersetzt wird erst, wenn du das neue Spiel startest.',
   'slots.importTitle': 'Platz {slot} überschreiben?',
   'slots.importText': 'Die Datei ist gültig. Sie ersetzt den Spielstand auf diesem Platz.',
   'slots.convertTitle': 'Spielstand umwandeln?',
@@ -102,6 +102,7 @@ export const de = {
   'problem.badChecksum': 'Der Spielstand wurde verändert oder beschädigt.',
   'problem.invalidState': 'Der Spielstand enthält ungültige Werte.',
   'problem.conflict': 'Der Platz wurde in einem anderen Tab geändert. Wähle ihn noch einmal.',
+  'problem.overtaken': 'Dieses Spiel wurde inzwischen in einem anderen Tab gespeichert.',
   'problem.quota': 'Der Speicher ist voll. Gib Platz frei und versuche es noch einmal.',
   'problem.blocked':
     'Ein anderer Tab belegt den Speicher. Schließe ihn und versuche es noch einmal.',
@@ -158,7 +159,7 @@ export const de = {
   'creator.replaces': 'Ersetzt den bisherigen Spielstand auf Platz {slot}.',
 
   'name.control': 'Der Name enthält unsichtbare Steuerzeichen.',
-  'name.length': 'Die Vorsilbe braucht 2 bis 16 Buchstaben.',
+  'name.length': 'Der Name braucht 2 bis 16 Buchstaben.',
   'name.letters': 'Nimm nur Buchstaben, keine Ziffern oder Zeichen.',
   'name.doubleSuffix': 'Die Endung „pfote“ steht doppelt.',
   'name.taken': 'So heißt schon eine Katze im Wald.',
@@ -569,6 +570,7 @@ export const de = {
     'Der Morgen wird gespeichert, sobald es dir besser geht. Stille deinen Hunger und erhole dich.',
   'wake.saved': 'Der Morgen ist gespeichert.',
   'wake.retry': 'Im Pausenmenü findest du „{retry}“ und „{emergency}“.',
+  'wake.rescue': 'Im Pausenmenü findest du „{emergency}“.',
 
   'map.title': 'Karte',
   'map.picture': 'Karte der neun Gebiete',
@@ -807,6 +809,8 @@ export const de = {
   'quest.T01.run': 'Laufen',
   'quest.T01.stalk': 'Drück {sneak} und schleich dich an!',
   'quest.T01.stalk.touch': 'Tipp auf „Schleichen“ und schleich dich an!',
+  'quest.T01.stalk.hold': 'Halte {sneak} gedrückt und schleich dich an!',
+  'quest.T01.stalk.touch.hold': 'Halte „Schleichen“ gedrückt und schleich dich an!',
   'quest.T01.sneak': 'Schleichen',
   'quest.T01.pounce': 'Drück {act} und spring auf den Moosball!',
   'quest.T01.pounce.touch': 'Tipp auf „Springen“ und pack den Moosball!',
@@ -824,6 +828,8 @@ export const de = {
   'quest.T02.smell': 'Wittern',
   'quest.T02.sneak': 'Drück {sneak} und lauf ein Stück durch den Sand.',
   'quest.T02.sneak.touch': 'Tipp auf „Schleichen“ und lauf ein Stück.',
+  'quest.T02.sneak.hold': 'Halte {sneak} gedrückt und lauf ein Stück durch den Sand.',
+  'quest.T02.sneak.touch.hold': 'Halte „Schleichen“ gedrückt und lauf ein Stück.',
   'quest.T02.stalk': 'Schleichen',
   'quest.T02.hunt': 'Schleich zur Maus, drück {act} und spring!',
   'quest.T02.hunt.touch': 'Schleich zur Maus und tipp auf „Springen“!',

@@ -45,11 +45,20 @@ export const aheadOf = (
   quests: PlayView['quests'],
 ): QuestDef | undefined => defs.find(({ id }) => quests[id]?.status === 'available');
 
-/** What to do next, in words for the device at hand. */
-export function hintOf({ quest, def }: Task, bindings: Bindings, touch: boolean): string {
+/** What to do next, in words for the device at hand and for the way to sneak. */
+export function hintOf(
+  { quest, def }: Task,
+  bindings: Bindings,
+  { touch, isSneakHeld }: Pick<PlayView, 'touch' | 'isSneakHeld'>,
+): string {
   const end = quest.status === 'ready' ? def.report : undefined;
   const step = def.steps[quest.stepIndex];
-  const key = end?.hintKey ?? (touch ? step?.touchHintKey : undefined) ?? step?.hintKey;
+  const held = touch ? step?.touchHoldHintKey : step?.holdHintKey;
+  const key =
+    end?.hintKey ??
+    (isSneakHeld ? held : undefined) ??
+    (touch ? step?.touchHintKey : undefined) ??
+    step?.hintKey;
   return key === undefined ? '' : text(key as TextKey, keysOf(bindings));
 }
 

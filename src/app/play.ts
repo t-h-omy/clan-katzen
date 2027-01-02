@@ -46,7 +46,7 @@ import type {
 } from '../ui/game/port.ts';
 import { PILE_STATES, TOGGLED } from '../ui/game/port.ts';
 import { createCast, facingTo, pastimeAfter } from './cast.ts';
-import type { Way } from './guide.ts';
+import type { Course, Way } from './guide.ts';
 import { COACH_AFTER, createGuide } from './guide.ts';
 import { heapOf } from './heap.ts';
 import { createHuntView } from './hunt-view.ts';
@@ -228,6 +228,8 @@ export function createPlay({
   let goal: Goal | undefined = state.world.target;
   let lead: Lead | undefined;
   let way: Way = NO_WAY;
+  /** The same way from where the cat is now. */
+  let course: Course | undefined;
   let followed: Id | undefined;
   let aim: Id | undefined;
   /** The cat with whom the quest goes on, also while the arrow leads to the own mark. */
@@ -367,8 +369,8 @@ export function createPlay({
     const target = currentTarget(inReach);
     const pile = portionsOf(state.freshKill);
     const { waypoint } = way;
-    const [dx, dy] = waypoint
-      ? [waypoint.x - player.pos.x, waypoint.y - player.pos.y]
+    const [dx, dy] = course
+      ? [course.next.x - player.pos.x, course.next.y - player.pos.y]
       : ([0, 0] as const);
     const { status } = saver;
     // Nothing may get ahead of the ceremony.
@@ -408,9 +410,10 @@ export function createPlay({
       way: way.way,
       waypoint,
       bearing: eighths(dx, dy),
-      distance: Math.round(Math.hypot(dx, dy)),
+      distance: Math.round(course?.tiles ?? 0),
       sprint: router.isOn('sprint'),
       sneak: router.isOn('sneak'),
+      isSneakHeld: options.sneak === 'hold',
       known: guide.known(state),
       wanted: wantedNow(),
       quarry: hunt.quarry(state),
@@ -463,9 +466,11 @@ export function createPlay({
     sought = next?.cat ?? next?.lead.npc;
     subject = next?.lead;
     const wanted = goal ?? next?.lead;
-    if (isSameLead(wanted, lead)) return;
-    lead = wanted;
-    way = (wanted && guide.wayTo(state, wanted)) ?? NO_WAY;
+    if (!isSameLead(wanted, lead)) {
+      lead = wanted;
+      way = (wanted && guide.wayTo(state, wanted)) ?? NO_WAY;
+    }
+    course = way.waypoint && guide.courseTo(state.player.pos, way.waypoint);
   };
   const refuse = (reason: RefusalReason) => {
     note = { kind: 'refused', reason };
@@ -657,15 +662,27 @@ export function createPlay({
   };
 
   const canSteer = () => !isAway && panels.length === 0 && !session.view().dead;
+  /**
+   * Before the first lesson has shown the map, a place out of reach means nothing. A mark there
+   * would turn the arrow away from what the lesson asks for.
+   */
+  const canMark = () => guide.known(state).includes('clan');
   /** After every third miss, once the cat has landed. */
   const needsCoach = () =>
     state.tutorial.misses >= coachedAt + COACH_AFTER && !state.player.action && canSteer();
-  /** Until the training is over, an arrow lies beside the cat as long as the way goes on. */
-  const headingTo = (goal: Vec2 | undefined, from: Vec2): Vec2 | undefined => {
-    if (!goal || !canSteer() || state.tutorial.stage === 'done') return undefined;
-    const [dx, dy] = [goal.x - from.x, goal.y - from.y];
-    const distance = Math.hypot(dx, dy);
-    return distance > LEAD_REACH ? { x: dx / distance, y: dy / distance } : undefined;
+  /**
+   * Until the training is over, an arrow lies beside the cat as long as the way goes on. A cat
+   * in sight moves on between two steps, so the arrow follows what the screen shows.
+   */
+  const headingFrom = (from: Vec2, cat: Vec2 | undefined): Vec2 | undefined => {
+    if (!course || !canSteer() || state.tutorial.stage === 'done') return undefined;
+    const isStraight = course.next === way.waypoint;
+    const { x, y } = (isStraight && cat) || course.next;
+    const distance = Math.hypot(x - from.x, y - from.y);
+    const isFar = (isStraight ? distance : course.tiles) > LEAD_REACH;
+    return isFar && distance > 0
+      ? { x: (x - from.x) / distance, y: (y - from.y) / distance }
+      : undefined;
   };
   const beyondDeadzone = (vector: Vec2): Vec2 =>
     Math.hypot(vector.x, vector.y) < balance.movement.deadzone ? { x: 0, y: 0 } : vector;
@@ -903,7 +920,8 @@ export function createPlay({
       ];
       const ball = ballOf(state);
       if (ball?.isQuarry && isInRange(point, ball, PRESS_REACH)) return BALL;
-      const farther = nearestTo(point, [...places.filter(isOut), ...small], MARK_REACH);
+      const marks = canMark() ? places.filter(isOut) : [];
+      const farther = nearestTo(point, [...marks, ...small], MARK_REACH);
       if (near && farther && small.includes(farther)) {
         return nearestTo(point, [near, farther], PRESS_REACH)?.id;
       }
@@ -929,6 +947,7 @@ export function createPlay({
       if (!canSteer() || !target) return;
       if (isInReach(target)) act(target);
       else if (isThing(target) || isCat(target)) refuse('tooFar');
+      else if (!canMark()) return;
       else if (state.world.discoveries.includes(id)) {
         // Marking the same place again changes nothing else.
         forget('unknownPlace', 'tooFar');
@@ -1153,6 +1172,7 @@ export function createPlay({
       const talk = talking.view();
       const partner = talk?.speaker;
       isFestive = talks.speaker(state) !== undefined || (isFestive && talk !== undefined);
+      const rock = places.find(({ id }) => id === HIGH_ROCK);
       const isCalling = talk?.kind === 'page' && talk.card === 'name';
       const { ball, ...seen } = hunt.show({ state, was, share, isStill, partner, nowMs });
       const friends = seen.effects.flatMap(({ cat, startMs }) =>
@@ -1178,7 +1198,7 @@ export function createPlay({
         minuteOfDay: state.minuteOfDay,
         season: state.season,
         isResting,
-        feast: isFestive ? places.find(({ id }) => id === HIGH_ROCK)?.pos : undefined,
+        feast: isFestive && rock?.pos.zone === zone ? rock.pos : undefined,
         cats: [
           {
             id: player.id,
@@ -1206,7 +1226,7 @@ export function createPlay({
         outline: options.outline,
         target: shownAt(target?.id) ?? target?.pos,
         waypoint: shownAt(lead?.npc) || lead?.prey === 'ball' ? undefined : way.waypoint,
-        heading: headingTo(shownAt(lead?.npc) ?? way.waypoint, pos),
+        heading: headingFrom(pos, shownAt(lead?.npc)),
         isNew: guide.isNew(state),
         focus: speaker && room !== undefined ? { cats: [pos, speaker], room } : undefined,
         covers,

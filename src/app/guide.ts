@@ -17,6 +17,9 @@ import { createBall } from '../game/systems/ball.ts';
 import { oldestFresh } from '../game/systems/food-items.ts';
 import { supplyOf } from '../game/systems/lesson-prey.ts';
 import { sleepingPlace } from '../game/systems/rest.ts';
+import type { Grid } from '../game/world/grid.ts';
+import { tileAt } from '../game/world/grid.ts';
+import { findPath, isLineClear } from '../game/world/path.ts';
 import { exitOf } from '../game/world/portals.ts';
 import { standsAt } from '../game/world/validate-maps.ts';
 import type { World } from '../game/world/world.ts';
@@ -32,6 +35,13 @@ export interface Way {
   via: ZoneId | undefined;
   /** Where to go in this zone. */
   waypoint: Vec2 | undefined;
+}
+/** How to walk to a spot in the same zone. */
+export interface Course {
+  /** The spot itself, or the last point in front of the first bend. */
+  next: Vec2;
+  /** The whole way in tiles. */
+  tiles: number;
 }
 /** Something to do for a quest, and the place or the cat to go to for it. */
 export interface Aim {
@@ -52,6 +62,8 @@ export interface Quarry {
 export interface Guide {
   /** Undefined if no way leads there. */
   wayTo: (state: State, lead: Lead) => Way | undefined;
+  /** Around walls and thorns, and around water where that is quicker, as a cat would walk. */
+  courseTo: (from: Position, spot: Vec2) => Course;
   /** What is open in this quest. Without anything that has no place of its own. */
   aimsOf: (state: State, quest: Id) => readonly Aim[];
   /** The prey that a running quest asks for. */
@@ -78,6 +90,9 @@ export const COACH_AFTER = 3;
 const NEARBY = 8;
 /** Prey this close is in the picture on every screen. */
 const IN_SIGHT = 5;
+
+/** A cat slides along a wall that its shoulder touches, so that does not bar the way. */
+const SHOULDER = 0.8;
 
 const between = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -226,6 +241,33 @@ export function createGuide(
     }
   };
 
+  /** The last way around something. It stays the same as long as both ends are on their tiles. */
+  let trail: { grid: Grid; from: number; to: number; points: readonly Vec2[] } | undefined;
+  const courseTo: Guide['courseTo'] = ({ zone, x, y }, spot) => {
+    const grid = world.grids[zone];
+    const pos = { x, y };
+    const [from, to] = [tileAt(grid, pos), tileAt(grid, spot)];
+    // Whoever already stands in the water or on foreign land walks straight out of it.
+    const foreign = grid.foreign[from] === 1;
+    const isPlain = (tile: number) =>
+      grid.shallow[tile] !== 1 && grid.thorns[tile] !== 1 && (foreign || grid.foreign[tile] !== 1);
+    const isOpen = isPlain(from) ? isPlain : undefined;
+    const sees = (point: Vec2) => isLineClear(grid, pos, point, movement.radius * SHOULDER, isOpen);
+    if (sees(spot)) return { next: spot, tiles: between(pos, spot) };
+    if (trail?.grid !== grid || trail.from !== from || trail.to !== to) {
+      const points = findPath(grid, pos, spot, movement.radius, { foreign })?.points ?? [];
+      trail = { grid, from, to, points };
+    }
+    const { points } = trail;
+    const at = Math.max(0, points.findLastIndex(sees));
+    const [next = spot, ...rest] = points.slice(at);
+    const tiles = [next, ...rest].reduce(
+      (sum, point, index, all) => sum + between(all[index - 1] ?? pos, point),
+      0,
+    );
+    return { next, tiles };
+  };
+
   let known: readonly Feature[] = [];
   /** What the player has to do first, in the quest that comes first. */
   const firstOf = (state: State) => {
@@ -253,6 +295,7 @@ export function createGuide(
       const via = world.portals.find(({ id }) => id === next.to)?.zone;
       return { way, via, waypoint: exitOf(next, world.grids[next.zone]) };
     },
+    courseTo,
     aimsOf(state, id) {
       const task = runningQuests(state.quests, defs).find(({ quest }) => quest.id === id);
       if (!task) return [];

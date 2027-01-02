@@ -9,10 +9,10 @@ Bei jeder Wiederaufnahme zuerst diese Datei, dann `git status`, den letzten Comm
 | Ausgangsstand | `8231909` enthält K07-Arbeiten, die nach der bisherigen Übergabe auf K06 folgten. Davor `368b38d` K05, `8707b27` K04, `129c257` K03, `ead6ae2` K02, `4e9804c` K01, `7024344` Planungsimport. Aktuellen Commit mit `git log -1` prüfen. |
 | Abgeschlossen | Planungsimport, Freigaben, K01–K06. K07–K12 sind umgesetzt, geprüft und warten auf ihre Abnahme. |
 | Offen | Eine Person, die die Bedienung nicht kennt, spielt den ersten Tag. Jemand hört sich Musik und Geräusche an. WebKit mit dem Spiel selbst, die festgelegten Browser der CI, echte Geräte und ein Screenreader fehlen. Worauf zu achten ist, steht im [Prüfbericht](TEST_REPORT_02.md). |
-| Unfertige Arbeit | Seit dem 2027-01-02 läuft die Durchsicht von K01–K12 auf drei Vorgaben des Auftraggebers: in der ersten Minute erlernbar, keine Abstürze, stabile 60 Bilder auf einem Mittelklasse-Android. Stand und nächste Schritte stehen im letzten Abschnitt. Aus K08 fehlen noch die Speicheranlässe, die an späteren Paketen hängen. Nach T03 geht das Spiel bis K18 frei weiter, höchstens bis 20:00 Uhr des zweiten Tages. Außer der Maus der Lektion lebt bis K13 keine Beute in den Gebieten. |
-| Prüfungen | Überblick mit Messwerten und Reviews im [Prüfbericht](TEST_REPORT_02.md). Einzelheiten zu jedem Paket stehen unten, zuletzt im Abschnitt „K12 Klang, Licht und Bewegung des ersten Tages“. |
+| Unfertige Arbeit | Keine angefangene. Die Durchsicht von K01–K12 auf die drei Vorgaben des Auftraggebers vom 2027-01-02 ist abgeschlossen, Stand und Grenzen stehen im letzten Abschnitt. Aus K08 fehlen noch die Speicheranlässe, die an späteren Paketen hängen. Nach T03 geht das Spiel bis K18 frei weiter, höchstens bis 20:00 Uhr des zweiten Tages. Außer der Maus der Lektion lebt bis K13 keine Beute in den Gebieten. |
+| Prüfungen | Überblick mit Messwerten und Reviews im [Prüfbericht](TEST_REPORT_02.md). Einzelheiten zu jedem Paket stehen unten, die der Durchsicht vom 2027-01-02 im letzten Abschnitt. |
 | Fehler und Blocker | Browserdownloads für Firefox und WebKit wurden früher von der Netzwerkregel mit HTTP 403 blockiert. Für K07 bis K12 liefen deshalb nur das installierte Chrome und seit dem 2026-12-31 das installierte Firefox 162. WebKit ist ungeprüft. Die Abnahme hält nur die Spielprobe durch eine Person auf, ein Fehler, der sie verhindert, ist nicht bekannt. Lokal läuft Node 24.13.1 statt der verlangten 24.22.1; die Abhängigkeiten wurden deshalb am 2026-12-30 mit `npm ci --engine-strict=false` installiert. Die CI nutzt `.nvmrc`. |
-| Nächster Schritt | **Der Auftrag endet hier, an der Abnahmegrenze von K12.** Als Nächstes: Spielprobe und Hörprobe durch Personen, ein Lauf der CI mit allen drei Browsern (er beginnt mit einem Pull Request), dann die Entscheidungen zu Schleichen und Vorrat. K13 „Freie Beute“ beginnt erst mit einem neuen Auftrag und braucht die Entscheidungen O1 und O3 bis O5 ([Planungsstand](STATUS.md)). Werkzeug dafür: `tests/fixtures/{day,den,hunt,lesson,loaded,play,walk}.ts` liefern laufende Spiele mit versorgtem Clan und an jedem Punkt der drei Lektionen, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf, `tests/e2e/ear.ts` erkennt jeden Klang, der die Seite verlässt. |
+| Nächster Schritt | **Der Auftrag endet hier, an der Abnahmegrenze von K12.** Als Nächstes: Spielprobe und Hörprobe durch Personen, auch auf einem eigenen Handy mit `?bildrate`, ein Lauf der CI mit allen drei Browsern (er beginnt mit einem Pull Request), dann die Entscheidungen zu Schleichen und Vorrat. K13 „Freie Beute“ beginnt erst mit einem neuen Auftrag und braucht die Entscheidungen O1 und O3 bis O5 ([Planungsstand](STATUS.md)). Werkzeug dafür: `tests/fixtures/{day,den,hunt,lesson,loaded,play,walk}.ts` liefern laufende Spiele mit versorgtem Clan und an jedem Punkt der drei Lektionen, `saveOf` und `importSave` in `tests/e2e/helpers.ts` bringen einen vorbereiteten Stand in den Produktionsbuild, `tests/e2e/steering.ts` lässt die Katze laufen, findet Dinge auf dem Bildschirm und legt mehrere Finger auf, `tests/e2e/ear.ts` erkennt jeden Klang, der die Seite verlässt. |
 
 ## Fortsetzung nach Commit 8231909
 
@@ -509,7 +509,7 @@ Sicherheitsnetz (fertig)
 - Speichern geht auch ohne `crypto.subtle` und `crypto.randomUUID`, also über eine unverschlüsselte Adresse im Heimnetz (`sha256.ts`, `randomId`). Ein unerwarteter Fehler beim Schreiben blockiert spätere Speicherpunkte nicht mehr (`saver.ts`).
 - `tests/e2e/stumble.spec.ts` macht Regeln, Bild, Ton und Anzeige mitten im Spiel absichtlich kaputt und prüft jedes Mal den Weg zurück.
 
-Tempo (fertig, Schlussmessung folgt)
+Tempo (fertig)
 
 - Der Boden eines Gebiets entsteht in einem Worker (`ground.worker.ts`, `painter.ts`, `land.ts`), ohne Worker wie bisher auf der Seite. Seine Stücke gehen ohne Umweg über eine Zeichenfläche zur Grafikkarte (`upload.ts`).
 - Pflanzen, Felsen und Zäune stehen in Reihen aus Blittern statt als einzelne Bilder (`scenery.ts`), alle kleinen Bilder in einem Atlas (`atlas.ts`).
@@ -569,4 +569,29 @@ Befunde des Prüfers für Oberfläche und Eingabe (fertig)
 - Neu für die Prüfung am eigenen Handy: `?bildrate` am Ende der Adresse zeigt Bilder je Sekunde, verspätete Bilder und die längste Pause der letzten Minute (`ui/rate.ts`). Nichts davon wird gespeichert oder gesendet.
 - Geprüft mit 1.838 Unit- und Integrationstests und allen 324 Browserfällen in Chrome unter `/clan-katzen/`, darunter die drei ganzen ersten Tage.
 
-Als Nächstes: alle Tests in jedem Browser, der hier läuft, die Messungen und eine neue Gegenlese aller Änderungen seit `20b3773`.
+Befunde der zweiten Gegenlese (fertig)
+
+Drei getrennte Prüfer spielten und lasen alle Änderungen von `20b3773` bis `3c483a4`. Kein Absturz, kein Speicherleck, kein verlorener Spielstand. Behoben sind:
+
+- **Pfeil.** `courseTo` in `src/app/guide.ts` führt um Felsen, Bäume, Dornen und fremdes Land herum, um Wasser dort, wo das schneller ist. Beide Pfeile und die Entfernung kommen von dort. Skripte, die wie umherirrende Kinder spielen und nur dem Pfeil folgen, standen vorher in 25 von 181 ersten Lektionen mindestens fünf Sekunden an einem Hindernis, einmal über vier Minuten. Jetzt in keiner von 519.
+- **Erste Minute.** Bis die Lektion die Karte zeigt, setzt kein Tipp ein eigenes Ziel (`canMark` in `play.ts`). Ein Tipp auf den Haufen hatte den Pfeil dorthin umgelenkt. Bis sie die Werte zeigt, kostet im Lager kein Sprung Ausdauer (`Ball.isFree`), vorher kam „Du brauchst 10 Ausdauer.“ Wer zum Schleichen halten muss, liest „Halte … gedrückt“ (`holdHintKey`, `touchHoldHintKey`). Der Hinweis zu den Browserdaten beginnt mit „Für Eltern:“. Bis zum letzten Sprung sind 56 bis 60 Wörter zu lesen, `first-minute.spec.ts` erlaubt 63.
+- **Grafikkarte.** Ohne Bild steht das Spiel und lässt sich nicht blind fortsetzen (`onLost` kommt statt jedes Bildes). Nach fünf Sekunden wird gespeichert, wo die Regeln es erlauben, höchstens zwei Sekunden lang, dann bietet die Seite das Neuladen an. Das Spiel bleibt dahinter stehen und ist wieder da, sobald die Grafikkarte zurückkommt. Menü und Editor gehen ohne Bild weiter.
+- **Speicher.** Eine Verbindung zu IndexedDB, die stumm gestorben ist, wird nach zehn Sekunden aufgegeben, der nächste Versuch öffnet eine neue. Kein Speichern wartet mehr für immer (`indexed-db.ts`). Hat ein anderer Tab dasselbe Spiel gespeichert, gibt es nur noch „Notexport“ und „Hauptmenü“ (`canRetry` in `saving.tsx`).
+- **Fehlerseite und Zurück-Taste.** Zurück führt von „Hoppla, gestolpert!“ ins Menü. Zwei schnelle Drücke starten ein Spiel statt zwei. Wer zurückgeht, während ein neues Spiel gespeichert wird, bleibt im Menü.
+- **Bild.** Büsche und Farne stehen genau auf der Linie ihrer Reihe, nach der sie mit den Katzen sortiert werden. Die Vorarbeit hinter dem Titel teilt sich höchstens 4 ms je Bild (`draw(frame, spareMs)`).
+- **Kleineres.** Die Seite „Deine Katze“ sagt, wenn sie einen Spielstand ersetzt. Das Licht der Ernennung scheint nur im Lager.
+
+Gegenlese dieser Korrekturen (fertig)
+
+Ein vierter Prüfer las und spielte alles, was danach kam. 14.302 simulierte Wege hinter dem Pfeil her kamen alle an. Zwei Befunde, beide nur bei gestörtem Speicher, sind behoben:
+
+- Bestätigt IndexedDB ein Speichern nie, das sich nicht mehr abbrechen lässt, sieht nach weiteren zehn Sekunden eine neue Verbindung nach, ob es angekommen ist (`holds` in `indexed-db.ts`). Vorher half nur Neuladen.
+- Von mehreren Drücken auf „Laden“ und „Fortsetzen“ zählt der letzte (`askToLoad` in `App.tsx`). Vorher blockierte der erste alle weiteren, solange er hing.
+
+Der Lauf mit breiter Schrift fand noch eins: Bei 640 × 276 berührte der Aufgabenkasten den Laufkreis. Drei Zeilen stehen dort jetzt enger.
+
+Geprüft: 1.865 Unit- und Integrationstests, alle 329 Browsertests in Chrome unter `/`, 328 davon auch im Gesamtlauf unter `/clan-katzen/` (der letzte las die Uhr zu früh ab und besteht berichtigt), 327 von 329 in Firefox (die zwei übrigen prüfen Chromium), dazu ohne Grafikkarte und mit breiter Schrift. Absichtlich eingebaute Fehler: 92, 77 davon bemerken die Tests. Die übrigen 15 ändern heute nichts, was im Spiel zu merken wäre, zum Beispiel einen zweiten Versuch, der genauso scheitert. Messwerte und der Weg, am eigenen Handy nachzumessen, stehen im [Prüfbericht](TEST_REPORT_02.md).
+
+Was hier niemand prüfen kann: echte Kinder, ein echtes Handy der Mittelklasse mit seiner Wärme und seinem Energiesparen, Safari, die Zurück-Geste von Android und ob die Bildschirmtastatur im Querformat das Namensfeld verdeckt.
+
+Als Nächstes: Der Auftraggeber spielt zum ersten Mal selbst. Danach folgen die Befunde daraus, seine Entscheidungen zu O1 und O3 bis O5 und ein neuer Auftrag für K13.

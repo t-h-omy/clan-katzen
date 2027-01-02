@@ -53,8 +53,6 @@ const NEW_PICTURES = 3;
  * be told apart, so the rest waits. All at once would take longer than one picture lasts.
  */
 const DARK_PICTURES = 3;
-/** While the title is shown, so much of every picture goes into what the world will need. */
-const AHEAD_MS = 4;
 const EASE_MS = 80;
 const SMALL_STRIDE = { walk: 0.45, flee: 0.9 };
 /** Time per picture while a cat holds still. */
@@ -138,6 +136,8 @@ const isNearby = ({ x, y }: Vec2, view: Outlook) =>
 export class WorldScene extends Phaser.Scene {
   readonly #view = new Camera();
   #next: SceneFrame | undefined;
+  /** While nothing of the world is shown, so much of a picture goes into getting ready. */
+  #spareMs = 0;
   #zone: string | undefined;
   readonly #land: Land;
   #scenery: Scenery | undefined;
@@ -192,8 +192,9 @@ export class WorldScene extends Phaser.Scene {
     this.#land.close();
   }
 
-  show(frame: SceneFrame | undefined): void {
+  show(frame: SceneFrame | undefined, spareMs = 0): void {
     this.#next = frame;
+    this.#spareMs = spareMs;
   }
 
   /** The cat may begin here. */
@@ -265,7 +266,7 @@ export class WorldScene extends Phaser.Scene {
     const player = frame?.cats[0];
     if (!frame || !player) {
       this.#shown = undefined;
-      this.#paintAhead(AHEAD_MS);
+      this.#paintAhead(this.#spareMs);
       return;
     }
     if (this.#isHeld(frame)) return;

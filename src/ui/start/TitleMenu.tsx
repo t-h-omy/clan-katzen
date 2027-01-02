@@ -124,8 +124,11 @@ export function TitleMenu(props: TitleMenuProps) {
         {entry('credits')}
       </nav>
       {storage === 'durable' && !props.introSeen && (
-        <section className="notice calm" aria-label={text('storage.introTitle')}>
-          <p>{text('storage.intro')}</p>
+        <section className="notice calm" aria-labelledby="intro">
+          {/* Nobody who wants to play has to read this first. */}
+          <p>
+            <strong id="intro">{text('storage.introTitle')}</strong> {text('storage.intro')}
+          </p>
           <button type="button" onClick={props.onIntroSeen}>
             {text('common.understood')}
           </button>

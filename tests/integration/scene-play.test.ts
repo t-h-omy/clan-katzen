@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { before } from '../fixtures/day.ts';
 import { atDen, spotAt } from '../fixtures/den.ts';
 import { lessonAt } from '../fixtures/lesson.ts';
-import { hunting } from '../fixtures/hunt.ts';
+import { hunting, pointOf } from '../fixtures/hunt.ts';
 import { begin } from '../fixtures/play.ts';
 
 const NOON = 12 * 60;
@@ -143,6 +143,15 @@ describe('the clan in the picture', () => {
     expect(play.view().panel).toBeUndefined();
     expect(look().feast).toBeUndefined();
     expect(play.heard()).toMatchObject({ music: 'camp' });
+    play.dispose();
+  });
+
+  it('leaves the light at the rock, even if the cat walks out of the camp before', async () => {
+    const state = lessonAt('naming');
+    Object.assign(state.player, { pos: pointOf('lessonMentor'), safeTicks: 0 });
+    const { play, look } = await begin(state);
+    expect(look().zone).not.toBe('camp');
+    expect(look().feast).toBeUndefined();
     play.dispose();
   });
 

@@ -1,10 +1,10 @@
 # Nächster Schritt für Clan-Katzen
 
-**[Prüfbericht zum ersten Tag öffnen](TEST_REPORT_02.md)** · [Masterprompt 02](MASTERPROMPT_02.md) ist mit K01 bis K12 umgesetzt: ein spielbarer erster Tag vom Erstellen der Katze bis zum erneuten Laden am zweiten Morgen. Einzelheiten stehen in der [Übergabe](COPILOT_HANDOFF.md).
+**[Prüfbericht zum ersten Tag öffnen](TEST_REPORT_02.md)** · [Masterprompt 02](MASTERPROMPT_02.md) ist mit K01 bis K12 umgesetzt: ein spielbarer erster Tag vom Erstellen der Katze bis zum erneuten Laden am zweiten Morgen. Einzelheiten stehen in der [Übergabe](COPILOT_HANDOFF.md). Seit dem 2. Januar 2027 gelten dauerhaft drei Vorgaben: in der ersten Minute erlernbar, keine Abstürze, stabile 60 Bilder auf einem Android der Mittelklasse. Die Durchsicht dazu ist abgeschlossen, K13 nicht begonnen.
 
 Vor weiterer Programmierung stehen vier Dinge an:
 
-1. **Spielprobe.** Eine Person, die die Bedienung nicht kennt, spielt den ersten Tag allein. Erst danach gilt K12 als abgenommen. Worauf zu achten ist, steht im [Prüfbericht](TEST_REPORT_02.md).
+1. **Spielprobe.** Eine Person, die die Bedienung nicht kennt, spielt den ersten Tag allein. Erst danach gilt K12 als abgenommen. Worauf zu achten ist, steht im [Prüfbericht](TEST_REPORT_02.md). Dort steht auch, wie sich die Bildrate am eigenen Handy ablesen lässt.
 2. **Klang anhören.** Musik und Geräusche sind bisher nur gemessen, gehört hat sie niemand.
 3. **Zwei Zahlen entscheiden.** Schleichen ist mit den Werten des GDD nie nötig, und der Vorrat des Clans erreicht abends nie den Normalwert. Beides beschreibt die [Übergabe](COPILOT_HANDOFF.md), geändert ist nichts.
 4. **Auftrag für K13.** Ohne ihn geht es nicht weiter. Dafür werden auch die Entscheidungen O1 und O3 bis O5 gebraucht.

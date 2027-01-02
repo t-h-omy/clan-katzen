@@ -253,6 +253,10 @@ describe('report after a rest', () => {
     const failed = status({ save: 'unsaved', problem: 'quota' });
     expect(failed).toContain('Nicht gespeichert. Der Speicher ist voll.');
     expect(failed).toContain('Im Pausenmenü findest du „Erneut versuchen“ und „Notexport“.');
+    const overtaken = status({ save: 'unsaved', problem: 'conflict' });
+    expect(overtaken).toContain('inzwischen in einem anderen Tab gespeichert');
+    expect(overtaken).toContain('Im Pausenmenü findest du „Notexport“.');
+    expect(overtaken).not.toContain('Erneut versuchen');
   });
 
   it('names the lesson that the night has finished, and what comes after it', () => {

@@ -3,7 +3,7 @@ import { text } from '../../game/content/de.ts';
 import { SilentNote } from '../parts.tsx';
 import { Panel } from './Panel.tsx';
 import type { Panel as PanelId, Play, PlayView } from './port.ts';
-import { troubleOf, useExport, useLeaving } from './saving.tsx';
+import { canRetry, troubleOf, useExport, useLeaving } from './saving.tsx';
 import { useBrief } from './use-play.ts';
 
 const SAVED_MS = 1000;
@@ -65,17 +65,19 @@ export function PauseMenu({
           >
             {text('pause.resume')}
           </button>
-          <button
-            type="button"
-            disabled={!canSave}
-            aria-describedby={canSave ? undefined : 'save-locked'}
-            onClick={() => {
-              // Stays enabled while saving, so it keeps the focus.
-              if (!isBusy) void play.save();
-            }}
-          >
-            {text(save === 'unsaved' ? 'common.retry' : 'pause.save')}
-          </button>
+          {canRetry(view) && (
+            <button
+              type="button"
+              disabled={!canSave}
+              aria-describedby={canSave ? undefined : 'save-locked'}
+              onClick={() => {
+                // Stays enabled while saving, so it keeps the focus.
+                if (!isBusy) void play.save();
+              }}
+            >
+              {text(save === 'unsaved' ? 'common.retry' : 'pause.save')}
+            </button>
+          )}
           {!canSave && (
             <p id="save-locked" className="note">
               {text(view.isBusy ? 'pause.busy' : 'pause.locked')}

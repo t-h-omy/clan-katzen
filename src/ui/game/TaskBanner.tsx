@@ -13,7 +13,8 @@ const MET_MS = 1500;
 /** Comes unasked, like other news. */
 const HELD_MS = 5000;
 const SEEN = [
-  ...(['quests', 'followed', 'progress', 'isHeld', 'goal', 'touch', 'panel', 'away'] as const),
+  ...(['quests', 'followed', 'progress', 'isHeld', 'goal', 'panel', 'away'] as const),
+  ...(['touch', 'isSneakHeld'] as const),
   ...(['lead', 'via', 'distance', 'bearing'] as const),
 ] as const;
 
@@ -48,7 +49,7 @@ export const TaskBanner = memo(function TaskBanner({
   if (!task && !isHeld && !met) return null;
 
   const isShort = isFolded || goal !== undefined;
-  const hint = task && hintOf(task, bindings, view.touch);
+  const hint = task && hintOf(task, bindings, view);
   const measure = task && progressOf(task);
   const count = measure?.kind === 'count' && (
     <span className="task-count">{`${String(measure.done)}/${String(measure.of)}`}</span>

@@ -12,6 +12,8 @@ export interface Ball {
   pos: Position;
   /** A jump at it counts now. */
   isQuarry: boolean;
+  /** Jumps where it lies cost nothing: now they are asked for, or nobody sees yet what they cost. */
+  isFree: boolean;
 }
 export type FindBall = (state: State) => Ball | undefined;
 
@@ -30,7 +32,10 @@ export function createBall({
     const isQuarry = countedObjectives(task.quest, task.def).some(
       ({ proof }) => proof.kind === 'play' && proof.isJump,
     );
-    return { pos, isQuarry };
+    const isShown = task.def.steps
+      .slice(0, task.quest.stepIndex + 1)
+      .some(({ teaches }) => teaches?.includes('needs'));
+    return { pos, isQuarry, isFree: isQuarry || !isShown };
   };
   return ({ quests }) => {
     if (last?.quests !== quests) last = { quests, ball: find(quests) };

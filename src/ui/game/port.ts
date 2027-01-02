@@ -256,11 +256,13 @@ export interface PlayView {
   way: readonly Id[];
   /** Where the route goes on in this zone. */
   waypoint: Vec2 | undefined;
-  /** Eighths of a turn from north, clockwise, and tiles as the crow flies. */
+  /** Around everything in between: eighths of a turn from north, clockwise, and tiles. */
   bearing: number;
   distance: number;
   sprint: boolean;
   sneak: boolean;
+  /** Sneaking ends as soon as its key or its button is let go. */
+  isSneakHeld: boolean;
   /** What the display shows by now. The first lessons bring one thing after the other. */
   known: readonly Feature[];
   /** What the lesson asks for right now, until it is in use. */

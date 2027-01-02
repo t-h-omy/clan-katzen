@@ -26,6 +26,7 @@ it('counts every picture that came so late that the screen has left one out', ()
   expect(told(...gaps)).toEqual({ perSecond: 60, late: 2, longestMs: 50 });
   // A little too early or too late is no harm.
   expect(told(...even(50, 14), ...even(50, 19), ...even(20, 16))).toMatchObject({ late: 0 });
+  expect(told(...even(100, HZ60), 5, ...even(20, HZ60))).toMatchObject({ late: 0 });
 });
 
 it('forgets what is longer ago than a minute', () => {

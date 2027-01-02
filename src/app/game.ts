@@ -34,7 +34,7 @@ export const firstState = (draft: CreatorDraft): GameState =>
 export const firstZones = (last?: ZoneId): ZoneDef[] =>
   content.zones.filter(({ id }) => id === START.zone || id === last);
 const maps = [...content.zones];
-/** Does the next piece of what every game needs. The title has time for that. */
+/** Does the next piece of what every game needs. Every picture of the title has time for one. */
 export function prepareNext(): void {
   if (world.prepareNext()) return;
   const zone = maps.shift();

@@ -2,9 +2,11 @@ import type { Page } from '@playwright/test';
 // Not the one of the other tests: here Phaser throws on purpose.
 import { expect, test } from '@playwright/test';
 import { atDen } from '../fixtures/den.ts';
-import { button, dialog, heading, settled } from './helpers.ts';
+import { button, dialog, heading, holdStorage, importSave, saveOf, settled } from './helpers.ts';
 import { hudOf, pictured, runOn, start } from './steering.ts';
 import { thrownIn } from './test.ts';
+
+const STUMBLED = 'Hoppla, gestolpert!';
 
 /** What the page and its picture measure, in CSS pixels. */
 const sizes = (page: Page) =>
@@ -109,7 +111,12 @@ test('without a graphics card for a moment the game waits, and then looks as bef
   const away = dialog(page, 'Das Spiel wartet');
   await expect(away).toBeVisible();
   const clock = await page.locator('.hud-time').textContent();
-  await page.waitForTimeout(2000);
+  // Whoever wants to go on cannot, and an empty picture would be as white as paper.
+  await settled(page);
+  await button(page, 'Weiterspielen').click();
+  await page.waitForTimeout(1500);
+  await expect(away).toBeVisible();
+  await expect(page.locator('.stage canvas')).toBeHidden();
   expect(await page.locator('.hud-time').textContent()).toBe(clock);
   await card(page, 'restoreContext');
   await settled(page);
@@ -131,10 +138,59 @@ test('without a graphics card for a moment the game waits, and then looks as bef
   await runOn(page, 1000);
 });
 
-test('without a graphics card for good the page offers a new start', async ({ page }) => {
+test('a graphics card that comes back late brings the game back as it was', async ({ page }) => {
   await start(page, atDen(3, 600));
   await card(page, 'loseContext');
-  await expect(heading(page, 'Hoppla, gestolpert!')).toBeVisible({ timeout: 15_000 });
+  const away = dialog(page, 'Das Spiel wartet');
+  await expect(away).toBeVisible();
+  const clock = await page.locator('.hud-time').textContent();
+  await expect(heading(page, STUMBLED)).toBeVisible({ timeout: 15_000 });
+  // The keys belong to the page now.
+  await settled(page);
+  await page.keyboard.press('Tab');
+  await expect(button(page, 'Seite neu laden')).toBeFocused();
+  await card(page, 'restoreContext');
+  await expect(heading(page, STUMBLED)).toBeHidden();
+  await expect(away).toBeVisible();
+  expect(await page.locator('.hud-time').textContent()).toBe(clock);
+  await settled(page);
+  await button(page, 'Weiterspielen').click();
+  await expect(away).toBeHidden();
+  await pictured(page);
+  await expect.poll(() => colors(page)).toBeGreaterThan(20);
+  await runOn(page, 1000);
+});
+
+test('the menu does without a graphics card, and only a game needs it', async ({ page }) => {
+  await importSave(page, await saveOf(atDen(3, 600)));
+  await button(page, 'Zurück').click();
+  await settled(page);
+  await button(page, 'Neues Spiel').click();
+  await expect(heading(page, 'Deine Katze')).toBeVisible();
+  await pictured(page);
+  await card(page, 'loseContext');
+  // Longer than anybody waits for it.
+  await page.waitForTimeout(7000);
+  await expect(heading(page, 'Deine Katze')).toBeVisible();
+  await button(page, 'Zurück').click();
+  await expect(page.getByText('Die Grafik konnte nicht starten.')).toBeVisible();
+  await settled(page);
+  await button(page, 'Fortsetzen').click();
+  await expect(heading(page, STUMBLED)).toBeVisible();
+  await page.waitForTimeout(3000);
+  await card(page, 'restoreContext');
+  // Not a minute has passed behind the page.
+  await expect(page.locator('.hud-time')).toContainText('10:00');
+  await pictured(page);
+});
+
+test('without a graphics card for good the page offers a new start', async ({ page }) => {
+  await start(page, atDen(3, 600));
+  // Nobody waits for the last save either if the storage does not answer.
+  await page.keyboard.press('KeyW');
+  await holdStorage(page);
+  await card(page, 'loseContext');
+  await expect(heading(page, STUMBLED)).toBeVisible({ timeout: 15_000 });
   await settled(page);
   await button(page, 'Seite neu laden').click();
   await expect(heading(page, 'Clan-Katzen')).toBeVisible();

@@ -18,13 +18,13 @@ export function PictureRate({
     });
   }, [onFrame]);
   return (
-    <output className="picture-rate">
+    <div className="picture-rate">
       {rate && (
         <>
           <span>{text('rate.now', { count: rate.perSecond })}</span>
           <span>{text('rate.minute', { late: rate.late, ms: rate.longestMs })}</span>
         </>
       )}
-    </output>
+    </div>
   );
 }

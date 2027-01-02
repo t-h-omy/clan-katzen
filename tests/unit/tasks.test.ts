@@ -59,7 +59,7 @@ describe('where the arrow leads', () => {
 describe('what a task says', () => {
   it('names the keys that are set, and none for thumbs', () => {
     const words = (stepIndex: number, bindings: Bindings, touch = false) =>
-      hintOf(lesson(stepIndex), bindings, touch);
+      hintOf(lesson(stepIndex), bindings, { touch, isSneakHeld: false });
     expect(words(1, DEFAULT_BINDINGS)).toBe('Drück C und schleich dich an!');
     expect(words(1, renamed)).toBe('Drück V und schleich dich an!');
     expect(words(1, renamed, true)).toBe('Tipp auf „Schleichen“ und schleich dich an!');
@@ -72,11 +72,32 @@ describe('what a task says', () => {
     expect(words(3, renamed, true)).toBe(words(3, renamed));
   });
 
+  it('tells to hold what has to be held, and only there', () => {
+    for (const def of content.quests) {
+      for (const [stepIndex, { objectives }] of def.steps.entries()) {
+        const task = { def, quest: { ...lesson(0).quest, stepIndex, status: 'active' } } as Task;
+        for (const touch of [false, true]) {
+          const words = (isSneakHeld: boolean) =>
+            hintOf(task, DEFAULT_BINDINGS, { touch, isSneakHeld });
+          const isSneaking = objectives.some(({ proof }) => proof.kind === 'crouch');
+          const control = touch ? '„Schleichen“' : 'C';
+          if (isSneaking)
+            expect(words(true)).toMatch(new RegExp(`^Halte ${control} gedrückt und `));
+          else expect(words(true)).toBe(words(false));
+          expect(words(false)).not.toContain('Halte');
+        }
+      }
+    }
+  });
+
   it('has a full sentence for every step of every quest and for its report', () => {
     for (const def of content.quests) {
       for (const touch of [false, true]) {
         const tell = (change: Partial<QuestInstance>) =>
-          hintOf({ def, quest: { ...lesson(0).quest, ...change } }, DEFAULT_BINDINGS, touch);
+          hintOf({ def, quest: { ...lesson(0).quest, ...change } }, DEFAULT_BINDINGS, {
+            touch,
+            isSneakHeld: false,
+          });
         def.steps.forEach((_, stepIndex) => {
           expect(tell({ stepIndex })).toMatch(/^[^{}]+[.!]$/);
         });
@@ -87,7 +108,8 @@ describe('what a task says', () => {
 
   it('leads to the report once everything is done', () => {
     const ready = lesson(4, { pile: 1, healerDen: 1, apprenticeDen: 1 }, 'ready');
-    expect(hintOf(ready, DEFAULT_BINDINGS, false)).toMatch(/^Berichte Birkenfeder\./);
+    const view = { touch: false, isSneakHeld: true };
+    expect(hintOf(ready, DEFAULT_BINDINGS, view)).toMatch(/^Berichte Birkenfeder\./);
     expect(progressOf(ready)).toBeUndefined();
   });
 

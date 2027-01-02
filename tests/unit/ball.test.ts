@@ -29,12 +29,15 @@ function beside(offset: Vec2, change: (state: GameState) => void = () => undefin
 describe('where the ball of moss lies', () => {
   it('is its next place, for as long as the first lesson goes on', () => {
     const at = (state: GameState) => findBall(state);
-    expect(at(lessonAt('chase'))).toEqual({ pos: pointOf('ball1'), isQuarry: false });
-    expect(at(lessonAt('stalk'))).toEqual({ pos: pointOf('ball4'), isQuarry: false });
-    expect(at(lessonAt('pounce'))).toEqual({ pos: pointOf('ball4'), isQuarry: true });
+    const free = { isQuarry: false, isFree: true };
+    expect(at(lessonAt('chase'))).toEqual({ pos: pointOf('ball1'), ...free });
+    expect(at(lessonAt('stalk'))).toEqual({ pos: pointOf('ball4'), ...free });
+    expect(at(lessonAt('pounce'))).toEqual({ pos: pointOf('ball4'), ...free, isQuarry: true });
     // It has played enough and lies where it came to rest.
-    for (const stage of ['naming', 'home', 'report'] as const) {
-      expect(at(lessonAt(stage)), stage).toEqual({ pos: pointOf('ball6'), isQuarry: false });
+    expect(at(lessonAt('naming'))).toEqual({ pos: pointOf('ball6'), ...free });
+    for (const stage of ['home', 'report'] as const) {
+      const pos = pointOf('ball6');
+      expect(at(lessonAt(stage)), stage).toEqual({ pos, isQuarry: false, isFree: false });
     }
     expect(at(lessonAt('over'))).toBeUndefined();
     expect(at(lessonStep('T02', 'hunt'))).toBeUndefined();
@@ -98,7 +101,7 @@ describe('a jump at the ball', () => {
     expect(hunting.aim(state, STILL)).toMatchObject({ direction: { x: 0, y: 1 } });
   });
 
-  it('costs nothing, also with empty paws, and only as long as it is asked for', () => {
+  it('costs nothing, also with empty paws, until the display shows what a jump costs', () => {
     const tired = (state: GameState) => {
       state.player.stamina = 0;
       return state;
@@ -109,8 +112,14 @@ describe('a jump at the ball', () => {
     pounce(game, { x: 0, y: 1 });
     expect(game.of('missed')).toHaveLength(1);
     expect(game.now().player.stamina).toBeGreaterThanOrEqual(0);
-    expect(hunting.refusal(tired(lessonAt('naming')))).toBe('tired');
-    expect(hunting.refusal(tired(lessonAt('chase')))).toBe('tired');
+    for (const stage of ['chase', 'stalk', 'naming'] as const) {
+      expect(hunting.refusal(tired(lessonAt(stage))), stage).toBeUndefined();
+    }
+    expect(hunting.refusal(tired(lessonAt('home')))).toBe('tired');
+    // Nobody plays where the prey lives.
+    const away = tired(lessonAt('naming'));
+    away.player.pos = pointOf('lessonMentor');
+    expect(hunting.refusal(away)).toBe('tired');
   });
 
   it('lands on it, lets it roll on and counts as a catch of no prey', () => {
@@ -129,6 +138,50 @@ describe('a jump at the ball', () => {
     expect(game.now().player).toMatchObject({ stamina, prey, skills });
     expect(game.now().tutorial.misses).toBe(0);
     expect(game.now().quests['T01']?.objectives).toMatchObject({ pounce: 1 });
+  });
+
+  it('reaches as far as one at prey, and no farther', () => {
+    const far = beside({ x: -2.7, y: 0 });
+    expect(hunting.aim(far, STILL).target).toBe(BALL);
+    const hit = walkingGame(far);
+    pounce(hit, STILL);
+    expect(hit.of('ballCaught')).toHaveLength(1);
+
+    const short = walkingGame(beside({ x: -3.5, y: 0 }));
+    const from = short.now().player.pos.x;
+    pounce(short, STILL);
+    expect(short.of('ballCaught')).toEqual([]);
+    expect(short.of('missed')).toHaveLength(1);
+    expect(short.now().player.pos.x - from).toBeCloseTo(balance.hunt.pounce.range, 1);
+  });
+
+  it('is a flight, step by step', () => {
+    const { range, leapMs } = balance.hunt.pounce;
+    const game = walkingGame(beside({ x: -2.7, y: 0 }));
+    game.press({ type: 'AttackOrPounce', direction: STILL });
+    let before = game.now().player.pos.x;
+    for (let left = 20; left > 0; left -= 1) {
+      game.step();
+      const { x } = game.now().player.pos;
+      expect(x - before).toBeLessThanOrEqual((range * 50) / leapMs + 0.01);
+      before = x;
+    }
+    expect(game.of('ballCaught')).toHaveLength(1);
+  });
+
+  it('finds nothing there while the lesson asks for something else', () => {
+    const state = lessonAt('naming');
+    const ball = findBall(state)?.pos;
+    if (!ball) throw new Error('no ball');
+    state.player.pos = { ...ball, x: ball.x - 1.6 };
+    state.player.facing = { x: 0, y: 1 };
+    expect(hunting.aim(state, STILL)).toMatchObject({
+      direction: { x: 0, y: 1 },
+      target: undefined,
+    });
+    const game = walkingGame(state);
+    pounce(game, { x: 1, y: 0 });
+    expect(game.of('ballCaught')).toEqual([]);
   });
 
   it('beside it is no miss that anybody counts', () => {

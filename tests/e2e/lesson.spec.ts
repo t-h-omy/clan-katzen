@@ -10,6 +10,7 @@ import {
   createCat,
   dialog,
   fillDisk,
+  goBack,
   importSave,
   misfits,
   overlaps,
@@ -203,11 +204,11 @@ test('the way back of the browser ends a talk and otherwise pauses the game', as
   await page.keyboard.press('KeyE');
   const talk = dialog(page, 'Eschenstern');
   await expect(talk).toBeVisible();
-  await page.goBack();
+  await goBack(page);
   await expect(talk).toBeHidden();
   await expect(hudOf(page)).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.goBack();
+  await goBack(page);
   const pause = dialog(page, 'Pause');
   await expect(pause.getByRole('button', { name: 'Speichern' })).toBeEnabled();
 });

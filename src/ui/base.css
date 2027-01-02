@@ -2183,6 +2183,13 @@ kbd {
     gap: 4px;
   }
 
+  /* Three lines of a wide font just about fit above the stick. */
+  @container messages (height < 3.6rem) {
+    .task-open {
+      line-height: 1.05;
+    }
+  }
+
   /* Above it there may be a message, so the name takes the place beside it. */
   .cluster > .scent .name {
     inset-block-end: auto;

@@ -3,7 +3,16 @@ import { expect } from '@playwright/test';
 import { atDen } from '../fixtures/den.ts';
 import { lessonAt } from '../fixtures/lesson.ts';
 import { loaded } from '../fixtures/loaded.ts';
-import { button, dialog, fillDisk, heading, importSave, saveOf, settled } from './helpers.ts';
+import {
+  button,
+  dialog,
+  fillDisk,
+  heading,
+  holdStorage,
+  importSave,
+  saveOf,
+  settled,
+} from './helpers.ts';
 import { hudOf, runOn, saveNow, start } from './steering.ts';
 import { test } from './test.ts';
 
@@ -102,7 +111,7 @@ test('two fingers enlarge the menu but not the game', async ({ page }) => {
   await expect(hudOf(page)).toBeFocused();
   await expect.poll(limit).toContain('maximum-scale=1');
   // Without a step nothing would be unsaved, and nobody would be asked.
-  await page.keyboard.press('KeyW');
+  await page.keyboard.press('KeyW', { delay: 500 });
   await page.keyboard.press('Escape');
   await settled(page);
   await dialog(page, 'Pause').getByRole('button', { name: 'Hauptmenü' }).click();
@@ -111,35 +120,6 @@ test('two fingers enlarge the menu but not the game', async ({ page }) => {
   await expect(heading(page, 'Clan-Katzen')).toBeVisible();
   expect(await limit()).not.toContain('maximum-scale');
 });
-
-/** Something writes for so long that everybody else has to wait. */
-async function holdStorage(page: Page) {
-  await page.evaluate(async () => {
-    const scope = window as unknown as { free: boolean };
-    scope.free = false;
-    const [info] = await indexedDB.databases();
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(info?.name ?? '');
-      request.onsuccess = () => {
-        resolve(request.result);
-      };
-      request.onerror = () => {
-        reject(new Error('open failed'));
-      };
-    });
-    const [name = ''] = db.objectStoreNames;
-    const store = db.transaction([...db.objectStoreNames], 'readwrite').objectStore(name);
-    const again = () => {
-      if (scope.free) db.close();
-      else store.count().onsuccess = again;
-    };
-    again();
-  });
-  return () =>
-    page.evaluate(() => {
-      (window as unknown as { free: boolean }).free = true;
-    });
-}
 
 test('a slow storage is no silence', async ({ page }) => {
   const note = page.getByText('Einen Moment noch …');

@@ -19,8 +19,8 @@ export interface Host {
   isPlaying: () => boolean;
   /** What the screen would show for this route right now. */
   resolve: (route: Route) => Route;
-  /** Somebody has pressed the way back while a game runs. */
-  onBack: () => void;
+  /** Somebody has pressed the way back. True if that was all, as it always is in a game. */
+  onBack: () => boolean;
 }
 
 /** The screens on their way through the history of the browser. */
@@ -105,10 +105,7 @@ export function createVisits(page: Window): Visits {
         }
         if (here.at === last.at) return;
         const isBack = here.at < last.at;
-        if (isPlaying()) {
-          if (isBack) onBack();
-          return;
-        }
+        if ((isBack && onBack()) || isPlaying()) return;
         const to = parseRoute(location.hash);
         // Whoever goes back wants to see something else.
         if (isBack && (here.era < era || resolve(to) === route)) {

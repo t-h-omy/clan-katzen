@@ -278,6 +278,23 @@ describe('after the report', () => {
       /^Nicht gespeichert\. .+/,
     );
   });
+
+  it('offers only what still helps once another tab has saved the same game', () => {
+    const overtaken = { save: 'unsaved', problem: 'conflict' } as const;
+    const html = done({ ...overtaken, mustSave: true });
+    expect(buttonsOf(html)).toEqual(['Notexport | first', 'Hauptmenü']);
+    expect(plain(html)).toContain(
+      'Nicht gespeichert. Dieses Spiel wurde inzwischen in einem anderen Tab gespeichert.',
+    );
+    const menu = pause(overtaken);
+    expect(buttonsOf(menu)).toContain('Notexport');
+    expect(buttonsOf(menu)).toContain('Hauptmenü');
+    for (const name of ['Erneut versuchen', 'Speichern']) {
+      expect(buttonsOf(menu)).not.toContain(name);
+    }
+    expect(buttonsOf(pause({ ...overtaken, problem: 'quota' }))).toContain('Erneut versuchen');
+    expect(buttonsOf(pause())).toContain('Speichern');
+  });
 });
 
 describe('the banner', () => {

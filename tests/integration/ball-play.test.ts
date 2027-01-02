@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunningPlay } from '../../src/app/play.ts';
+import { content } from '../../src/game/content/index.ts';
 import type { SceneFrame } from '../../src/game/core/stage.ts';
 import { lessonStep, pointOf } from '../fixtures/hunt.ts';
 import { findBall, lessonAt } from '../fixtures/lesson.ts';
@@ -126,6 +127,64 @@ describe('the first minute', () => {
   });
 });
 
+describe('what nobody has asked for yet', () => {
+  it('is no reason to stop anybody, however often the cat jumps', async () => {
+    for (const stage of ['chase', 'stalk', 'naming'] as const) {
+      const { play, press, run } = await begin(lessonAt(stage));
+      const { stamina } = play.vitals();
+      for (let jumps = 0; jumps < 15; jumps += 1) {
+        press('act');
+        run(13);
+        expect(play.view()).toMatchObject({ note: undefined, jumpLock: undefined });
+      }
+      expect(play.vitals().stamina).toBe(stamina);
+      play.dispose();
+    }
+  });
+
+  it('turns no arrow away from the lesson', async () => {
+    for (const stage of ['chase', 'stalk', 'pounce', 'naming'] as const) {
+      const state = lessonAt(stage);
+      // Everything that can be seen from the middle of the camp, near and far.
+      state.world.discoveries = content.pois
+        .filter(({ id }) => id !== 'nursery')
+        .map(({ id }) => id);
+      state.player.pos = { zone: 'camp', x: 30.5, y: 16.5 };
+      const { play, run } = await begin(state);
+      const { lead, bearing } = play.view();
+      for (const poi of content.pois.filter(({ zone }) => zone === 'camp')) {
+        if (Math.hypot(poi.x - 30.5, poi.y - 16.5) < 3) continue;
+        play.pointAt(poi.id);
+        run();
+        expect(play.view(), poi.id).toMatchObject({ lead, bearing });
+        expect(play.view().goal, poi.id).toBeUndefined();
+        expect(play.view().note, poi.id).toBeUndefined();
+      }
+      play.dispose();
+    }
+  });
+
+  it('is possible as soon as the display shows the map', async () => {
+    const state = lessonAt('home');
+    state.player.pos = { zone: 'camp', x: 30.5, y: 16.5 };
+    state.world.discoveries = ['pile'];
+    const pile = content.pois.find(({ id }) => id === 'pile');
+    if (!pile) throw new Error('no pile');
+    const { play, run } = await begin(state);
+    expect(play.aimAt(pile)).toBe('pile');
+    pressAt(play, pile);
+    run();
+    expect(play.view().goal).toEqual({ zone: 'camp', place: 'pile' });
+    play.pointAt('nursery');
+    expect(play.view().note).toEqual({ kind: 'refused', reason: 'unknownPlace' });
+    play.dispose();
+    // Before that the spot of the heap is nothing but ground.
+    const before = await begin(lessonAt('chase'));
+    expect(before.play.aimAt(pile)).toBeUndefined();
+    before.play.dispose();
+  });
+});
+
 describe('a press on the ball', () => {
   it('jumps at it, from afar a little closer each time', async () => {
     const state = lessonAt('pounce');
@@ -156,6 +215,19 @@ describe('a press on the ball', () => {
   });
 });
 
+describe('the words of the first lesson', () => {
+  it('know whether somebody has to hold the key to sneak', async () => {
+    const { play } = await begin();
+    expect(play.view().isSneakHeld).toBe(false);
+    play.configure({
+      ...{ zoom: 1, motion: true, outline: false, awards: true, trail: 8 },
+      ...{ sprint: 'hold', sneak: 'hold' },
+    });
+    expect(play.view().isSneakHeld).toBe(true);
+    play.dispose();
+  });
+});
+
 describe('the picture of the first lesson', () => {
   it('points out the own cat and the ball until the first touch', async () => {
     const { play, look, followArrow } = await begin();
@@ -178,6 +250,20 @@ describe('the picture of the first lesson', () => {
     followArrow(() => tilesTo(look()) < 2.5);
     expect(lessonOf(play).objectives).toMatchObject({ chase: 0 });
     expect(look().heading).toBeUndefined();
+    play.dispose();
+  });
+
+  it('has both arrows lead around what is in between', async () => {
+    const state = lessonAt('naming');
+    state.player.pos = { zone: 'camp', x: 9.5, y: 14.5 };
+    const { play, look } = await begin(state);
+    const { heading } = look();
+    const { bearing, distance, waypoint } = play.view();
+    if (!heading || !waypoint) throw new Error('nothing to see');
+    // The leader is in the north-east, but rocks lie there. The way goes west first.
+    expect(bearing).toBe(6);
+    expect(distance).toBeGreaterThan(25);
+    expect((Math.round((Math.atan2(heading.x, -heading.y) / Math.PI) * 4) + 8) % 8).toBe(6);
     play.dispose();
   });
 

@@ -74,8 +74,8 @@ async function start(
   const { canvas, loop, events: signals } = game;
   const running = game;
   return {
-    draw: (frame) => {
-      world.show(frame);
+    draw: (frame, spareMs) => {
+      world.show(frame, spareMs);
     },
     prepare: (zone) => {
       world.prepare(zone);
@@ -136,13 +136,17 @@ function drive(
   let lostMs: number | undefined;
 
   const look = (passedMs: number) => {
-    const { renderer } = game;
+    const { renderer, canvas } = game;
     if (!('gl' in renderer && renderer.contextLost)) {
-      if (lostMs !== undefined) onBack();
+      if (lostMs === undefined) return;
       lostMs = undefined;
+      canvas.style.visibility = '';
+      onBack();
       return;
     }
-    if (lostMs === undefined) onLost();
+    // Empty as it is, it would shine white behind the words that the game waits.
+    if (lostMs === undefined) canvas.style.visibility = 'hidden';
+    onLost();
     const before = lostMs ?? 0;
     lostMs = before + Math.min(passedMs, LONGEST_GAP_MS);
     if (before < GONE_MS && lostMs >= GONE_MS) onGone(new Error('The graphics card is gone'));

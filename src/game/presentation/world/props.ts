@@ -371,15 +371,18 @@ export function propsOf(wood: Wood, { left, right, above, below }: Around = ALON
   return props;
 }
 
-/** Repeatable choice, and a small shift so that forests do not stand in rows. */
+/**
+ * Repeatable choice, and a small shift so that forests do not stand in rows. What a cat can
+ * walk through keeps its foot on the line of its row, by which the two are sorted.
+ */
 function placeProp(kind: PropKind, x: number, y: number) {
-  const isLoose =
-    kind === 'tree' || kind === 'oak' || kind === 'pine' || kind === 'bush' || kind === 'fern';
+  const isTree = kind === 'tree' || kind === 'oak' || kind === 'pine';
+  const isLoose = isTree || kind === 'bush' || kind === 'fern';
   const shift = (salt: number, range: number) =>
-    isLoose ? Math.round((scatter(x, y, salt) - 0.5) * range) * DOT : 0;
+    Math.round((scatter(x, y, salt) - 0.5) * range) * DOT;
   return {
     variant: Math.floor(scatter(x, y, 111) * VARIANTS),
-    x: x * TILE + TILE / 2 + shift(112, 6),
-    y: (y + 1) * TILE - DOT + shift(113, 4),
+    x: x * TILE + TILE / 2 + (isLoose ? shift(112, 6) : 0),
+    y: (y + 1) * TILE - DOT + (isTree ? shift(113, 4) : 0),
   };
 }

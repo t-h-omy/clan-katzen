@@ -8,7 +8,7 @@ import { catOf } from './cats.ts';
 import { Icon } from './icons.tsx';
 import { Panel } from './Panel.tsx';
 import type { Play, PlayView, TalkEnd, TalkPage } from './port.ts';
-import { troubleOf, useExport, useLeaving } from './saving.tsx';
+import { canRetry, troubleOf, useExport, useLeaving } from './saving.tsx';
 import { titleOf } from './tasks.ts';
 
 const signed = (change: number) => (change < 0 ? `−${String(-change)}` : `+${String(change)}`);
@@ -218,16 +218,22 @@ export function DonePanel({
         footer={
           isStuck ? (
             <>
+              {canRetry(view) && (
+                <button
+                  key="retry"
+                  type="button"
+                  className="primary"
+                  data-first-focus=""
+                  onClick={() => void play.save()}
+                >
+                  {text('common.retry')}
+                </button>
+              )}
               <button
-                key="retry"
                 type="button"
-                className="primary"
-                data-first-focus=""
-                onClick={() => void play.save()}
+                data-first-focus={canRetry(view) ? undefined : ''}
+                onClick={exportNow}
               >
-                {text('common.retry')}
-              </button>
-              <button type="button" onClick={exportNow}>
                 {text('pause.emergency')}
               </button>
               <button type="button" onClick={leave}>

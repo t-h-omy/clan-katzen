@@ -281,6 +281,9 @@ export interface Step {
   hintKey: string;
   /** Instead of the hint on a touch screen, where the controls differ. */
   touchHintKey?: string;
+  /** Instead of both for players who have to hold the key or the button to sneak. */
+  holdHintKey?: string;
+  touchHoldHintKey?: string;
   mode: 'all' | 'any' | 'ordered';
   objectives: Objective[];
   /** Whoever has already met this later objective needs no more practice. */

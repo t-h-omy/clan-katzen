@@ -4,6 +4,8 @@ import type { Footfall } from '../../src/game/core/sound.ts';
 import type { SceneCat, SceneEffect, SceneFrame } from '../../src/game/core/stage.ts';
 import type { Vec2 } from '../../src/game/core/state.ts';
 import { APPEARANCE_OPTIONS } from '../../src/game/core/state.ts';
+import type { Detail } from '../../src/game/core/terrain.ts';
+import { DETAIL_RULES } from '../../src/game/core/terrain.ts';
 import { ATLAS } from '../../src/game/presentation/world/atlas.ts';
 import { Camera } from '../../src/game/presentation/world/camera.ts';
 import { AROUND, DOT, DOTS, TILE } from '../../src/game/presentation/world/ground.ts';
@@ -185,13 +187,19 @@ it('what stands farther south lies in front, and each row in front of the last o
   arrive({ zone: zoneOf('oak'), cats: [cat({ pos: { x: 48, y: 30 } })] });
   const rows = there().filter((one): one is FakeBlitter => one.kind === 'blitter' && one.isVisible);
   expect(rows.length).toBeGreaterThan(10);
+  const walkable = new Set<string>();
   for (const { depth, children } of rows.filter((row) => row.depth > 0)) {
     for (const { frame, y, isVisible } of children.list) {
+      if (!isVisible) continue;
       const [kind = '', variant] = frame.split('/');
       const foot = y + pictureOf(kind as PropKind, Number(variant)).anchor.y;
-      if (isVisible) expect(Math.abs(foot - depth), frame).toBeLessThanOrEqual(4);
+      // No cat gets closer to a trunk than this. Through a fern it walks, right up to its foot.
+      const isSolid = kind === 'cliff' || DETAIL_RULES[kind as Detail].solid === true;
+      if (!isSolid) walkable.add(kind);
+      expect(Math.abs(foot - depth), frame).toBeLessThanOrEqual(isSolid ? 4 : 0);
     }
   }
+  expect([...walkable]).toEqual(expect.arrayContaining(['bush', 'fern']));
 });
 
 describe('the first pictures of a zone', () => {
@@ -264,7 +272,14 @@ it('uses the time of the title to paint what stands in all zones, a little with 
   open();
   const { pictures } = scene as unknown as FakeScene;
   let count = 0;
+  // Without any time left nothing happens, however long the title is shown.
+  for (let at = 0; at < 500; at += 1) {
+    scene.show(undefined, at % 2 ? 0 : -3);
+    scene.update();
+  }
+  expect(pictures.size).toBe(0);
   while (!pictures.has(ATLAS) && count < 5000) {
+    scene.show(undefined, 4);
     scene.update();
     count += 1;
   }

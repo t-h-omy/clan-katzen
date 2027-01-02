@@ -37,6 +37,12 @@ const inOrder = (
   });
 /** The hint names keys, so a finger needs another one. */
 const touch = (quest: Id, step: Id) => ({ touchHintKey: `quest.${quest}.${step}.touch` });
+/** To sneak, one player presses once and another one holds the key. Each is told what works. */
+const sneaking = (quest: Id, step: Id) => ({
+  ...touch(quest, step),
+  holdHintKey: `quest.${quest}.${step}.hold`,
+  touchHoldHintKey: `quest.${quest}.${step}.touch.hold`,
+});
 
 /** Whoever goes straight to the leader needs none of the play before it. */
 const PLAY = { endsWith: 'name', lines: { leader: 'T01.naming' } } satisfies Partial<Step>;
@@ -78,7 +84,7 @@ export const quests: QuestDef[] = [
       },
       {
         id: 'stalk',
-        ...touch('T01', 'stalk'),
+        ...sneaking('T01', 'stalk'),
         ...PLAY,
         teaches: ['sneak'],
         objectives: [
@@ -160,7 +166,7 @@ export const quests: QuestDef[] = [
       },
       {
         id: 'sneak',
-        ...touch('T02', 'sneak'),
+        ...sneaking('T02', 'sneak'),
         ...AT_LESSON,
         objectives: [
           goal(

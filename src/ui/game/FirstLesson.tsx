@@ -9,13 +9,14 @@ import { sameFor } from './same.ts';
 import { hintOf, progressOf, taskOf } from './tasks.ts';
 
 const TASK_SEEN = [
-  ...(['quests', 'followed', 'touch'] as const),
+  ...(['quests', 'followed', 'goal', 'touch', 'isSneakHeld'] as const),
   ...(['lead', 'via', 'distance', 'bearing'] as const),
 ] as const;
 
 /**
  * The task while the first lesson brings one control after the other: a single sentence, an
- * arrow to where it goes on and what has been done. There is nothing to open or to fold.
+ * arrow to where it goes on and what has been done. There is nothing to open or to fold. An own
+ * mark from the map has its arrow beside its own name.
  */
 export const FirstTask = memo(function FirstTask({
   play,
@@ -30,12 +31,13 @@ export const FirstTask = memo(function FirstTask({
   if (!task) return null;
   const measure = progressOf(task);
   const { place, far } = leadOf(play.atlas, view);
+  const isLed = view.lead !== undefined && view.goal === undefined;
   return (
     <section className="task first" aria-label={text('quests.title')}>
-      {view.lead && <Icon name="arrow" turn={view.bearing} />}
+      {isLed && <Icon name="arrow" turn={view.bearing} />}
       <div>
-        <p role="status">{hintOf(task, bindings, view.touch)}</p>
-        {place && <p className="spoken">{place + far}</p>}
+        <p role="status">{hintOf(task, bindings, view)}</p>
+        {isLed && <p className="spoken">{place + far}</p>}
         {measure?.kind === 'share' && <Bar share={measure.share} />}
         {measure?.kind === 'count' && (
           <p className="steps">

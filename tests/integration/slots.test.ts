@@ -296,6 +296,130 @@ describe('SAVE-04 interrupted IndexedDB writes', () => {
     expect(await hungerIn(store)).toBe(60);
   });
 
+  it('does not wait for a connection that has gone dead, and takes a new one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const factory = new IDBFactory();
+      const store = createSlotStore(indexedDbBackend({ factory }), codecFixture());
+      await store.create('1', 0, gameWith(50), false);
+      const prototype = Object.getPrototypeOf(await connect(factory)) as IDBDatabase;
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const original = prototype.transaction;
+      const silent = { abort: () => undefined, objectStore: () => ({ get: () => ({}) }) };
+      let isDead = true;
+      const transaction = vi.spyOn(prototype, 'transaction').mockImplementation(function (
+        this: IDBDatabase,
+        ...names
+      ) {
+        return isDead ? (silent as unknown as IDBTransaction) : original.apply(this, names);
+      });
+      const open = vi.spyOn(factory, 'open');
+      const backend = indexedDbBackend({ factory });
+      const reading = backend.read('1').catch((error: unknown) => error);
+      await vi.waitFor(() => {
+        expect(transaction).toHaveBeenCalledTimes(1);
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await reading).toMatchObject({ problem: 'blocked' });
+      const next = { slotId: '1', revision: 2, current: encodeText('late') } as const;
+      const writing = backend.swap(1, { ...emptyRecord('1'), ...next }, '1');
+      await vi.waitFor(() => {
+        expect(transaction).toHaveBeenCalledTimes(2);
+      });
+      // It is asked to give up, and does not even answer to that.
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(await writing).toEqual({ ok: false, problem: 'blocked' });
+      isDead = false;
+      expect((await backend.read('1')).revision).toBe(1);
+      expect(open).toHaveBeenCalledTimes(3);
+      transaction.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('finds out about a save that can no longer be stopped, and never waits for ever', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const factory = new IDBFactory();
+      const backend = indexedDbBackend({ factory });
+      await createSlotStore(backend, codecFixture()).create('1', 0, gameWith(50), false);
+      const prototype = Object.getPrototypeOf(await connect(factory)) as IDBDatabase;
+      const committing = {
+        abort: () => {
+          throw new DOMException('too late', 'InvalidStateError');
+        },
+        objectStore: () => ({ get: () => ({}) }),
+        oncomplete: () => undefined,
+      };
+      const transaction = vi.spyOn(prototype, 'transaction');
+      const next = { ...emptyRecord('1'), revision: 2, current: encodeText('mine') };
+      /** The answer to a save while this happens to it. */
+      const swapWhile = async (happens: () => Promise<unknown>) => {
+        transaction.mockClear();
+        transaction.mockReturnValueOnce(committing as unknown as IDBTransaction);
+        const answers: unknown[] = [];
+        const writing = indexedDbBackend({ factory }).swap(1, next, '1');
+        void writing.then((answer) => answers.push(answer));
+        await vi.waitFor(() => {
+          expect(transaction).toHaveBeenCalledTimes(1);
+        });
+        await vi.advanceTimersByTimeAsync(19_900);
+        expect(answers).toEqual([]);
+        await happens();
+        await vi.advanceTimersByTimeAsync(200);
+        return writing;
+      };
+      const blocked = { ok: false, problem: 'blocked' };
+      // It is told at the last moment.
+      const isDone = () => {
+        committing.oncomplete();
+        return Promise.resolve();
+      };
+      expect(await swapWhile(isDone)).toEqual({ ok: true });
+      // Nothing comes, and nothing has been written.
+      expect(await swapWhile(() => Promise.resolve())).toEqual(blocked);
+      // Another tab was faster.
+      const other = { ...next, current: encodeText('else') };
+      expect(await swapWhile(() => backend.swap(1, other, '1'))).toEqual(blocked);
+      // Nothing comes, but everything has been written. The silent connection is not asked again.
+      const close = vi.spyOn(prototype, 'close');
+      const arrives = async () => {
+        await backend.swap(2, { ...other, revision: 1 }, '1');
+        await backend.swap(1, next, '1');
+      };
+      expect(await swapWhile(arrives)).toEqual({ ok: true });
+      expect(close).toHaveBeenCalledTimes(1);
+      close.mockRestore();
+      transaction.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('writes again if the browser has given up on its own', async () => {
+    const { factory, store } = await prepared();
+    const prototype = Object.getPrototypeOf(
+      (await connect(factory)).transaction('slots').objectStore('slots'),
+    ) as IDBObjectStore;
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const original = prototype.put;
+    let left = 1;
+    const put = vi.spyOn(prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...args
+    ) {
+      if (left > 0) {
+        left -= 1;
+        this.transaction.abort();
+      }
+      return original.apply(this, args);
+    });
+    expect(await store.commit('1', 1, gameWith(60))).toMatchObject({ ok: true, revision: 2 });
+    put.mockRestore();
+    expect(await hungerIn(store)).toBe(60);
+  });
+
   it('never saves over a game from a newer version', async () => {
     const { factory } = await prepared();
     const backend = indexedDbBackend({ factory });

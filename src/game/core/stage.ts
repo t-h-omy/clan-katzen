@@ -7,8 +7,11 @@ import type { Appearance, Gait, Herb, PreyKind, Vec2 } from './state.ts';
 export interface Stage {
   /** Resolves once canvas, textures and frame loop are gone. */
   close(): Promise<void>;
-  /** Shows the world as described, or the title picture without a frame. */
-  draw(frame: SceneFrame | undefined): void;
+  /**
+   * Shows the world as described, or the title picture without a frame. Then there is time to
+   * get ready for a game, as much of it as the app has left of this picture.
+   */
+  draw(frame: SceneFrame | undefined, spareMs: number): void;
   /** A game may soon begin here, so its floor is painted ahead. */
   prepare(zone: ZoneDef): void;
   /** Tile position under a point of the page. Undefined while no world is shown. */
@@ -161,10 +164,14 @@ export interface StageEvents {
   onStep: (step: Footfall) => void;
   /** A picture has failed, and perhaps the next ones as well. The loop goes on. */
   onError: (error: unknown) => void;
-  /** The graphics card has been taken away. Nothing can be seen until it is back. */
+  /**
+   * The graphics card has been taken away. Comes again instead of every picture until it is
+   * back, because nobody can play without seeing anything.
+   */
   onLost: () => void;
+  /** It is there again, perhaps even after `onGone`. */
   onBack: () => void;
-  /** No picture will come any more until the page starts anew. */
+  /** Most likely no picture will come any more until the page starts anew. */
   onGone: (error: unknown) => void;
 }
 export type OpenStage = (parent: HTMLElementLike, events: StageEvents) => Promise<Stage>;

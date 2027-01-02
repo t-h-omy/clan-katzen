@@ -285,7 +285,7 @@ export function Hud({
               <TouchControls
                 play={play}
                 view={view}
-                pull={view.wanted === 'move' ? view.bearing : undefined}
+                pull={view.wanted === 'move' && !goal ? view.bearing : undefined}
               />
             )}
           </>

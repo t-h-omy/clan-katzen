@@ -25,7 +25,7 @@ One row per asset or generated family, required before import by the [asset mani
 
 | Field | Value |
 |---|---|
-| Revision | 5: a ball of moss in eight pictures, the board with „DU“, the arrow on the ground and flying moss added. Before it the same floor in pieces, and signs from triangles alone |
+| Revision | 5: a ball of moss in eight pictures, the board with „DU“, the arrow on the ground and flying moss added. Before it the same floor in pieces, and signs from triangles alone. Later the same day bushes and ferns moved onto the exact line of their row, their pictures are unchanged |
 | Creator | Drawn by code written for this project by Claude, commissioned by @t-h-omy |
 | Source | `src/game/presentation/world/{noise,ground,sketch,props,things,critters,ball,signs,light,moon,glow,footfall,body,brush}.ts`, no imported pictures or third-party material |
 | Created | Ground and scenery 2026-12-29, prey and herbs 2026-12-31, living mouse, signs and light 2027-01-01, ball of moss 2027-01-02 |
@@ -35,7 +35,7 @@ One row per asset or generated family, required before import by the [asset mani
 | Attribution | None required |
 | Review | Self-review by the creating agent on 2027-01-01. Owner review open |
 | Approval scope | Development only, no publication |
-| Source checksum | `08dd8ad3117aa0baf52076ed51c1e362698d8c37e7d05cc20ab3bf0c9fa53dfa` |
+| Source checksum | `68034eada9a8052306d73f72421759cbae4d4c659ea6e661b24a17df1f7391a4` |
 | Output checksum | `bdb12a9448a5645f0228386705a7ea0784893359c467910c44321f2569735ec4` |
 
 `node scripts/assets/world-checksums.ts` prints both checksums and those of the icons and the screens. The output covers a floor with all grounds, every piece of scenery in all variants, prey and herbs fresh and old, every picture of living prey, and each turn of the ball of moss. Signs such as the arc of a jump, scent, wind, the board with „DU“ and marks are drawn anew for every frame, and so are prints, leaves, fireflies and the light of the day. The moonlight is a line that follows from the picture of the cat. Only the source stands for them.
