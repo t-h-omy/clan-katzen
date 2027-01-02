@@ -9,6 +9,8 @@ export interface Stage {
   close(): Promise<void>;
   /** Shows the world as described, or the title picture without a frame. */
   draw(frame: SceneFrame | undefined): void;
+  /** A game may soon begin here, so its floor is painted ahead. */
+  prepare(zone: ZoneDef): void;
   /** Tile position under a point of the page. Undefined while no world is shown. */
   toWorld(clientX: number, clientY: number): Vec2 | undefined;
 }
@@ -144,8 +146,13 @@ export interface StageEvents {
   onFrame: (nowMs: number) => void;
   /** A paw of the first cat touches the ground in the picture. */
   onStep: (step: Footfall) => void;
-  /** A picture has failed, `inARow` of them so far. The loop goes on with the next one. */
-  onError: (error: unknown, inARow: number) => void;
+  /** A picture has failed, and perhaps the next ones as well. The loop goes on. */
+  onError: (error: unknown) => void;
+  /** The graphics card has been taken away. Nothing can be seen until it is back. */
+  onLost: () => void;
+  onBack: () => void;
+  /** No picture will come any more until the page starts anew. */
+  onGone: (error: unknown) => void;
 }
 export type OpenStage = (parent: HTMLElementLike, events: StageEvents) => Promise<Stage>;
 

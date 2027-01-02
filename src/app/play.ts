@@ -24,7 +24,7 @@ import type { MealForecast } from '../game/systems/forecast.ts';
 import type { Hunting } from '../game/systems/hunt.ts';
 import type { Spot, Target } from '../game/systems/interaction.ts';
 import { isInRange, nearestTo, targetsInRange } from '../game/systems/interaction.ts';
-import { blockedPortal, isOpenZone, maxStamina } from '../game/systems/motion.ts';
+import { closedZone, isOpenZone, maxStamina } from '../game/systems/motion.ts';
 import type { Resting, RestOption } from '../game/systems/rest.ts';
 import { canCheckpoint, canSaveByHand } from '../game/systems/saving.ts';
 import type { Scent } from '../game/systems/scent.ts';
@@ -343,7 +343,6 @@ export function createPlay({
     const inReach = targets();
     const target = currentTarget(inReach);
     const pile = portionsOf(state.freshKill);
-    const blocked = blockedPortal(state, world);
     const { waypoint } = way;
     const [dx, dy] = waypoint
       ? [waypoint.x - player.pos.x, waypoint.y - player.pos.y]
@@ -373,7 +372,7 @@ export function createPlay({
       targets: inReach.length,
       thing: target && isThing(target) ? target.look.kind : undefined,
       place: inReach.find((one) => !isThing(one) && !isCat(one))?.id,
-      blocked: blocked && world.portals.find(({ id }) => id === blocked.to)?.zone,
+      blocked: closedZone(state, world, isOpenZone),
       found,
       note,
       news,

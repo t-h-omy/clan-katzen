@@ -1,10 +1,12 @@
 import { balance } from '../game/balance/config.ts';
 import { content } from '../game/content/index.ts';
 import { CAST_NAMES } from '../game/content/names.ts';
+import type { ZoneDef } from '../game/core/content.ts';
 import type { CreatorDraft } from '../game/core/creator.ts';
-import type { GameState } from '../game/core/state.ts';
+import type { GameState, ZoneId } from '../game/core/state.ts';
 import { newGame } from '../game/systems/new-game.ts';
 import { createSession } from '../game/systems/session.ts';
+import { zonePicture } from '../ui/game/terrain.ts';
 import type { PlaySetup, RunningPlay } from './play.ts';
 import { createPlay } from './play.ts';
 import { randomSeed } from './random.ts';
@@ -27,6 +29,17 @@ const START = { zone: 'camp', x: 24, y: 20 } as const;
 
 export const firstState = (draft: CreatorDraft): GameState =>
   newGame({ draft, seed: randomSeed(), start: START, takenNames: CAST_NAMES }, balance, content);
+
+/** Where a new game begins, and where the last one goes on. */
+export const firstZones = (last?: ZoneId): ZoneDef[] =>
+  content.zones.filter(({ id }) => id === START.zone || id === last);
+const maps = [...content.zones];
+/** Does the next piece of what every game needs. The title has time for that. */
+export function prepareNext(): void {
+  if (world.prepareNext()) return;
+  const zone = maps.shift();
+  if (zone) zonePicture(zone);
+}
 
 /** What every game shares. */
 const shared = {

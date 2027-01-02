@@ -1,6 +1,7 @@
 import type { PortalDef, Side } from '../core/content.ts';
 import type { Vec2 } from '../core/state.ts';
 import type { Grid } from './grid.ts';
+import { isSolid } from './grid.ts';
 
 /** Points out of the zone. */
 export const NORMALS: Record<Side, Vec2> = {
@@ -11,6 +12,8 @@ export const NORMALS: Record<Side, Vec2> = {
 };
 /** Rows along the edge that start the passage. */
 export const TRIGGER_DEPTH = 1;
+/** The trail to a passage may clear so many more tiles of the edge. They belong to it as well. */
+const BESIDE = 2;
 
 type Size = Pick<Grid, 'width' | 'height'>;
 
@@ -42,18 +45,28 @@ export function seatsOf({ side, offset, width }: PortalDef, size: Size): [Vec2, 
   ];
 }
 
-export function isInTrigger({ side, offset, width }: PortalDef, size: Size, pos: Vec2): boolean {
+/** Whether a cat stands in the opening. All of it counts that has no wall in between. */
+export function isInTrigger({ side, offset, width }: PortalDef, grid: Grid, pos: Vec2): boolean {
   const isVertical = side === 'west' || side === 'east';
   const along = isVertical ? pos.y : pos.x;
   const across = isVertical ? pos.x : pos.y;
-  const length = isVertical ? size.width : size.height;
+  const length = isVertical ? grid.width : grid.height;
   const depth = side === 'west' || side === 'north' ? across : length - across;
-  return depth <= TRIGGER_DEPTH && along >= offset && along <= offset + width;
+  if (depth > TRIGGER_DEPTH) return false;
+  if (along >= offset && along <= offset + width) return true;
+  const [first, way] = along < offset ? [offset - 1, -1] : [offset + width, 1];
+  for (let beside = 0; beside < BESIDE; beside += 1) {
+    const at = first + beside * way;
+    const tile = edgePoint(side, grid, 0.5, at + 0.5);
+    if (isSolid(grid, Math.floor(tile.x), Math.floor(tile.y))) return false;
+    if (Math.floor(along) === at) return true;
+  }
+  return false;
 }
 /** How far one can go along a unit vector without ending up in the passage. */
 export function shortOf(
   portal: PortalDef,
-  size: Size,
+  grid: Grid,
   from: Vec2,
   direction: Vec2,
   length: number,
@@ -61,19 +74,15 @@ export function shortOf(
   const { x, y } = NORMALS[portal.side];
   const outward = direction.x * x + direction.y * y;
   const to = { x: from.x + direction.x * length, y: from.y + direction.y * length };
-  if (outward <= 0 || isInTrigger(portal, size, from) || !isInTrigger(portal, size, to)) {
+  if (outward <= 0 || isInTrigger(portal, grid, from) || !isInTrigger(portal, grid, to)) {
     return length;
   }
-  const edge = edgePoint(portal.side, size, TRIGGER_DEPTH + 0.01, 0);
+  const edge = edgePoint(portal.side, grid, TRIGGER_DEPTH + 0.01, 0);
   const depth = (edge.x - from.x) * x + (edge.y - from.y) * y;
   return Math.max(0, depth / outward);
 }
-/** Entering the trigger counts only when moving out of the zone. */
-export function isLeaving(portal: PortalDef, size: Size, from: Vec2, to: Vec2): boolean {
+/** Whoever stands in the opening and pushes outward wants to go through, however it got there. */
+export function isLeaving(portal: PortalDef, grid: Grid, pos: Vec2, direction: Vec2): boolean {
   const { x, y } = NORMALS[portal.side];
-  return (
-    !isInTrigger(portal, size, from) &&
-    isInTrigger(portal, size, to) &&
-    (to.x - from.x) * x + (to.y - from.y) * y > 0
-  );
+  return direction.x * x + direction.y * y > 0 && isInTrigger(portal, grid, pos);
 }

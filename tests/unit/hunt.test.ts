@@ -8,7 +8,7 @@ import type { GameState, Vec2 } from '../../src/game/core/state.ts';
 import { MAX_ON_GROUND } from '../../src/game/systems/ground.ts';
 import { createHunt } from '../../src/game/systems/hunt.ts';
 import { isSolid } from '../../src/game/world/grid.ts';
-import { exitOf, isLeaving } from '../../src/game/world/portals.ts';
+import { exitOf, isInTrigger } from '../../src/game/world/portals.ts';
 import { createWorld } from '../../src/game/world/world.ts';
 import { caught, rulesForState } from '../fixtures/game.ts';
 import { lessonStep, mouseAt, pointOf } from '../fixtures/hunt.ts';
@@ -223,7 +223,7 @@ describe('HUNT-02 the jump', () => {
     expect(pos.zone).toBe('sand');
     expect(pos.x).toBeGreaterThan(from.x + 1);
     // Not even the mouth of the passage, where the next step would lead out.
-    expect(isLeaving(portal, world.grids.sand, from, pos)).toBe(false);
+    expect(isInTrigger(portal, world.grids.sand, pos)).toBe(false);
   });
 
   it('counts a miss only on the first hunt, and always makes noise', () => {

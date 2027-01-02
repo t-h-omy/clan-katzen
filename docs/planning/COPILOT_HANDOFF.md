@@ -529,4 +529,23 @@ Kurzer Start (fertig)
 - Ohne Spielstand steht „Neues Spiel“ groß und zuerst. Genommen wird der erste freie Platz. Gibt es keinen, fragt die Platzwahl wie bisher.
 - Geprüft mit 23 Browserfällen des Editors, darunter vier neuen, mit Start, Fehlerseite und erster Lektion (zusammen 104) und dem ganzen ersten Tag mit der Tastatur.
 
-Als Nächstes: die Befunde des Prüfers für Bild, Ton und WebGL, eine spielerische erste Minute mit einem Moosball in T01, die Befunde der beiden anderen Prüfer, dann alle Tests, Messungen und eine neue Gegenlese.
+Neue Bühne (fertig, Befunde des Prüfers für Bild, Ton und WebGL)
+
+- `src/game/presentation/stage.ts` setzt die Zeichenfläche selbst auf die Seite und gibt ihr ihre Größe (`room.ts`, `Phaser.Scale.NONE`, `parent: null`). Phaser merkte sich beim Drehen des Geräts in drei von vier Fällen die alte Größe und blieb ohne Platz ganz stehen.
+- Ein Start hat drei Versuche: zweimal WebGL, dann Canvas, jeweils mit Zeitgrenze. Wird die Grafikkarte weggenommen, wartet das Spiel wie nach einem Fensterwechsel (`onLost`). Kommt sie zurück, geht es weiter, fehlt sie fünf Sekunden lang, wird nach Möglichkeit gespeichert und die Seite bietet das Neuladen an (`onGone`).
+- Die Zeit der Bewegung kommt aus dem Bildaufruf des Browsers statt aus einer eigenen Uhr. `pace.ts` zeichnet auf Bildschirmen ab etwa 110 Hz jedes zweite Bild, auf 60, 75, 90 und 100 Hz jedes.
+- `disablePreFX` und `disablePostFX`: 7 statt 110 Puffer und rund ein Viertel des Grafikspeichers, derselbe Anblick. `image-rendering: pixelated` hält die Punkte auf dichten Bildschirmen scharf (ART_DIRECTION).
+- Porträts und Karten liegen im Arbeitsspeicher (`willReadFrequently`), weil sie nach einem Absturz der Grafik sonst leer blieben. Ein vom Browser geschlossenes Tongerät wird ersetzt.
+- Hinter dem Titel entstehen der Atlas, der Boden des Startgebiets (im Worker), die Wege zwischen den Gebieten und die Kartenbilder. Nach „Los geht’s!“ hielt ein vierfach gebremster Prozessor bis zu 743 ms am Stück an, zusammen rund 1.300 ms, jetzt höchstens 123 ms, zusammen rund 200 ms.
+- `tests/e2e/graphics.spec.ts` prüft Drehen, kein Platz vor und nach dem Start, verlorene Grafikkarte mit und ohne Rückkehr, einen misslungenen Start und den Ersatz durch Canvas.
+
+Befunde des Prüfers für Regeln und Spielstände (fertig)
+
+- Kein Absturz und kein verlorener Spielstand in 1.347 zufällig gespielten ersten Tagen, 641 weiteren Spieltagen, 484 alten und 6.533 beschädigten Spielständen. Behoben sind: Ein Durchgang reicht jetzt über die ganze begehbare Öffnung, und wer darin nach außen drückt, kommt hindurch. Vorher war in 24 von 28 Durchgängen ein Streifen am Rand tot, und die Anzeige nannte das offene Gebiet gesperrt. „Gesperrt“ erscheint nur noch bei gesperrten Gebieten (`closedZone`).
+- Der Pfeil führt am ersten Tag nicht mehr durch gesperrte Gebiete (`world.route` mit `isOpen`).
+- „Fortsetzen“ und „Laden“ lesen den Platz im Moment des Drucks neu. Ein zweiter Tab konnte weitergespielt haben, und dann ließ sich nichts mehr speichern.
+- Eine stumm gekappte Verbindung zu IndexedDB wird einmal erneuert, bevor ein Speichern scheitert.
+- Die Kosten zu allen Ausgängen sind vorab bekannt (`costsTo`). Der einzige regelmäßig langsame Schritt, morgens um 8:48 Uhr mit 2 bis 7 ms, entfällt.
+- Eine Datei mit Hunderttausenden unbekannter Felder heißt jetzt „beschädigt“ statt „Speicher nicht erreichbar“.
+
+Als Nächstes: eine spielerische erste Minute mit einem Moosball in T01, die Befunde des Prüfers für Oberfläche und Eingabe, dann alle Tests, Messungen und eine neue Gegenlese.

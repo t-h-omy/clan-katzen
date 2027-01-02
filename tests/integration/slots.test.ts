@@ -276,6 +276,26 @@ describe('SAVE-04 interrupted IndexedDB writes', () => {
     expect(await hungerIn(store)).toBe(50);
   });
 
+  it('takes a new connection if the old one has been cut without a word', async () => {
+    const factory = new IDBFactory();
+    const open = factory.open.bind(factory);
+    let database: IDBDatabase | undefined;
+    vi.spyOn(factory, 'open').mockImplementation((...names) => {
+      const request = open(...names);
+      request.addEventListener('success', () => {
+        database = request.result;
+      });
+      return request;
+    });
+    const store = createSlotStore(indexedDbBackend({ factory }), codecFixture());
+    await store.create('1', 0, gameWith(50), false);
+    database?.close();
+    expect(await hungerIn(store)).toBe(50);
+    database?.close();
+    expect(await store.commit('1', 1, gameWith(60))).toMatchObject({ ok: true, revision: 2 });
+    expect(await hungerIn(store)).toBe(60);
+  });
+
   it('never saves over a game from a newer version', async () => {
     const { factory } = await prepared();
     const backend = indexedDbBackend({ factory });

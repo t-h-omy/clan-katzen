@@ -129,12 +129,15 @@ export function fakeAudio({ refuses = false, random = (): number => 0 } = {}) {
     hasNoWorker: false,
     rendererFails: false,
     isFull: false,
+    /** What the browser does with it by itself. */
+    turn: undefined as ((state: AudioContextState) => void) | undefined,
   };
   let listeners: (() => void)[] = [];
   const openContext = () => {
     if (browser.refuses) throw new Error('no device');
     browser.opened += 1;
     listeners = [];
+    const own: FakeSource[] = [];
     const context = {
       state: 'suspended' as AudioContextState,
       get currentTime() {
@@ -146,6 +149,7 @@ export function fakeAudio({ refuses = false, random = (): number => 0 } = {}) {
       createBufferSource: () => {
         const source = new FakeSource();
         sources.push(source);
+        own.push(source);
         return source;
       },
       createBuffer: (channels: number, length: number, rate: number) => {
@@ -164,9 +168,11 @@ export function fakeAudio({ refuses = false, random = (): number => 0 } = {}) {
     const to = (state: AudioContextState) => {
       context.state = state;
       browser.state = state;
+      if (state === 'closed') for (const source of own) source.isOver = true;
       for (const listener of listeners) listener();
       return Promise.resolve();
     };
+    browser.turn = (state) => void to(state);
     return context as unknown as AudioContext;
   };
   const openRenderer = () => {

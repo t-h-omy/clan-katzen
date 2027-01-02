@@ -4,6 +4,7 @@ import type { ContentPack, Objective, QuestDef, Step } from '../game/core/conten
 import { PILE, WATER } from '../game/core/content.ts';
 import type { Id } from '../game/core/ids.ts';
 import { openObjectives, REPORT, runningQuests } from '../game/core/quests.ts';
+import { isOpenZone } from '../game/core/tracking.ts';
 import type {
   GameState,
   Position,
@@ -214,7 +215,7 @@ export function createGuide(
     wayTo(state, lead) {
       const [best] = endsOf(lead)
         .flatMap((point) => {
-          const route = world.route(state.player.pos, point);
+          const route = world.route(state.player.pos, point, (zone) => isOpenZone(state, zone));
           return route ? [{ point, route }] : [];
         })
         .sort((a, b) => a.route.tiles - b.route.tiles);

@@ -234,6 +234,15 @@ describe('SAVE-02 damaged files', () => {
     });
   });
 
+  it('names only the first of countless problems', async () => {
+    const envelope = toObject(await encode());
+    const extra = Object.fromEntries(Array.from({ length: 200_000 }, (_, at) => [`x${at}`, 1]));
+    const read = await codec.decode(encodeText(JSON.stringify({ ...envelope, ...extra })), 'file');
+    if (read.ok) throw new Error('accepted');
+    expect(read.problem).toBe('malformed');
+    expect(read.details.length).toBeLessThan(50);
+  });
+
   it('reports invalid text encoding and truncated files', async () => {
     const bytes = await encode();
     expect(await codec.decode(bytes.slice(0, -5), 'file')).toMatchObject({ problem: 'malformed' });

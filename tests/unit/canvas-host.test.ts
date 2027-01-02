@@ -3,11 +3,18 @@ import { createCanvasHost } from '../../src/app/canvas-host.ts';
 import type { StageEvents } from '../../src/game/core/stage.ts';
 
 const parent = {} as HTMLElement;
-const still = { draw: () => undefined, toWorld: () => undefined };
+const still = {
+  draw: () => undefined,
+  prepare: () => undefined,
+  toWorld: () => undefined,
+};
 const quiet: StageEvents = {
   onFrame: () => undefined,
   onStep: () => undefined,
   onError: () => undefined,
+  onLost: () => undefined,
+  onBack: () => undefined,
+  onGone: () => undefined,
 };
 
 function fixture() {

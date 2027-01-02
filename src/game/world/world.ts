@@ -3,7 +3,7 @@ import type { Id } from '../core/ids.ts';
 import type { Position, ZoneId } from '../core/state.ts';
 import type { Grid } from './grid.ts';
 import { compileGrid, tileAt } from './grid.ts';
-import { costsFrom, prepareSearch, STRAIGHT } from './path.ts';
+import { costsFrom, costsTo, prepareSearch, STRAIGHT } from './path.ts';
 import { exitOf, seatsOf } from './portals.ts';
 
 export interface World {
@@ -11,10 +11,12 @@ export interface World {
   portals: readonly PortalDef[];
   /** Tiles a cat can walk to from the zone's entrances, one byte per tile. */
   reachable(zone: ZoneId): Uint8Array;
-  /** Shortest route through the portals, or undefined. */
-  route(from: Position, to: Position): Route | undefined;
+  /** Shortest route through the portals into zones that are open, or undefined. */
+  route(from: Position, to: Position, isOpen?: (zone: ZoneId) => boolean): Route | undefined;
   /** Works out the costs from all portals at once. Otherwise `route` does so when it needs them. */
   prepare(): void;
+  /** Only the next piece of that. False once nothing is left. */
+  prepareNext(): boolean;
 }
 export interface Route {
   /** Portals to walk into, in order. Empty within one zone. */
@@ -29,12 +31,19 @@ export function createWorld({ zones, portals }: Pick<ContentPack, 'zones' | 'por
     ZoneId,
     Grid
   >;
-  const fields = new Map<Id, Float64Array>();
+  const [arrivals, exits] = [new Map<Id, Float64Array>(), new Map<Id, Float64Array>()];
   /** Costs from where a cat arrives through this portal. */
   const arrival = (portal: PortalDef) => {
     const grid = grids[portal.zone];
-    const field = fields.get(portal.id) ?? costsFrom(grid, seatsOf(portal, grid)[0]);
-    fields.set(portal.id, field);
+    const field = arrivals.get(portal.id) ?? costsFrom(grid, seatsOf(portal, grid)[0]);
+    arrivals.set(portal.id, field);
+    return field;
+  };
+  /** Costs from everywhere in its zone to this portal. */
+  const exit = (portal: PortalDef) => {
+    const grid = grids[portal.zone];
+    const field = exits.get(portal.id) ?? costsTo(grid, exitOf(portal, grid));
+    exits.set(portal.id, field);
     return field;
   };
   let last: { zone: ZoneId; tile: number; costs: Float64Array } | undefined;
@@ -56,6 +65,17 @@ export function createWorld({ zones, portals }: Pick<ContentPack, 'zones' | 'por
     return last.costs;
   };
   const reachableTiles = new Map<ZoneId, Uint8Array>();
+  const chores = [
+    ...Object.values(grids).map((grid) => () => {
+      prepareSearch(grid);
+    }),
+    ...portals.map((portal) => () => void arrival(portal)),
+    ...portals.map((portal) => () => void exit(portal)),
+  ];
+  const prepareNext = () => {
+    chores.shift()?.();
+    return chores.length > 0;
+  };
 
   return {
     grids,
@@ -76,25 +96,30 @@ export function createWorld({ zones, portals }: Pick<ContentPack, 'zones' | 'por
     },
 
     prepare() {
-      Object.values(grids).forEach(prepareSearch);
-      portals.forEach(arrival);
+      while (prepareNext());
     },
+    prepareNext,
 
-    route(from, to) {
+    route(from, to, isOpen = () => true) {
       const goal = tileAt(grids[to.zone], to);
-      const start = departure(from);
+      const grid = grids[from.zone];
+      const tile = tileAt(grid, from);
+      // To look around takes a while. On the way to another zone it is known what every passage
+      // costs from here, only not from foreign land.
+      const isKnown = from.zone !== to.zone && grid.foreign[tile] !== 1;
+      const start = isKnown ? undefined : departure(from);
       let best = {
-        cost: from.zone === to.zone ? (start[goal] ?? Infinity) : Infinity,
+        cost: from.zone === to.zone ? (start?.[goal] ?? Infinity) : Infinity,
         portals: [] as Id[],
       };
       // Dijkstra over portal exits. A list is enough for 28 of them.
       const open = new Map<Id, { cost: number; portals: Id[] }>();
       const done = new Set<Id>();
-      const relax = (zone: ZoneId, costs: Float64Array, base: number, trail: Id[]) => {
+      const relax = (zone: ZoneId, costs: Float64Array | undefined, base: number, trail: Id[]) => {
         for (const portal of portals) {
           if (portal.zone !== zone || done.has(portal.id)) continue;
-          const grid = grids[zone];
-          const cost = base + (costs[tileAt(grid, exitOf(portal, grid))] ?? Infinity);
+          const there = tileAt(grids[zone], exitOf(portal, grids[zone]));
+          const cost = base + ((costs ? costs[there] : exit(portal)[tile]) ?? Infinity);
           if (cost < (open.get(portal.id)?.cost ?? Infinity)) {
             open.set(portal.id, { cost, portals: [...trail, portal.id] });
           }
@@ -109,7 +134,7 @@ export function createWorld({ zones, portals }: Pick<ContentPack, 'zones' | 'por
         done.add(id);
         if (step.cost >= best.cost) break;
         const landing = portals.find((portal) => portal.to === id);
-        if (!landing) continue;
+        if (!landing || !isOpen(landing.zone)) continue;
         const costs = arrival(landing);
         if (landing.zone === to.zone) {
           const cost = step.cost + (costs[goal] ?? Infinity);

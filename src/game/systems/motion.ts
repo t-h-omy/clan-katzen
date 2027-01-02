@@ -29,12 +29,18 @@ export function companionsOf({ npcs }: Readonly<GameState>): NpcState[] {
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
-/** Passage whose trigger holds the player. After a step this means it did not let them through. */
-export function blockedPortal({ player }: Readonly<GameState>, world: World) {
-  const grid = world.grids[player.pos.zone];
-  return world.portals.find(
-    (portal) => portal.zone === player.pos.zone && isInTrigger(portal, grid, player.pos),
+/** The zone that is still closed, behind the passage in which the player stands. */
+export function closedZone(
+  state: Readonly<GameState>,
+  world: World,
+  isOpen: IsOpen,
+): ZoneId | undefined {
+  const { pos } = state.player;
+  const portal = world.portals.find(
+    (def) => def.zone === pos.zone && isInTrigger(def, world.grids[pos.zone], pos),
   );
+  const zone = world.portals.find(({ id }) => id === portal?.to)?.zone;
+  return zone && !isOpen(state, zone) ? zone : undefined;
 }
 
 /** The whole party on the other side, or undefined. Changes nothing itself. */
@@ -141,11 +147,13 @@ export function createMotion(world: World, balance: Balance, isOpen: IsOpen): Ph
       regenAtStep,
       winded,
     };
-    if (distance === 0) return { patch: { player: moved } };
-    const facts: FactDraft[] = [{ type: 'moved', actor: 'player', payload: { distance } }];
-    const portal = world.portals.find(
-      (def) => def.zone === player.pos.zone && isLeaving(def, grid, player.pos, to),
-    );
+    const facts: FactDraft[] =
+      distance > 0 ? [{ type: 'moved', actor: 'player', payload: { distance } }] : [];
+    const portal =
+      direction &&
+      world.portals.find(
+        (def) => def.zone === player.pos.zone && isLeaving(def, grid, to, direction),
+      );
     const crossed =
       portal && cross({ ...state, player: moved }, portal, world, isOpen, movement.radius);
     if (!portal || !crossed) return { patch: { player: moved }, facts };

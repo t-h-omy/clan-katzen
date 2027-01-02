@@ -342,6 +342,31 @@ describe('without any sound', () => {
     expect([browser.opened, sound.state()]).toEqual([1, 'on']);
   });
 
+  it('takes another device once the browser has closed the first', async () => {
+    const { sound, browser, play, gains } = await awake();
+    await play({ music: 'camp' });
+    browser.turn?.('closed');
+    expect(browser.opened).toBe(1);
+    sound.wake();
+    await settle();
+    expect([browser.opened, sound.state()]).toEqual([2, 'on']);
+    await play({ music: 'forest' });
+    expect(gains()).toEqual({ 'music/forest': 1 });
+  });
+
+  it('can be asked for again after the closed device has failed', async () => {
+    const { sound, browser } = fakeAudio();
+    browser.isMute = true;
+    sound.setVolumes(LOUD);
+    sound.wake();
+    await vi.advanceTimersByTimeAsync(2000);
+    browser.turn?.('closed');
+    browser.isMute = false;
+    sound.retry();
+    await settle();
+    expect([browser.opened, sound.state()]).toEqual([2, 'on']);
+  });
+
   it('does not wait forever for an answer, and takes it whenever it comes', async () => {
     const { sound, browser } = fakeAudio();
     browser.isMute = true;

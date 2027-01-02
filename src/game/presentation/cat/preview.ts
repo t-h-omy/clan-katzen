@@ -7,12 +7,15 @@ import type { Raster } from './render.ts';
 import { renderCat, renderPortrait } from './render.ts';
 
 const FRAME_MS = 140;
+/** What lies in the graphics card is gone for good if that fails, and nobody would notice. */
+const IN_MEMORY: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 
 /** Native pixels. CSS enlarges them with `image-rendering: pixelated`. */
 function paint(canvas: HTMLCanvasElement, { width, height, data }: Raster): void {
   canvas.width = width;
   canvas.height = height;
-  canvas.getContext('2d')?.putImageData(new ImageData(data, width, height), 0, 0);
+  const context = canvas.getContext('2d', IN_MEMORY);
+  context?.putImageData(new ImageData(data, width, height), 0, 0);
 }
 
 /** Uses the renderer of the world. Pass 0 as time for a still picture. */

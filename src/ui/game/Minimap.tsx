@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from 'react';
 import type { Atlas, PlayView } from './port.ts';
 import { sameFor } from './same.ts';
-import { zonePicture } from './terrain.ts';
+import { IN_MEMORY, zonePicture } from './terrain.ts';
 
 const REACH = 12;
 const TILE = 4;
@@ -23,7 +23,7 @@ export const Minimap = memo(function Minimap({
     atlas.zones.forEach(zonePicture);
   }, [atlas]);
   useEffect(() => {
-    const context = ref.current?.getContext('2d');
+    const context = ref.current?.getContext('2d', IN_MEMORY);
     const def = atlas.zones.find(({ id }) => id === zone);
     if (!context || !def) return;
     const [left, top] = [x - REACH, y - REACH];

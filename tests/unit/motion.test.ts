@@ -10,14 +10,14 @@ import type { Target } from '../../src/game/systems/interaction.ts';
 import { nearestTo, targetsInRange } from '../../src/game/systems/interaction.ts';
 import type { IsOpen } from '../../src/game/systems/motion.ts';
 import {
-  blockedPortal,
+  closedZone,
   companionsOf,
   createMotion,
   isOpenZone,
 } from '../../src/game/systems/motion.ts';
 import { createSession } from '../../src/game/systems/session.ts';
 import { fits, isSolid } from '../../src/game/world/grid.ts';
-import { NORMALS, seatsOf } from '../../src/game/world/portals.ts';
+import { edgePoint, NORMALS, seatsOf } from '../../src/game/world/portals.ts';
 import { createWorld } from '../../src/game/world/world.ts';
 import { rulesForState, sliceGame } from '../fixtures/game.ts';
 
@@ -328,7 +328,39 @@ describe('MAP-01 passages', () => {
     expect(facts.some(({ type }) => type === 'zoneEntered')).toBe(false);
     expect(now().player.pos.zone).toBe('camp');
     expect(companionsOf(now()).every(({ pos }) => pos.zone === 'camp')).toBe(true);
-    expect(blockedPortal(now(), world)?.id).toBe(portal.id);
+    const behind = content.portals.find(({ id }) => id === portal.to)?.zone;
+    expect(closedZone(now(), world, () => false)).toBe(behind);
+    // As soon as it opens, whoever still stands there and pushes gets through.
+    expect(closedZone(now(), world, everywhere)).toBeUndefined();
+    const later = start(structuredClone<GameState>(now()));
+    later.go(x, y);
+    later.run(2);
+    expect(later.now().player.pos.zone).toBe(behind);
+  });
+
+  it('lets through whoever pushes outward anywhere in the opening', () => {
+    for (const portal of content.portals) {
+      const grid = world.grids[portal.zone];
+      const { x, y } = outside(portal);
+      let lanes = 0;
+      for (let along = -2.5; along <= portal.width + 2.5; along += 0.25) {
+        const pos = edgePoint(portal.side, grid, 2.2, portal.offset + along);
+        if (!fits(grid, pos, radius)) continue;
+        const { go, run, now } = start(gameAt({ zone: portal.zone, ...pos }));
+        go(x, y);
+        run(20);
+        const end = now().player.pos;
+        if (end.zone !== portal.zone) {
+          lanes += 1;
+          continue;
+        }
+        // Nobody reaches the edge of the map itself. A wall comes before.
+        const edge = edgePoint(portal.side, grid, 0, 0);
+        const depth = (edge.x - end.x) * x + (edge.y - end.y) * y;
+        expect(depth, `${portal.id} ${along}`).toBeGreaterThan(1);
+      }
+      expect(lanes, portal.id).toBeGreaterThan(12);
+    }
   });
 
   it('opens only camp and training hollow on the first day', () => {

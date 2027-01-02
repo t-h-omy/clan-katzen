@@ -20,24 +20,29 @@ export function createCanvasHost(load: () => Promise<OpenStage>): CanvasHost {
   let tail: Promise<unknown> = Promise.resolve();
 
   return {
-    mount(parent, { onFrame, onStep, onError }) {
+    mount(parent, events) {
       let released = false;
+      /** What a stage tells while it closes is of no interest. */
+      const open =
+        <T extends unknown[]>(tell: (...words: T) => void) =>
+        (...words: T) => {
+          if (!released) tell(...words);
+        };
       let stage: Stage | undefined;
       let closing: Promise<void> | undefined;
 
       const opened = tail.then(async () => {
         if (released) return false;
-        const open = await load();
+        const openStage = await load();
         // Released is set by the cleanup while the module loads.
         if (isReleased()) return false;
-        stage = await open(parent, {
-          onFrame: (now) => {
-            if (!released) onFrame(now);
-          },
-          onStep,
-          onError: (error, inARow) => {
-            if (!released) onError(error, inARow);
-          },
+        stage = await openStage(parent, {
+          onFrame: open(events.onFrame),
+          onStep: open(events.onStep),
+          onError: open(events.onError),
+          onLost: open(events.onLost),
+          onBack: open(events.onBack),
+          onGone: open(events.onGone),
         });
         return !isReleased();
       });

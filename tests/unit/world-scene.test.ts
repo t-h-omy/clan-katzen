@@ -4,6 +4,7 @@ import type { Footfall } from '../../src/game/core/sound.ts';
 import type { SceneCat, SceneEffect, SceneFrame } from '../../src/game/core/stage.ts';
 import type { Vec2 } from '../../src/game/core/state.ts';
 import { APPEARANCE_OPTIONS } from '../../src/game/core/state.ts';
+import { ATLAS } from '../../src/game/presentation/world/atlas.ts';
 import { Camera } from '../../src/game/presentation/world/camera.ts';
 import { AROUND, DOT, DOTS, TILE } from '../../src/game/presentation/world/ground.ts';
 import { lightAt } from '../../src/game/presentation/world/light.ts';
@@ -258,6 +259,21 @@ it('another zone brings its own ground and wood, and nothing of the last one sta
   expect(picture()).toEqual(first);
 });
 
+it('uses the time of the title to paint what stands in all zones, a little with every picture', () => {
+  open();
+  const { pictures } = scene as unknown as FakeScene;
+  let count = 0;
+  while (!pictures.has(ATLAS) && count < 5000) {
+    scene.update();
+    count += 1;
+  }
+  expect(count).toBeGreaterThan(3);
+  const atlas = pictures.get(ATLAS);
+  arrive();
+  expect(pictures.get(ATLAS)).toBe(atlas);
+  expect(there().some(({ kind }) => kind === 'blitter')).toBe(true);
+});
+
 describe('the floor of the next zone', () => {
   const sand = zoneOf('sand');
   const inSand = { zone: sand, cats: [cat({ pos: { x: 42.5, y: 28.5 } })] };
@@ -293,6 +309,17 @@ describe('the floor of the next zone', () => {
     expect(land().map(({ texture }) => pictures.get(texture))).toEqual([{ width: 50, height: 10 }]);
     // The way back needs no painter.
     expect(orders).toEqual(['sand']);
+  });
+
+  it('is painted ahead for the place where the game will begin', () => {
+    const { orders, paint } = hired();
+    scene.prepare(sand);
+    scene.prepare(sand);
+    expect(orders).toEqual(['sand']);
+    paint('sand');
+    show(inSand);
+    const { pictures } = scene as unknown as FakeScene;
+    expect(land().map(({ texture }) => pictures.get(texture))).toEqual([{ width: 50, height: 10 }]);
   });
 
   it('is painted at once if it is not ready, or if nobody can be hired', () => {

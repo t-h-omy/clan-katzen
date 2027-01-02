@@ -14,8 +14,8 @@ import {
   tileAt,
   waterNear,
 } from '../../src/game/world/grid.ts';
-import { costsFrom, findPath, isLineClear } from '../../src/game/world/path.ts';
-import { exitOf, isInTrigger, isLeaving, seatsOf } from '../../src/game/world/portals.ts';
+import { costsFrom, costsTo, findPath, isLineClear } from '../../src/game/world/path.ts';
+import { exitOf, isInTrigger, isLeaving, NORMALS, seatsOf } from '../../src/game/world/portals.ts';
 import { recoverPositions } from '../../src/game/world/recover.ts';
 import { sweepCircle } from '../../src/game/world/sweep.ts';
 import { standsAt, validateMaps } from '../../src/game/world/validate-maps.ts';
@@ -177,6 +177,26 @@ describe('grid and paths', () => {
     }
   });
 
+  it('knows what it costs to get somewhere from everywhere, also through water and thorns', () => {
+    const steps = { dry: 0, slow: 0 };
+    for (const [zone, grid] of Object.entries(world.grids)) {
+      const portal = content.portals.find((entry) => entry.zone === zone);
+      if (!portal) throw new Error(`no way into ${zone}`);
+      const to = exitOf(portal, grid);
+      const costs = costsTo(grid, to);
+      for (let tile = 0; tile < costs.length; tile += 1) {
+        const isSlow = grid.shallow[tile] === 1 || grid.thorns[tile] === 1;
+        if (tile % (isSlow ? 31 : 263) !== 0) continue;
+        if (grid.solid[tile] === 1 || grid.foreign[tile] === 1) continue;
+        const there = costsFrom(grid, centerOf(grid, tile))[tileAt(grid, to)];
+        expect(costs[tile], `${zone} ${String(tile)}`).toBe(there);
+        steps[isSlow ? 'slow' : 'dry'] += 1;
+      }
+    }
+    expect(steps.dry).toBeGreaterThan(100);
+    expect(steps.slow).toBeGreaterThan(5);
+  });
+
   it('lets a circle touch a wall but not overlap it', () => {
     const grid = sketch('.#', '..');
     expect(fits(grid, { x: 1 - radius, y: 0.5 }, radius)).toBe(true);
@@ -280,11 +300,20 @@ describe('MAP-02 authored maps', () => {
     expect(starts.map((from) => world.route(from, to))).toEqual(answers);
   });
 
-  it('only has to look around the start once it is prepared', () => {
+  it('only has to look around the start once it is prepared, be it piece by piece', () => {
     const fresh = createWorld(content);
+    let pieces = 1;
+    while (fresh.prepareNext()) pieces += 1;
+    expect(pieces).toBe(content.zones.length + 2 * content.portals.length);
+    expect(fresh.prepareNext()).toBe(false);
     fresh.prepare();
     const searches = vi.spyOn(Float64Array.prototype, 'fill');
     const answers = content.sockets.map(({ zone, x, y }) => fresh.route(start, { zone, x, y }));
+    expect(searches).toHaveBeenCalledTimes(1);
+    // Hunters far away go home without any search.
+    for (const { zone, x, y } of content.sockets) {
+      if (zone !== start.zone) fresh.route({ zone, x, y }, start);
+    }
     expect(searches).toHaveBeenCalledTimes(1);
     searches.mockRestore();
     expect(answers).toEqual(
@@ -358,11 +387,14 @@ describe('portals', () => {
     for (const portal of content.portals) {
       const grid = world.grids[portal.zone];
       const exit = exitOf(portal, grid);
+      const outward = NORMALS[portal.side];
+      const inward = { x: -outward.x, y: -outward.y };
       const [seat, ...followers] = seatsOf(portal, grid);
       for (const point of [seat, ...followers])
         expect(isInTrigger(portal, grid, point)).toBe(false);
-      expect(isLeaving(portal, grid, seat, exit), portal.id).toBe(true);
-      expect(isLeaving(portal, grid, exit, seat), portal.id).toBe(false);
+      expect(isLeaving(portal, grid, seat, outward), portal.id).toBe(false);
+      expect(isLeaving(portal, grid, exit, outward), portal.id).toBe(true);
+      expect(isLeaving(portal, grid, exit, inward), portal.id).toBe(false);
       expect(isLineClear(grid, seat, exit, radius), portal.id).toBe(true);
     }
   });

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { offsetOf } from '../../core/ids.ts';
+import type { ZoneDef } from '../../core/content.ts';
 import type { SceneCat, SceneFrame, SceneSmell, StageEvents } from '../../core/stage.ts';
 import type { Vec2 } from '../../core/state.ts';
 import { FrameCache } from '../cat/frame-cache.ts';
@@ -49,6 +50,8 @@ const NEW_PICTURES = 3;
  * be told apart, so the rest waits. All at once would take longer than one picture lasts.
  */
 const DARK_PICTURES = 3;
+/** While the title is shown, so much of every picture goes into what the world will need. */
+const AHEAD_MS = 4;
 const EASE_MS = 80;
 const SMALL_STRIDE = { walk: 0.45, flee: 0.9 };
 /** Time per picture while a cat holds still. */
@@ -154,7 +157,8 @@ export class WorldScene extends Phaser.Scene {
   /** Above everything: scents, wind and leaves, and the signs over heads. */
   #air: Layer | undefined;
   #badge: Layer | undefined;
-  #anchors = new Map<string, Vec2>();
+  #anchors: ReadonlyMap<string, Vec2> = new Map();
+  #atlas: ReturnType<typeof buildAtlas> | undefined;
   #frames: FrameCache<string> | undefined;
   /** New pictures that may still be painted for this moment. */
   #spare = 0;
@@ -185,6 +189,23 @@ export class WorldScene extends Phaser.Scene {
 
   show(frame: SceneFrame | undefined): void {
     this.#next = frame;
+  }
+
+  /** The cat may begin here. */
+  prepare(zone: ZoneDef): void {
+    this.#land.prepare(zone);
+  }
+
+  /** Paints what stands in all zones, for so long or until nothing is left. */
+  #paintAhead(forMs = Infinity): void {
+    const endMs = performance.now() + forMs;
+    while (!this.#scenery && performance.now() < endMs) {
+      this.#atlas ??= buildAtlas(this.textures);
+      const { done, value } = this.#atlas.next();
+      if (!done) continue;
+      this.#anchors = value;
+      this.#scenery = new Scenery(this, value);
+    }
   }
 
   /** Tile position below a point of the canvas in CSS pixels. */
@@ -239,6 +260,7 @@ export class WorldScene extends Phaser.Scene {
     const player = frame?.cats[0];
     if (!frame || !player) {
       this.#shown = undefined;
+      this.#paintAhead(AHEAD_MS);
       return;
     }
     if (this.#isHeld(frame)) return;
@@ -324,12 +346,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   #enter({ zone, motion, prey }: SceneFrame): void {
-    if (!this.#scenery) {
-      this.#anchors = buildAtlas(this.textures);
-      this.#scenery = new Scenery(this, this.#anchors);
-    }
+    this.#paintAhead();
     this.#land.enter(zone);
-    this.#scenery.enter(zone);
+    this.#scenery?.enter(zone);
     if (motion) this.cameras.main.fadeIn(220, 20, 33, 29);
     this.#dark = motion ? DARK_PICTURES : 0;
     this.#zone = zone.id;

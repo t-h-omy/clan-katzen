@@ -53,6 +53,22 @@ test('behind a page of the menu nothing is drawn', async ({ page }) => {
   await expect.poll(drawn).toBeGreaterThan(covered);
 });
 
+test('the menu goes on with what another tab has saved since', async ({ page, context }) => {
+  await importSave(page, await saveOf(atDen(10, 600)));
+  await button(page, 'Zurück').click();
+  await expect(button(page, 'Fortsetzen')).toBeEnabled();
+
+  const other = await context.newPage();
+  await importSave(other, await saveOf(atDen(12, 7 * 60)));
+  await other.getByRole('dialog').getByRole('button', { name: 'Ersetzen' }).click();
+  await expect(other.getByText('Platz 1 wurde importiert.')).toBeVisible();
+
+  await settled(page);
+  await button(page, 'Fortsetzen').click();
+  await expect(hudOf(page)).toBeFocused();
+  await expect(hudOf(page)).toContainText('Tag 12');
+});
+
 /** Loads a game while this happens to the part of the page that draws. */
 async function playBefore(page: Page, answer: (route: Route) => Promise<void>) {
   await page.route('**/stage-*.js', answer);

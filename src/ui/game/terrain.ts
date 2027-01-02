@@ -31,6 +31,9 @@ const DETAIL_COLORS: Partial<Record<Detail, string>> = {
 /** Red, green and blue. */
 const bytesOf = (color: string) => [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
 
+/** What lies in the graphics card is gone for good if that fails, and nobody would notice. */
+export const IN_MEMORY: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
 const pictures = new Map<string, HTMLCanvasElement>();
 
 /** One pixel per tile. Painted once per zone. */
@@ -40,7 +43,7 @@ export function zonePicture({ id, width, height, map }: ZoneDef): HTMLCanvasElem
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d', IN_MEMORY);
   const image = context?.createImageData(width, height);
   if (image) {
     map.ground.forEach((ground, tile) => {

@@ -76,10 +76,12 @@ const ENVELOPE_KEYS = [
 ];
 export type RawEnvelope = Omit<SaveEnvelope, 'payload'> & { payload: JsonObject };
 
-const reject = (problem: SaveProblem, ...details: string[]): Rejected => ({
+/** Enough to understand what is wrong. A broken file may have any number of them. */
+const MAX_DETAILS = 20;
+const reject = (problem: SaveProblem, details: readonly string[] = []): Rejected => ({
   ok: false,
   problem,
-  details,
+  details: details.slice(0, MAX_DETAILS),
 });
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -138,16 +140,16 @@ export function createCodec(options: CodecOptions): Codec {
       const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
       value = parseStrict(decoder.decode(bytes));
     } catch (error) {
-      return reject('malformed', messageOf(error));
+      return reject('malformed', [messageOf(error)]);
     }
-    if (!isObject(value)) return reject('malformed', 'Not an object');
+    if (!isObject(value)) return reject('malformed', ['Not an object']);
     // A newer envelope may differ, so its version is read before its fields.
     const version = value['schemaVersion'];
     if (typeof version === 'number' && Number.isInteger(version) && version > schemaVersion) {
-      return reject('newerSchema', `Schema ${version}`);
+      return reject('newerSchema', [`Schema ${version}`]);
     }
     const problems = envelopeProblems(value);
-    if (problems.length > 0) return reject('malformed', ...problems);
+    if (problems.length > 0) return reject('malformed', problems);
     const raw = value as unknown as RawEnvelope;
     if ((await digest(raw.payload)) !== raw.sha256) return reject('badChecksum');
     return { ok: true, raw };
@@ -155,27 +157,29 @@ export function createCodec(options: CodecOptions): Codec {
 
   const finish = async (raw: RawEnvelope, source: SaveSource): Promise<Decoded> => {
     const checked = options.check(raw.payload);
-    if (!checked.ok) return reject('invalidState', ...checked.problems);
-    if (checked.state.checkpoint.reasons[0] !== raw.reason) return reject('invalidState', 'reason');
+    if (!checked.ok) return reject('invalidState', checked.problems);
+    if (checked.state.checkpoint.reasons[0] !== raw.reason) {
+      return reject('invalidState', ['reason']);
+    }
     const { state: payload, corrections, problems } = options.settle(checked.state);
-    if (problems.length > 0) return reject('invalidState', ...problems);
+    if (problems.length > 0) return reject('invalidState', problems);
     if (corrections.length === 0) {
       return { ok: true, envelope: { ...raw, payload: checked.state }, corrections };
     }
-    if (source === 'file') return reject('invalidState', ...corrections);
+    if (source === 'file') return reject('invalidState', corrections);
     return { ok: true, envelope: { ...raw, payload, sha256: await digest(payload) }, corrections };
   };
 
   return {
     async encode({ slotId, parentSaveId, payload: current }) {
       const checked = options.check(current);
-      if (!checked.ok) return reject('invalidState', ...checked.problems);
+      if (!checked.ok) return reject('invalidState', checked.problems);
       // Files are never corrected on import, so nothing may lie in an obstacle by then.
       const { state, corrections, problems } = options.settle(checked.state);
-      if (problems.length > 0) return reject('invalidState', ...problems);
+      if (problems.length > 0) return reject('invalidState', problems);
       const payload = corrections.length > 0 ? state : checked.state;
       const [reason] = payload.checkpoint.reasons;
-      if (!reason) return reject('invalidState', 'reason');
+      if (!reason) return reject('invalidState', ['reason']);
       const envelope: SaveEnvelope = {
         schemaVersion,
         gameVersion: options.gameVersion,
@@ -197,7 +201,7 @@ export function createCodec(options: CodecOptions): Codec {
       const opened = await open(bytes);
       if (!opened.ok) return opened;
       if (opened.raw.schemaVersion < schemaVersion) {
-        return reject('olderSchema', `Schema ${opened.raw.schemaVersion}`);
+        return reject('olderSchema', [`Schema ${opened.raw.schemaVersion}`]);
       }
       const { raw } = opened;
       const payload = options.readDefaults?.(raw) ?? raw.payload;
@@ -209,18 +213,18 @@ export function createCodec(options: CodecOptions): Codec {
       const opened = await open(bytes);
       if (!opened.ok) return opened;
       const { raw } = opened;
-      if (raw.schemaVersion === schemaVersion) return reject('invalidState', 'Already current');
+      if (raw.schemaVersion === schemaVersion) return reject('invalidState', ['Already current']);
       let { payload } = raw;
       for (let version = raw.schemaVersion; version < schemaVersion; version += 1) {
         const step = migrations.find(({ from }) => from === version);
-        if (!step) return reject('olderSchema', `No migration from schema ${version}`);
+        if (!step) return reject('olderSchema', [`No migration from schema ${version}`]);
         try {
           payload = step.migrate(structuredClone(payload));
         } catch (error) {
-          return reject('invalidState', `Migration from ${version}: ${messageOf(error)}`);
+          return reject('invalidState', [`Migration from ${version}: ${messageOf(error)}`]);
         }
         const problems = step.check(payload);
-        if (problems.length > 0) return reject('invalidState', ...problems);
+        if (problems.length > 0) return reject('invalidState', problems);
       }
       return finish({ ...raw, schemaVersion, payload, sha256: await digest(payload) }, source);
     },

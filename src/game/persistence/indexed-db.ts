@@ -69,7 +69,21 @@ export function indexedDbBackend({ factory, timeoutMs = 10_000 }: IndexedDbOptio
     return connection;
   };
 
-  const read = async <T>(store: string, key: string): Promise<T | undefined> => {
+  /**
+   * A phone may cut the connection of a page in the background without telling it. Only then,
+   * or if nothing works at all, a database is unavailable, and a new connection may help.
+   */
+  const reconnect = () => {
+    void connection?.then(
+      (database) => {
+        database.close();
+      },
+      () => undefined,
+    );
+    connection = undefined;
+  };
+
+  const readOnce = async <T>(store: string, key: string): Promise<T | undefined> => {
     const database = await connect();
     return new Promise((resolve, reject) => {
       // A read waits behind the write lock of another tab.
@@ -91,6 +105,15 @@ export function indexedDbBackend({ factory, timeoutMs = 10_000 }: IndexedDbOptio
         reject(new StorageError(problemOf(error), error));
       }
     });
+  };
+  const read = async <T>(store: string, key: string): Promise<T | undefined> => {
+    try {
+      return await readOnce<T>(store, key);
+    } catch (error) {
+      if (!(error instanceof StorageError) || error.problem !== 'unavailable') throw error;
+      reconnect();
+      return readOnce<T>(store, key);
+    }
   };
 
   const write = (
@@ -144,12 +167,19 @@ export function indexedDbBackend({ factory, timeoutMs = 10_000 }: IndexedDbOptio
     read: async (slotId) => (await read<SlotRecord>(SLOTS, slotId)) ?? emptyRecord(slotId),
     readLastSlot: async () => (await read<SlotId | null>(POINTERS, LAST_SLOT)) ?? null,
     async swap(expectedRevision, next, lastSlot) {
-      try {
-        return await write(await connect(), expectedRevision, next, lastSlot);
-      } catch (error) {
-        const problem = error instanceof StorageError ? error.problem : problemOf(error);
-        return { ok: false, problem };
-      }
+      const attempt = async (): Promise<SwapResult> => {
+        try {
+          return await write(await connect(), expectedRevision, next, lastSlot);
+        } catch (error) {
+          const problem = error instanceof StorageError ? error.problem : problemOf(error);
+          return { ok: false, problem };
+        }
+      };
+      const first = await attempt();
+      if (first.ok || first.problem !== 'unavailable') return first;
+      // Nothing has been written, or the revision would tell.
+      reconnect();
+      return attempt();
     },
   };
 }

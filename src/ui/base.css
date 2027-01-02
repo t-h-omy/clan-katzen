@@ -80,7 +80,14 @@ h4 {
 .stage {
   position: fixed;
   inset: 0;
+  overflow: hidden;
   touch-action: none;
+}
+
+/* Every dot stays a sharp square, also on the dense screens of phones. */
+.stage canvas {
+  display: block;
+  image-rendering: pixelated;
 }
 
 /* Opaque screens cover it. Hidden, it keeps its size and costs no compositing. */

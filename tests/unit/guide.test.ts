@@ -303,6 +303,15 @@ describe('the way there', () => {
     expect(way?.waypoint).toBeDefined();
   });
 
+  it('never leads through a zone that is still closed, even if that would be shorter', () => {
+    const state = sliceGame();
+    state.player.pos = { zone: 'sand', x: 46, y: 6 };
+    const home = () => guide.wayTo(state, { zone: 'camp', place: 'highRock' });
+    expect(home()).toMatchObject({ way: ['sand-camp'], via: 'camp' });
+    finishTraining(state);
+    expect(home()).toMatchObject({ way: ['sand-oak', 'oak-camp'], via: 'oak' });
+  });
+
   it('needs none within the zone itself, and there is none through a wall', () => {
     const state = sliceGame();
     expect(guide.wayTo(state, { zone: 'camp' })).toBeUndefined();

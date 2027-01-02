@@ -23,7 +23,7 @@ import type { MenuTarget } from '../ui/start/TitleMenu.tsx';
 import { TitleMenu } from '../ui/start/TitleMenu.tsx';
 import type { CanvasHost, Mount } from './canvas-host.ts';
 import { createCatArt, createFrames } from './cat-art.ts';
-import { firstState, startPlay } from './game.ts';
+import { firstState, firstZones, prepareNext, startPlay } from './game.ts';
 import { listen } from './input/listen.ts';
 import { connectSound } from './input/page-sound.ts';
 import { guardPresses } from './input/presses.ts';
@@ -37,8 +37,6 @@ import { MENU_SOUND } from './sound-view.ts';
 
 const stepOf = (route: Route): Step | undefined => STEPS.find((step) => route === `new/${step}`);
 
-/** So many pictures in a row may fail. Then the page has to start anew. */
-const GIVE_UP = 90;
 /** A slider that has not moved for so long, and that nobody holds, has found its place. */
 const HEARD_MS = 150;
 
@@ -183,6 +181,7 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
           halt(error);
         }
         mount.stage?.draw(scene);
+        if (!running) prepareNext();
         hear(() => {
           sound.show(running?.heard() ?? MENU_SOUND);
         });
@@ -193,9 +192,16 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
           sound.step(step);
         });
       },
-      onError: (error, inARow) => {
-        if (inARow === 1) reportError(error);
-        if (inARow === GIVE_UP) halt(error, true);
+      onError: reportError,
+      // As if the player had left for a moment.
+      onLost: () => live.current.game?.leave(),
+      onBack: () => live.current.game?.comeBack(),
+      onGone: (error) => {
+        // Only the picture is broken. Where the rules allow it, not a single step is lost.
+        const kept = live.current.game?.save() ?? Promise.resolve();
+        void kept.finally(() => {
+          halt(error, true);
+        });
       },
     });
     mountRef.current = mount;
@@ -212,6 +218,13 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
       void mount.release();
     };
   }, [host, sound, frames, halt]);
+
+  useEffect(() => {
+    if (picture !== 'shown' || slots.kind !== 'ready') return;
+    const { last } = slots;
+    const zone = last && 'envelope' in last ? last.envelope.payload.player.pos.zone : undefined;
+    for (const first of firstZones(zone)) mountRef.current?.stage?.prepare(first);
+  }, [picture, slots]);
 
   const { outline, sprint, sneak, zoom, awards, trail } = preferences;
   const options = useMemo(
@@ -242,7 +255,15 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
   // Another tab may have changed the places since the last look.
   const listsSlots = route === 'menu' || route === 'slots' || route === 'new/slot';
   useEffect(() => {
-    if (listsSlots) void refresh();
+    if (!listsSlots) return;
+    void refresh();
+    const look = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+    };
   }, [listsSlots, route, refresh]);
 
   const play = (slotId: SlotId, revision: number, state: GameState) => {
@@ -287,9 +308,21 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     if (slot && read?.status === 'ready') play(slot, read.revision, read.envelope.payload);
     else go('slots');
   };
-  const loadSlot = (card: SlotCard) => {
-    if ('envelope' in card) play(card.slotId, card.revision, card.envelope.payload);
-    else go('slots');
+  const loading = useRef(false);
+  /** Loads what is in this place right now. Another tab may have played on since it was listed. */
+  const loadSlot = async ({ slotId, status }: SlotCard) => {
+    if (loading.current) return;
+    loading.current = true;
+    const read = await store?.inspect(slotId).catch(() => undefined);
+    loading.current = false;
+    if (live.current.game) return;
+    if (read && 'envelope' in read && read.status === status) {
+      play(slotId, read.revision, read.envelope.payload);
+      return;
+    }
+    // Only a look at the list can tell what has become of it.
+    await refresh();
+    go('slots');
   };
 
   const dropDraft = () => {
@@ -343,7 +376,7 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
     if (entry === 'continue') {
       if (slots.kind === 'ready' && slots.last) {
         if (slots.last.status === 'previous') go('slots');
-        else loadSlot(slots.last);
+        else void loadSlot(slots.last);
       }
     } else if (entry === 'new') {
       // Nobody has to choose a place as long as one is free.
@@ -430,7 +463,7 @@ export function App({ host, sound }: { host: CanvasHost; sound: SoundPlayer }) {
         actions={actions}
         guest={mode === 'guest'}
         onRetry={retry}
-        onLoad={loadSlot}
+        onLoad={(card) => void loadSlot(card)}
         onBack={toMenu}
       />
     );

@@ -105,6 +105,7 @@ export class WebSound implements SoundPlayer {
   }
 
   retry(): void {
+    this.#bury();
     if (this.#state === 'failed' && !this.#context) this.#state = 'waiting';
     this.wake();
   }
@@ -120,8 +121,14 @@ export class WebSound implements SoundPlayer {
     this.#settle();
   }
 
+  /** A device that the browser has closed never plays again. */
+  #bury(): void {
+    if (this.#context?.state === 'closed') this.#stop();
+  }
+
   /** Starts, silences or wakes up everything, whichever is right now. */
   #settle(): void {
+    this.#bury();
     const isWanted = this.#isWanted();
     // What has failed completely only begins again if the player asks for it.
     const mayOpen = isWanted && this.#isAllowed && this.#state !== 'failed';

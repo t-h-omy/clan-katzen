@@ -164,14 +164,22 @@ const SPAN = 1024;
 /** Tiles by their cost. Empty between two searches, so that nobody has to make it anew. */
 const waiting = Array.from({ length: SPAN }, (): number[] => []);
 
+/** Cost from a point to every tile. Infinity where no path leads. */
+export const costsFrom = (grid: Grid, from: Vec2, options: PathOptions = {}): Float64Array =>
+  flood(grid, from, options, false);
+/** The other way around: cost from every tile to a point. Water and thorns make a difference. */
+export const costsTo = (grid: Grid, to: Vec2, options: PathOptions = {}): Float64Array =>
+  flood(grid, to, options, true);
+
 /**
- * Cost from a point to every tile. Infinity where no path leads. Only the costs matter here and
- * not the way, so tiles of the same cost wait together instead of in order.
+ * Only the costs matter here and not the way, so tiles of the same cost wait together instead of
+ * in order.
  */
-export function costsFrom(
+function flood(
   grid: Grid,
   from: Vec2,
-  { foreign = false }: PathOptions = {},
+  { foreign = false }: PathOptions,
+  isBackwards: boolean,
 ): Float64Array {
   const { width, height } = grid;
   const { ways, straight, diagonal } = netOf(grid, foreign);
@@ -191,7 +199,8 @@ export function costsFrom(
       for (let near = 0; near < steps.length; near += 1) {
         if ((open & (1 << near)) === 0) continue;
         const next = tile + (steps[near] ?? 0);
-        const total = base + (((CORNERS >> near) & 1 ? diagonal : straight)[next] ?? 0);
+        const onto = isBackwards ? tile : next;
+        const total = base + (((CORNERS >> near) & 1 ? diagonal : straight)[onto] ?? 0);
         if (total >= (cost[next] ?? 0)) continue;
         cost[next] = total;
         waiting[total % SPAN]?.push(next);

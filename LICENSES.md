@@ -56,13 +56,13 @@ One row per asset or generated family, required before import by the [asset mani
 
 | Field | Value |
 |---|---|
-| Revision | 1: forest behind the menu, small and large map |
+| Revision | 1: forest behind the menu, small and large map. Since 2027-01-02 the small map keeps its picture outside the graphics card |
 | Creator | Drawn by code written for this project by Claude, commissioned by @t-h-omy |
 | Source | `src/game/presentation/title-scene.ts`, `src/ui/game/{Minimap,WorldMap}.tsx`, no imported pictures or third-party material |
 | Created | 2026-12-29, maps extended 2026-12-31 |
 | License, rights and scope | As for the world pictures |
 | Review | Self-review by the creating agent on 2027-01-01. Owner review open |
-| Source checksum | `8c7eb94b20444627d694e65d2cf606cffe9f1d4365a1f13ce6a97d3e2e4f6588` |
+| Source checksum | `a34c43996f5d3e81887606ea005a916e370a395408836d99b5697958fb91e076` |
 
 ## SOUND: music, surroundings and short sounds
 
